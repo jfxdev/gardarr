@@ -46,7 +46,7 @@ export function TorrentHeroHeader({ torrent, cover, featured, onUpdate, onEditCo
       <Button variant="outline" onClick={onEditCover} aria-label={t("torrentDetails.editCover")}
         title={t("torrentDetails.editCover")}
         className={cn("h-16 w-12 shrink-0 overflow-hidden p-0", featured && "h-20 w-14 md:h-24 md:w-16")}>
-        {cover ? <img src={cover} alt="" className="size-full object-cover" onError={() => onCoverError(cover)} /> : <Image className="size-4 text-muted-foreground" />}
+        {cover ? <img src={cover} alt="" className="size-full object-cover" onError={() => { onCoverError(cover); }} /> : <Image className="size-4 text-muted-foreground" />}
       </Button>
       <div className="min-w-0 flex-1 space-y-2">
         <AutoSaveField
@@ -88,7 +88,7 @@ export function TorrentHeroHeader({ torrent, cover, featured, onUpdate, onEditCo
           <ProgressBar progress={torrent.progress} height="sm" className="min-w-12 flex-1" />
           <TorrentProgressIndicator progress={torrent.progress} precision={1} variant="opaque" />
           <span className="text-muted-foreground">
-            {formatBytes(torrent.network?.download?.amount || (torrent.progress / 100) * torrent.size)} / {formatBytes(torrent.size)}
+            {formatBytes(torrent.network?.download.amount || (torrent.progress / 100) * torrent.size)} / {formatBytes(torrent.size)}
           </span>
         </div>
       </div>

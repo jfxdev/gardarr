@@ -111,7 +111,7 @@ function AppLayoutInner({ children }: { children: React.ReactNode }) {
           title={getPageTitle(t, location.pathname)}
           isDark={isDark}
           onToggleTheme={toggleTheme}
-          onAddTorrent={() => openAddModal()}
+          onAddTorrent={() => { openAddModal(); }}
           showDisplaySettings={location.pathname.replace(/\/$/, "") !== "/torrents"}
         />
 

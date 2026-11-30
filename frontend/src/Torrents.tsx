@@ -846,7 +846,7 @@ export default function TorrentsPage() {
     onShowDetails: handleShowDetails,
     onStart: handlePlayTorrent,
     onStop: handlePauseTorrent,
-    onRemove: (id: string) => openDeleteModal([id]),
+    onRemove: (id: string) => { openDeleteModal([id]); },
     onForceDownload: handleForceDownloadTorrent,
     onForceReannounce: handleForceReannounceTorrent,
     onForceRecheck: handleForceRecheckTorrent,
@@ -873,7 +873,7 @@ export default function TorrentsPage() {
             <p className="font-medium">{t("torrents.workerErrorWarning.title")}</p>
             <p className="text-xs text-muted-foreground">{t("torrents.workerErrorWarning.descriptionShort")}</p>
           </div>
-          <Button variant="outline" size="sm" onClick={() => navigate("/workers")}>
+          <Button variant="outline" size="sm" onClick={() => { void navigate("/workers"); }}>
             {t("torrents.workerErrorWarning.fix")}
           </Button>
         </div>
@@ -895,7 +895,7 @@ export default function TorrentsPage() {
           itemsPerPage={itemsPerPage}
           onItemsPerPageChange={handleItemsPerPageChange}
           showItemsPerPage={displayMode === "table"}
-          onOpenFilters={() => setIsFilterSidebarOpen(true)}
+          onOpenFilters={() => { setIsFilterSidebarOpen(true); }}
           activeFilterCount={activeFilterCount}
           filteredCount={filteredTorrents.length}
           totalCount={torrents.length}
@@ -913,9 +913,9 @@ export default function TorrentsPage() {
           selectedCount={selectedIds.size}
           categories={categories}
           availableTags={availableTags}
-          onAction={handleBulkAction}
+          onAction={(action, options) => { void handleBulkAction(action, options); }}
           onLimits={handleBulkLimits}
-          onDelete={() => openDeleteModal(Array.from(selectedIds))}
+          onDelete={() => { openDeleteModal(Array.from(selectedIds)); }}
           onClear={() => {
             setSelectionMode(false);
             setSelectedIds(new Set());
@@ -1019,8 +1019,8 @@ export default function TorrentsPage() {
                 onSortChange={handleSortChange}
                 currentPage={activePage}
                 totalPages={totalPages}
-                onPreviousPage={() => setCurrentPage(Math.max(1, activePage - 1))}
-                onNextPage={() => setCurrentPage(Math.min(activePage + 1, totalPages))}
+                onPreviousPage={() => { setCurrentPage(Math.max(1, activePage - 1)); }}
+                onNextPage={() => { setCurrentPage(Math.min(activePage + 1, totalPages)); }}
               />
             ) : displayMode === "list" ? (
               <TorrentListCompact {...torrentListProps} />
@@ -1052,7 +1052,7 @@ export default function TorrentsPage() {
           onQueuePriority={handleQueuePriority}
           onSetLocation={handleSetLocationTorrent}
           onUpdate={handleMetadataUpdate}
-          onCategoryTagsUpdate={(_, patch) => handleCategoryTagsUpdate(getTaskTorrentKey(selectedTorrent), patch)}
+          onCategoryTagsUpdate={(_, patch) => { handleCategoryTagsUpdate(getTaskTorrentKey(selectedTorrent), patch); }}
         />
       )}
 

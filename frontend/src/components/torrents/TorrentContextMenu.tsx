@@ -30,17 +30,17 @@ export default function TorrentContextMenu({
   const { id, status, canSearchMetadata } = torrent;
   const { selectedIds, selectionMode, onRequestDelete } = selection ?? {};
   const targets = selectionMode && selectedIds?.has(id) ? Array.from(selectedIds) : [id];
-  const batch = (action: (id: string) => void) => () => targets.forEach(action);
+  const batch = (action: (id: string) => void) => () => { targets.forEach(action); };
   const stopped = isTorrentStopped(status);
   const mixedSelection = targets.length > 1;
   const primary: Action[] = [
-    { key: "showDetails", icon: Info, run: () => actions.onShowDetails(id), opensDialog: true },
+    { key: "showDetails", icon: Info, run: () => { actions.onShowDetails(id); }, opensDialog: true },
   ];
   if (stopped || mixedSelection) primary.push({ key: "start", icon: Play, run: batch(actions.onStart) });
   if (!stopped || mixedSelection) primary.push({ key: "stop", icon: Pause, run: batch(actions.onStop) });
   primary.push({
     key: "limits", icon: Settings,
-    run: actions.onLimits && (() => actions.onLimits?.(id)),
+    run: actions.onLimits && (() => { actions.onLimits?.(id); }),
     opensDialog: true,
   });
   const secondary: Action[] = [
@@ -49,13 +49,19 @@ export default function TorrentContextMenu({
     { key: "forceRecheck", icon: CheckCircle, run: batch(actions.onForceRecheck) },
     {
       key: "addModal.metadata.searchButton", icon: Search,
-      run: canSearchMetadata && actions.onSearchMetadata ? () => actions.onSearchMetadata?.(id) : undefined,
+      run: canSearchMetadata && actions.onSearchMetadata ? () => { actions.onSearchMetadata?.(id); } : undefined,
       opensDialog: true,
     },
   ];
   const remove: Action = {
     key: "remove", icon: Trash2,
-    run: () => onRequestDelete ? onRequestDelete(targets) : actions.onRemove(id),
+    run: () => {
+      if (onRequestDelete) {
+        onRequestDelete(targets);
+      } else {
+        actions.onRemove(id);
+      }
+    },
     opensDialog: true,
   };
 
@@ -116,7 +122,7 @@ export function TorrentActionsButton({ className }: { className?: string }) {
   );
 
   return (
-    <div className={className} onClick={(event) => event.stopPropagation()}>
+    <div className={className} onClick={(event) => { event.stopPropagation(); }}>
       <DropdownMenu modal={false} onOpenChange={(open) => { if (open) opensDialog.current = false; }}>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon" className="hidden size-8 md:inline-flex" aria-label={t("torrents.actions")}>
@@ -159,7 +165,7 @@ export function TorrentActionsButton({ className }: { className?: string }) {
           <SheetTitle className="pr-8 text-sm">{t(showMore ? "torrents.moreActions" : "torrents.actions")}</SheetTitle>
           {showMore ? (
             <div>
-              <Button variant="ghost" className="h-11 w-full justify-start" onClick={() => setShowMore(false)}>
+              <Button variant="ghost" className="h-11 w-full justify-start" onClick={() => { setShowMore(false); }}>
                 <ArrowLeft />{t("torrents.backToActions")}
               </Button>
               {actions.secondary.map((action) => touchItem(action))}
@@ -167,7 +173,7 @@ export function TorrentActionsButton({ className }: { className?: string }) {
           ) : (
             <div>
               {actions.primary.map((action) => touchItem(action))}
-              <Button variant="ghost" className="h-11 w-full justify-start" onClick={() => setShowMore(true)}>
+              <Button variant="ghost" className="h-11 w-full justify-start" onClick={() => { setShowMore(true); }}>
                 <MoreHorizontal />{t("torrents.moreActions")}<ChevronRight className="ml-auto" />
               </Button>
               <div className="my-1 border-t" />

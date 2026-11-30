@@ -10,10 +10,16 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { SortType } from "./types";
 
-const sortLabels: Record<SortType, string> = {
-  priority: "priority", alphabetical: "name", size: "size", progress: "progress",
-  download_speed: "download", upload_speed: "upload", downloaded: "downloaded", uploaded: "uploaded",
-};
+const sortOptions = [
+  { value: "priority", label: "priority" },
+  { value: "alphabetical", label: "name" },
+  { value: "size", label: "size" },
+  { value: "progress", label: "progress" },
+  { value: "download_speed", label: "download" },
+  { value: "upload_speed", label: "upload" },
+  { value: "downloaded", label: "downloaded" },
+  { value: "uploaded", label: "uploaded" },
+] as const satisfies readonly { value: SortType; label: string }[];
 
 interface TorrentControlsProps {
   searchTerm: string;
@@ -50,6 +56,7 @@ export function TorrentControls({
   const selectionLabel = t(!selectionMode ? "torrents.selection.enable" : allSelected
     ? "torrents.selection.disable" : "torrents.selection.selectAll");
   const SortIcon = sortDirection === "asc" ? ArrowUp : ArrowDown;
+  const sortLabel = sortOptions.find(({ value }) => value === sortType)?.label ?? "priority";
 
   const refreshOptions = (
     <div className="flex items-center justify-between gap-2 text-xs">
@@ -75,18 +82,23 @@ export function TorrentControls({
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button variant="outline" disabled={isLoading} size="sm" className="h-11 md:h-9">
-          <SortIcon />{t(`torrents.sortButtons.${sortLabels[sortType]}`)}
+          <SortIcon />{t(`torrents.sortButtons.${sortLabel}`)}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuLabel>{t("torrents.filters.sorting")}</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={sortType} onValueChange={(value) => onSortChange(value as SortType)}>
-          {(Object.keys(sortLabels) as SortType[]).map((value) => (
-            <DropdownMenuRadioItem key={value} value={value}>{t(`torrents.sortButtons.${sortLabels[value]}`)}</DropdownMenuRadioItem>
+        <DropdownMenuRadioGroup value={sortType} onValueChange={(value) => {
+          const option = sortOptions.find((option) => option.value === value);
+          if (option) onSortChange(option.value);
+        }}>
+          {sortOptions.map(({ value, label }) => (
+            <DropdownMenuRadioItem key={value} value={value}>{t(`torrents.sortButtons.${label}`)}</DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuRadioGroup value={sortDirection} onValueChange={(value) => onSortDirectionChange(value as "asc" | "desc")}>
+        <DropdownMenuRadioGroup value={sortDirection} onValueChange={(value) => {
+          if (value === "asc" || value === "desc") onSortDirectionChange(value);
+        }}>
           <DropdownMenuRadioItem value="asc">{t("torrents.ascending")}</DropdownMenuRadioItem>
           <DropdownMenuRadioItem value="desc">{t("torrents.descending")}</DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
@@ -100,7 +112,7 @@ export function TorrentControls({
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input data-torrent-search type="search" placeholder={t("torrents.search")} aria-label={t("torrents.search")}
           className="h-11 pl-9 md:h-9" value={searchTerm}
-          onChange={(event) => onSearchChange(event.target.value)} disabled={isLoading} />
+          onChange={(event) => { onSearchChange(event.target.value); }} disabled={isLoading} />
       </div>
       <Button variant={selectionMode ? "secondary" : "outline"} size="sm" className="h-11 md:h-9"
         onClick={onToggleSelectAll} disabled={isLoading} aria-label={selectionLabel} title={selectionLabel}>

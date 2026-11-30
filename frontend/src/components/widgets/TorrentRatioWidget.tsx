@@ -13,7 +13,9 @@ interface TorrentRatioWidgetProps {
 
 export function TorrentRatioWidget({ ratio, popularity, totalUploaded, onShare }: Readonly<TorrentRatioWidgetProps>) {
   const { t } = useTranslation();
-  const grade = getRatioGrade(ratio);
+  const displayRatio = Number.isFinite(ratio) ? ratio : 0;
+  const displayPopularity = Number.isFinite(popularity) ? popularity : 0;
+  const grade = getRatioGrade(displayRatio);
   const colorClass = getGradeColor(grade);
   const stars = getGradeStars(grade);
   const message = getGradeMessage(grade);
@@ -33,7 +35,7 @@ export function TorrentRatioWidget({ ratio, popularity, totalUploaded, onShare }
               <Activity className="h-3 w-3 opacity-70" />
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className="text-base font-semibold text-foreground">{(ratio ?? 0).toFixed(2)}x</span>
+                  <span className="text-base font-semibold text-foreground">{displayRatio.toFixed(2)}x</span>
                 </TooltipTrigger>
                 <TooltipContent>
                   <span>{t("ratio.widget.ratioTooltip", { defaultValue: "Razão Seeders/Leechers. Quanto maior, melhor." })}</span>
@@ -50,7 +52,7 @@ export function TorrentRatioWidget({ ratio, popularity, totalUploaded, onShare }
               <TrendingUp className="h-3 w-3 opacity-70" />
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className="text-xs">{(popularity ?? 0).toFixed(2)}</span>
+                  <span className="text-xs">{displayPopularity.toFixed(2)}</span>
                 </TooltipTrigger>
                 <TooltipContent>
                   <span>{t("ratio.widget.popularityTooltip", { defaultValue: "Relative torrent popularity. Higher means more popular." })}</span>

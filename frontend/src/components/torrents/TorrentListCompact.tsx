@@ -65,7 +65,7 @@ const TorrentCompactRow = memo(function TorrentCompactRow({
       <li
         data-torrent-row={torrent.id}
         className={cn(rowLayout, "cursor-pointer px-3 py-2 transition-colors hover:bg-muted/50", compact && "md:py-1", selected && "bg-primary/10")}
-        onClick={() => actions.onShowDetails(torrent.id)}
+        onClick={() => { actions.onShowDetails(torrent.id); }}
       >
         <div className="flex min-w-0 items-center gap-2.5">
           <TorrentSelectionCheckbox torrentId={torrent.id} selected={selected} onToggleSelect={selection.onToggleSelect}
@@ -109,7 +109,7 @@ const TorrentCompactRow = memo(function TorrentCompactRow({
           <TorrentSpeedStat rate={torrent.uploadRateBps} direction="upload" compact />
         </div>
         <div className="hidden @min-[44rem]:block">
-          <RatioBadge ratio={torrent.ratio ?? 0} showIcon={false} />
+          <RatioBadge ratio={Number.isFinite(torrent.ratio) ? torrent.ratio : 0} showIcon={false} />
         </div>
         <TorrentActionsButton />
       </li>

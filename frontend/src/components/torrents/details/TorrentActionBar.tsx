@@ -8,16 +8,6 @@ import {
 import { isTorrentStopped } from "../helpers";
 import { useActionPulse } from "@/hooks/useActionPulse";
 
-// Queue-priority direction -> transient pulse styling shown on the clicked
-// icon (see useActionPulse). Reuses Tailwind's built-in animate-bounce, no
-// custom keyframes needed.
-const QUEUE_PULSE_CLASSNAME: Record<QueuePriorityAction, string> = {
-  top: "animate-bounce text-emerald-600 dark:text-emerald-400",
-  up: "animate-bounce text-emerald-600 dark:text-emerald-400",
-  down: "animate-bounce text-amber-600 dark:text-amber-400",
-  bottom: "animate-bounce text-amber-600 dark:text-amber-400",
-};
-
 interface TorrentActionBarProps {
   torrentId: string;
   status: string;
@@ -69,21 +59,21 @@ export function TorrentActionBar({
     actions.push({
       icon: Zap,
       label: t("torrentDetails.actions.forceDownload", { defaultValue: "Force Download" }),
-      onClick: () => onForceDownload(torrentId),
+      onClick: () => { onForceDownload(torrentId); },
     });
   }
   if (onForceReannounce) {
     actions.push({
       icon: Radio,
       label: t("torrentDetails.actions.forceReannounce", { defaultValue: "Force Reannounce" }),
-      onClick: () => onForceReannounce(torrentId),
+      onClick: () => { onForceReannounce(torrentId); },
     });
   }
   if (onForceRecheck) {
     actions.push({
       icon: CheckCircle,
       label: t("torrentDetails.actions.forceRecheck", { defaultValue: "Force Recheck" }),
-      onClick: () => onForceRecheck(torrentId),
+      onClick: () => { onForceRecheck(torrentId); },
     });
   }
   if (onQueuePriority) {
@@ -129,7 +119,7 @@ export function TorrentActionBar({
   return (
     <div className="flex items-center gap-2">
       {primary && (
-        <Button variant="outline" size="sm" className="h-11 md:h-8" onClick={() => primary(torrentId)}>
+        <Button variant="outline" size="sm" className="h-11 md:h-8" onClick={() => { primary(torrentId); }}>
           <PrimaryIcon />{primaryLabel}
         </Button>
       )}
@@ -143,6 +133,9 @@ export function TorrentActionBar({
           <DropdownMenuContent align="start" className="max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto">
             {actions.map(({ icon: Icon, label, onClick, pulseKey }, index) => {
               const isPulsing = pulseKey !== undefined && pulsedAction === pulseKey;
+              const pulseClassName = pulseKey === "top" || pulseKey === "up"
+                ? "animate-bounce text-emerald-600 dark:text-emerald-400"
+                : "animate-bounce text-amber-600 dark:text-amber-400";
               return (
                 <div key={label}>
                   {pulseKey !== undefined && actions[index - 1]?.pulseKey === undefined && (
@@ -155,7 +148,7 @@ export function TorrentActionBar({
                     if (pulseKey !== undefined) event.preventDefault();
                     onClick();
                   }}>
-                    <Icon key={isPulsing ? pulseToken : "idle"} className={isPulsing ? QUEUE_PULSE_CLASSNAME[pulseKey] : undefined} />
+                    <Icon key={isPulsing ? pulseToken : "idle"} className={isPulsing ? pulseClassName : undefined} />
                     {label}
                   </DropdownMenuItem>
                 </div>

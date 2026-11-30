@@ -84,7 +84,7 @@ export default function DisplaySettingsButton({ children, disabled }: { children
               <Button key={value} type="button" variant={displayMode === value ? "secondary" : "outline"}
                 size="sm" className="h-auto min-h-10 justify-start whitespace-normal py-1 text-left text-xs"
                 aria-pressed={displayMode === value} disabled={isLoading}
-                onClick={() => updatePreference("torrent_display_mode", value)}>
+                onClick={() => { void updatePreference("torrent_display_mode", value); }}>
                 <Icon />{t(label)}
               </Button>
             ))}
@@ -93,14 +93,14 @@ export default function DisplaySettingsButton({ children, disabled }: { children
         <Separator />
         <label className="flex items-center justify-between gap-2 text-xs">
           <span className="inline-flex items-center gap-2"><Minimize2 className="size-4 text-muted-foreground" />{t("profile.display.compactMode")}</span>
-          <Switch checked={compact} disabled={isLoading} onCheckedChange={(value) => updatePreference("compact", value)} />
+          <Switch checked={compact} disabled={isLoading} onCheckedChange={(value) => { void updatePreference("compact", value); }} />
         </label>
         <label className="block space-y-2 text-xs">
           <span className="flex items-center gap-2"><Droplets className="size-4 text-muted-foreground" />{t("profile.display.blurIntensity")}</span>
           <span className="flex items-center gap-2">
             <input type="range" min="0" max="100" value={blurIntensity} disabled={isLoading}
-              onChange={(event) => setBlurIntensity(event.currentTarget.valueAsNumber)}
-              onPointerUp={(event) => updatePreference("background_image_blur_intensity", event.currentTarget.valueAsNumber)}
+              onChange={(event) => { setBlurIntensity(event.currentTarget.valueAsNumber); }}
+              onPointerUp={(event) => { void updatePreference("background_image_blur_intensity", event.currentTarget.valueAsNumber); }}
               onKeyUp={(event) => {
                 if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"].includes(event.key)) {
                   void updatePreference("background_image_blur_intensity", event.currentTarget.valueAsNumber);

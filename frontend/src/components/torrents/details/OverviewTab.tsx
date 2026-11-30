@@ -41,7 +41,7 @@ export function OverviewTab({ torrent, onCategoryDataChange, onCategoryTagsUpdat
         <TorrentRatioWidget
           ratio={torrent.ratio}
           popularity={torrent.popularity}
-          totalUploaded={torrent.network?.upload?.amount}
+          totalUploaded={torrent.network?.upload.amount}
           onShare={onShare}
         />
       </div>

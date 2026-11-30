@@ -291,7 +291,11 @@ describe("TorrentDetailsModal", () => {
     const torrent = {
       ...baseTask,
       metadata: {
-        ...baseTask.metadata!,
+        ...baseTask.metadata,
+        uuid: "meta-1",
+        task_hash: baseTask.hash,
+        created_at: baseTask.created_at,
+        updated_at: baseTask.created_at,
         image_url: "/media/artwork.jpg",
         thumbnail_url: "/media/thumbnail.jpg",
         image_position_y: 35,
@@ -300,6 +304,11 @@ describe("TorrentDetailsModal", () => {
     };
     const { container } = render(<TorrentDetailsModal torrent={torrent} isOpen onClose={() => undefined} />);
     const backdrop = () => container.querySelector("header [aria-hidden='true'] > img");
+    const failBackdrop = () => {
+      const image = backdrop();
+      if (!image) throw new Error("Torrent hero artwork is missing");
+      fireEvent.error(image);
+    };
 
     expect(backdrop()).toHaveAttribute("src", "/media/artwork.jpg");
     expect(backdrop()).toHaveStyle({ objectPosition: "center 35%", opacity: "0.8" });
@@ -308,9 +317,9 @@ describe("TorrentDetailsModal", () => {
     expect(backdrop()).toBeNull();
     await user.click(screen.getByRole("button", { name: "torrentDetails.backToDetails" }));
 
-    fireEvent.error(backdrop()!);
+    failBackdrop();
     expect(backdrop()).toHaveAttribute("src", "/media/thumbnail.jpg");
-    fireEvent.error(backdrop()!);
+    failBackdrop();
     expect(backdrop()).toBeNull();
     expect(screen.getByRole("button", { name: "Editar nome" })).toBeInTheDocument();
   });

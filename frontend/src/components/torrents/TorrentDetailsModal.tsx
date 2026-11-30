@@ -61,7 +61,11 @@ export function TorrentDetailsModal({
   const artwork = editingCover ? undefined : [metadata?.image_url, metadata?.thumbnail_url]
     .find((url) => url && !failedArtwork.includes(url));
   const artworkOpacity = Math.max(15, Math.min(85, metadata?.image_brightness ?? 65)) / 100;
-  const markArtworkFailed = (url: string) => setFailedArtwork((urls) => urls.includes(url) ? urls : [...urls, url]);
+  const markArtworkFailed = (url: string) => {
+    setFailedArtwork((urls) => urls.includes(url) ? urls : [...urls, url]);
+  };
+  const openCoverEditor = () => { setEditingCover(true); };
+  const openShareDialog = () => { setIsShareModalOpen(true); };
 
   return (
     <Sheet open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -89,7 +93,7 @@ export function TorrentDetailsModal({
                 alt=""
                 className="size-full object-cover"
                 style={{ objectPosition: `center ${metadata?.image_position_y ?? 50}%`, opacity: artworkOpacity }}
-                onError={() => markArtworkFailed(artwork)}
+                onError={() => { markArtworkFailed(artwork); }}
               />
               <div className="absolute inset-0 bg-linear-to-b from-background/55 via-background/10 to-background" />
             </div>
@@ -103,7 +107,7 @@ export function TorrentDetailsModal({
             </SheetClose>
           </div>
           <TorrentHeroHeader torrent={torrent} cover={cover} featured={Boolean(artwork)} onUpdate={onUpdate}
-            onCoverError={markArtworkFailed} onEditCover={() => setEditingCover(true)} />
+            onCoverError={markArtworkFailed} onEditCover={openCoverEditor} />
           {!editingCover && (
             <div className="mt-3">
               <TorrentActionBar
@@ -115,9 +119,9 @@ export function TorrentDetailsModal({
                 onForceReannounce={onForceReannounce}
                 onForceRecheck={onForceRecheck}
                 onQueuePriority={onQueuePriority}
-                onEditCover={() => setEditingCover(true)}
-                onShare={() => setIsShareModalOpen(true)}
-                onDelete={onDelete && target ? () => setIsDeleteModalOpen(true) : undefined}
+                onEditCover={openCoverEditor}
+                onShare={openShareDialog}
+                onDelete={onDelete && target ? () => { setIsDeleteModalOpen(true); } : undefined}
               />
             </div>
           )}
@@ -125,7 +129,7 @@ export function TorrentDetailsModal({
 
         {editingCover ? (
           <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-5">
-            <Button variant="ghost" className="mb-3 h-11 md:h-8" onClick={() => setEditingCover(false)}>
+            <Button variant="ghost" className="mb-3 h-11 md:h-8" onClick={() => { setEditingCover(false); }}>
               <ArrowLeft />{t("torrentDetails.backToDetails")}
             </Button>
             <TorrentImageEditor taskHash={torrent.hash} taskName={torrent.name}
@@ -145,7 +149,7 @@ export function TorrentDetailsModal({
             <div key={activeTab} className="scrollbar min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-5">
               <TabsContent value="overview">
                 <OverviewTab torrent={torrent} onCategoryDataChange={setCurrentCategoryData}
-                  onCategoryTagsUpdate={onCategoryTagsUpdate} onShare={() => setIsShareModalOpen(true)} />
+                  onCategoryTagsUpdate={onCategoryTagsUpdate} onShare={openShareDialog} />
               </TabsContent>
               <TabsContent value="files" className="space-y-3">
                 <TorrentPathField torrentId={torrentKey} path={torrent.path} onSetLocation={onSetLocation} />
@@ -162,7 +166,7 @@ export function TorrentDetailsModal({
         isOpen={isDeleteModalOpen}
         torrentName={metadata?.name || torrent.name}
         workerName={torrent.worker?.name || target?.worker_id}
-        onClose={() => setIsDeleteModalOpen(false)}
+        onClose={() => { setIsDeleteModalOpen(false); }}
         onConfirm={(purge) => {
           onDelete?.(torrentKey, purge);
           setIsDeleteModalOpen(false);

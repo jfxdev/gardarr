@@ -70,10 +70,10 @@ describe("TorrentActionBar queue priority pulse feedback", () => {
     const icon = topButton.querySelector("svg");
     expect(icon).not.toHaveClass("animate-bounce");
 
-    act(() => fireEvent.click(topButton));
+    act(() => { fireEvent.click(topButton); });
     expect(topButton.querySelector("svg")).toHaveClass("animate-bounce");
 
-    act(() => vi.advanceTimersByTime(600));
+    act(() => { vi.advanceTimersByTime(600); });
     expect(topButton.querySelector("svg")).not.toHaveClass("animate-bounce");
   });
 
@@ -81,7 +81,7 @@ describe("TorrentActionBar queue priority pulse feedback", () => {
     render(<TorrentActionBar torrentId="task-1" status="DOWNLOADING" onQueuePriority={() => {}} />);
     openActions();
 
-    act(() => fireEvent.click(screen.getByRole("menuitem", { name: "Move to top of queue" })));
+    act(() => { fireEvent.click(screen.getByRole("menuitem", { name: "Move to top of queue" })); });
 
     expect(screen.getByRole("menuitem", { name: "Move to top of queue" }).querySelector("svg")).toHaveClass("animate-bounce");
     expect(screen.getByRole("menuitem", { name: "Move up in queue" }).querySelector("svg")).not.toHaveClass("animate-bounce");

@@ -76,7 +76,11 @@ function renderTorrents() {
 
 async function torrentRows() {
   await screen.findAllByText("Shared torrent");
-  const row = (worker: string) => document.querySelector<HTMLElement>(`[data-torrent-row="${worker}:${hash}"]`)!;
+  const row = (worker: string) => {
+    const element = document.querySelector<HTMLElement>(`[data-torrent-row="${worker}:${hash}"]`);
+    if (!element) throw new Error(`Torrent row missing for ${worker}`);
+    return element;
+  };
   return { first: row(workerA.uuid), second: row(workerB.uuid) };
 }
 

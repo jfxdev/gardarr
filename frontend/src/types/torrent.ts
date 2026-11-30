@@ -21,7 +21,8 @@ export interface Task {
   popularity: number;
   super_seeding?: boolean;
   pairs: TaskPairs;
-  network: TaskNetwork;
+  /** Incremental torrent events can omit transfer statistics. */
+  network?: TaskNetwork;
   tags?: string[];
   metadata?: TaskMetadata | null;
   was_created?: boolean;
