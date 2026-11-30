@@ -724,6 +724,12 @@
     }
   },
   "torrents": {
+    "moreActions": "More actions",
+    "backToActions": "Back to actions",
+    "select": "Select",
+    "ascending": "Ascending",
+    "descending": "Descending",
+    "noMatchingTorrents": "Try another search or adjust your filters.",
     "title": "Torrents",
     "subtitle": "Manage your downloads and uploads",
     "addTorrent": "Add Torrent",
@@ -1430,6 +1436,9 @@
     }
   },
   "torrentDetails": {
+    "editCover": "Edit cover",
+    "backToDetails": "Back to details",
+    "queuePriority": "Queue priority",
     "title": "Torrent Details",
     "subtitle": "Complete information about the selected torrent",
     "tabs": {

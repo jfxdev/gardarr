@@ -13,7 +13,7 @@ export type SortType =
   | "uploaded";
 
 export type TorrentListItem = {
-  id: string;
+  id: string; // Worker-scoped identity for row interactions.
   hash: string;
   name: string;
   totalSizeBytes: number;
@@ -41,14 +41,6 @@ export type TorrentListItem = {
 
 export type MobileTorrent = TorrentListItem;
 
-// A torrent hash is unique only inside one qBittorrent worker. Combining
-// workers requires a composite React key so equal hashes remain distinct.
-export function getTorrentRenderKey(torrent: TorrentListItem): string {
-  return torrent.workerUUID
-    ? `${torrent.workerUUID}:${torrent.hash || torrent.id}`
-    : `task:${torrent.id}`;
-}
-
 export interface TorrentActionHandlers {
   onShowDetails: (id: string) => void;
   onStart: (id: string) => void;
@@ -59,7 +51,7 @@ export interface TorrentActionHandlers {
   onForceRecheck: (id: string) => void;
   onSearchMetadata?: (taskId: string) => void;
   onMetrics?: (taskId: string, workerId?: string) => void;
-  onLimits?: (taskId: string, workerId?: string) => void;
+  onLimits?: (taskId: string) => void;
   onMetadataUpdate?: () => void;
 }
 
@@ -78,7 +70,6 @@ export interface TorrentListDisplayProps {
 export interface TorrentPaginationProps {
   currentPage: number;
   totalPages: number;
-  filteredTorrentsLength: number;
   onPreviousPage: () => void;
   onNextPage: () => void;
 }

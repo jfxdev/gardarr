@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { vi, describe, it, expect, beforeEach } from "vitest";
 import { TorrentDetailsModal } from "@/components/torrents/TorrentDetailsModal";
@@ -12,7 +12,7 @@ const mockUpdateTaskCategory = vi.fn();
 const mockUpdateTaskTags = vi.fn();
 const mockListCategories = vi.fn();
 const mockPreferencesLoad = vi.fn();
-let dialogContentProps: {
+let sheetContentProps: {
   className?: string;
   onOpenAutoFocus?: (event: Event) => void;
 } = {};
@@ -55,21 +55,19 @@ vi.mock("@/services/preferences", () => ({
   },
 }));
 
-vi.mock("@/components/ui/dialog", () => ({
-  Dialog: ({ children, open }: { children: ReactNode; open?: boolean }) =>
+vi.mock("@/components/ui/sheet", () => ({
+  Sheet: ({ children, open }: { children: ReactNode; open?: boolean }) =>
     open === false ? null : <div>{children}</div>,
-  DialogContent: ({ children, className, onOpenAutoFocus }: {
+  SheetContent: ({ children, className, onOpenAutoFocus }: {
     children: ReactNode;
     className?: string;
     onOpenAutoFocus?: (event: Event) => void;
   }) => {
-    dialogContentProps = { className, onOpenAutoFocus };
+    sheetContentProps = { className, onOpenAutoFocus };
     return <div>{children}</div>;
   },
-  DialogDescription: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  DialogFooter: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  DialogHeader: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  DialogTitle: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  SheetClose: ({ children }: { children: ReactNode }) => <>{children}</>,
+  SheetTitle: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 
 vi.mock("@/components/ui/popover", () => ({
@@ -244,7 +242,7 @@ describe("TorrentDetailsModal", () => {
     mockUpdateTaskTags.mockReset();
     mockListCategories.mockReset();
     mockPreferencesLoad.mockReset();
-    dialogContentProps = {};
+    sheetContentProps = {};
 
     mockApiPut.mockResolvedValue({ data: {} });
     mockUpdateTaskCategory.mockResolvedValue({ data: null });
@@ -288,6 +286,35 @@ describe("TorrentDetailsModal", () => {
     });
   });
 
+  it("uses the saved crop for the hero and collapses it when the artwork is unavailable", async () => {
+    const user = userEvent.setup();
+    const torrent = {
+      ...baseTask,
+      metadata: {
+        ...baseTask.metadata!,
+        image_url: "/media/artwork.jpg",
+        thumbnail_url: "/media/thumbnail.jpg",
+        image_position_y: 35,
+        image_brightness: 80,
+      },
+    };
+    const { container } = render(<TorrentDetailsModal torrent={torrent} isOpen onClose={() => undefined} />);
+    const backdrop = () => container.querySelector("header [aria-hidden='true'] > img");
+
+    expect(backdrop()).toHaveAttribute("src", "/media/artwork.jpg");
+    expect(backdrop()).toHaveStyle({ objectPosition: "center 35%", opacity: "0.8" });
+
+    await user.click(screen.getByRole("button", { name: "torrentDetails.editCover" }));
+    expect(backdrop()).toBeNull();
+    await user.click(screen.getByRole("button", { name: "torrentDetails.backToDetails" }));
+
+    fireEvent.error(backdrop()!);
+    expect(backdrop()).toHaveAttribute("src", "/media/thumbnail.jpg");
+    fireEvent.error(backdrop()!);
+    expect(backdrop()).toBeNull();
+    expect(screen.getByRole("button", { name: "Editar nome" })).toBeInTheDocument();
+  });
+
   it("uses the full mobile viewport, a narrower desktop width, and does not move focus on open", async () => {
     render(
       <TorrentDetailsModal
@@ -301,13 +328,12 @@ describe("TorrentDetailsModal", () => {
 
     const preventDefault = vi.fn();
     const event = { preventDefault } as unknown as Event;
-    dialogContentProps.onOpenAutoFocus?.(event);
+    sheetContentProps.onOpenAutoFocus?.(event);
 
     expect(preventDefault).toHaveBeenCalledOnce();
-    expect(dialogContentProps.className).toContain("h-[100dvh]");
-    expect(dialogContentProps.className).toContain("!max-h-[100dvh]");
-    expect(dialogContentProps.className).toContain("sm:!w-[80rem]");
-    expect(dialogContentProps.className).toContain("sm:!max-w-[calc(100vw-2rem)]");
+    expect(sheetContentProps.className).toContain("h-[100dvh]");
+    expect(sheetContentProps.className).toContain("w-full");
+    expect(sheetContentProps.className).toContain("md:w-[40rem]");
   });
 
   it("refreshes after saving category", async () => {

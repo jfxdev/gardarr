@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { TorrentActionBar } from "../TorrentActionBar";
@@ -9,45 +8,43 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
-vi.mock("@/components/ui/tooltip", () => ({
-  Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
-  TooltipTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
-  TooltipContent: ({ children }: { children: ReactNode }) => <>{children}</>,
-}));
-
-vi.mock("@/components/ui/button-group", () => ({
-  ButtonGroup: ({ children, className }: { children: ReactNode; className?: string }) => (
-    <div role="group" className={className}>{children}</div>
-  ),
-}));
+function openActions() {
+  fireEvent.keyDown(screen.getByRole("button", { name: "torrents.actions" }), { key: "Enter" });
+}
 
 describe("TorrentActionBar queue priority controls", () => {
   it("renders nothing when no handlers are passed", () => {
-    const { container } = render(<TorrentActionBar torrentId="task-1" />);
+    const { container } = render(<TorrentActionBar torrentId="task-1" status="DOWNLOADING" />);
     expect(container).toBeEmptyDOMElement();
   });
 
   it("does not render queue priority buttons when onQueuePriority is omitted", () => {
-    render(<TorrentActionBar torrentId="task-1" onPlay={() => {}} />);
+    render(<TorrentActionBar torrentId="task-1" status="DOWNLOADING" onPlay={() => {}} />);
     expect(screen.queryByLabelText("Move to top of queue")).not.toBeInTheDocument();
   });
 
-  it("distributes the controls across the full desktop row", () => {
-    render(<TorrentActionBar torrentId="task-1" onPlay={() => {}} onPause={() => {}} />);
+  it("shows a primary start or stop command according to the torrent state", () => {
+    const onPlay = vi.fn();
+    const onPause = vi.fn();
+    const { rerender } = render(<TorrentActionBar torrentId="task-1" status="DOWNLOADING" onPlay={onPlay} onPause={onPause} />);
+    fireEvent.click(screen.getByRole("button", { name: "torrents.stop" }));
+    expect(onPause).toHaveBeenCalledWith("task-1");
+    expect(screen.queryByRole("button", { name: "torrents.start" })).not.toBeInTheDocument();
 
-    expect(screen.getByRole("group")).toHaveClass("sm:!w-full");
-    expect(screen.getByLabelText("torrents.actionButtons.play")).toHaveClass("sm:!flex-1");
-    expect(screen.getByLabelText("torrents.actionButtons.pause")).toHaveClass("sm:!flex-1");
+    rerender(<TorrentActionBar torrentId="task-1" status="PAUSED_DOWNLOAD" onPlay={onPlay} onPause={onPause} />);
+    fireEvent.click(screen.getByRole("button", { name: "torrents.start" }));
+    expect(onPlay).toHaveBeenCalledWith("task-1");
   });
 
   it("calls onQueuePriority with the right action for each button", () => {
     const onQueuePriority = vi.fn();
-    render(<TorrentActionBar torrentId="task-1" onQueuePriority={onQueuePriority} />);
+    render(<TorrentActionBar torrentId="task-1" status="DOWNLOADING" onQueuePriority={onQueuePriority} />);
+    openActions();
 
-    fireEvent.click(screen.getByLabelText("Move to top of queue"));
-    fireEvent.click(screen.getByLabelText("Move up in queue"));
-    fireEvent.click(screen.getByLabelText("Move down in queue"));
-    fireEvent.click(screen.getByLabelText("Move to bottom of queue"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move to top of queue" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move up in queue" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move down in queue" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move to bottom of queue" }));
 
     expect(onQueuePriority).toHaveBeenNthCalledWith(1, "task-1", "top");
     expect(onQueuePriority).toHaveBeenNthCalledWith(2, "task-1", "up");
@@ -66,9 +63,10 @@ describe("TorrentActionBar queue priority pulse feedback", () => {
   });
 
   it("pulses the clicked button's icon and clears it after the animation window", () => {
-    render(<TorrentActionBar torrentId="task-1" onQueuePriority={() => {}} />);
+    render(<TorrentActionBar torrentId="task-1" status="DOWNLOADING" onQueuePriority={() => {}} />);
+    openActions();
 
-    const topButton = screen.getByLabelText("Move to top of queue");
+    const topButton = screen.getByRole("menuitem", { name: "Move to top of queue" });
     const icon = topButton.querySelector("svg");
     expect(icon).not.toHaveClass("animate-bounce");
 
@@ -80,13 +78,14 @@ describe("TorrentActionBar queue priority pulse feedback", () => {
   });
 
   it("only pulses the clicked direction, not the other queue buttons", () => {
-    render(<TorrentActionBar torrentId="task-1" onQueuePriority={() => {}} />);
+    render(<TorrentActionBar torrentId="task-1" status="DOWNLOADING" onQueuePriority={() => {}} />);
+    openActions();
 
-    act(() => fireEvent.click(screen.getByLabelText("Move to top of queue")));
+    act(() => fireEvent.click(screen.getByRole("menuitem", { name: "Move to top of queue" })));
 
-    expect(screen.getByLabelText("Move to top of queue").querySelector("svg")).toHaveClass("animate-bounce");
-    expect(screen.getByLabelText("Move up in queue").querySelector("svg")).not.toHaveClass("animate-bounce");
-    expect(screen.getByLabelText("Move down in queue").querySelector("svg")).not.toHaveClass("animate-bounce");
-    expect(screen.getByLabelText("Move to bottom of queue").querySelector("svg")).not.toHaveClass("animate-bounce");
+    expect(screen.getByRole("menuitem", { name: "Move to top of queue" }).querySelector("svg")).toHaveClass("animate-bounce");
+    expect(screen.getByRole("menuitem", { name: "Move up in queue" }).querySelector("svg")).not.toHaveClass("animate-bounce");
+    expect(screen.getByRole("menuitem", { name: "Move down in queue" }).querySelector("svg")).not.toHaveClass("animate-bounce");
+    expect(screen.getByRole("menuitem", { name: "Move to bottom of queue" }).querySelector("svg")).not.toHaveClass("animate-bounce");
   });
 });

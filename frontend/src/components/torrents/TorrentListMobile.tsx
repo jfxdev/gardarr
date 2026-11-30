@@ -1,6 +1,6 @@
 import { TorrentCard } from "./TorrentCard";
 import { TorrentCardCompact } from "./TorrentCardCompact";
-import { getTorrentRenderKey, type MobileTorrent, type TorrentListProps } from "./types";
+import { type MobileTorrent, type TorrentListProps } from "./types";
 
 // Re-export for backwards compatibility
 export type { MobileTorrent };
@@ -30,10 +30,10 @@ export default function TorrentListMobile({
 }: Readonly<TorrentListMobileProps>) {
   if (variant === "card_b") {
     return (
-      <div className="w-full grid grid-cols-1 md:grid-cols-3 gap-2">
+      <div className="w-full grid grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] gap-2">
         {torrents.map((t) => (
           <TorrentCardCompact
-            key={getTorrentRenderKey(t)}
+            key={t.id}
             torrent={t}
             compact={compact}
             onShowDetails={onShowDetails}
@@ -58,10 +58,10 @@ export default function TorrentListMobile({
   }
 
   return (
-    <div className={`w-full grid grid-cols-1 md:grid-cols-3 ${compact ? 'gap-2' : 'gap-4'}`}>
+    <div className={`w-full grid grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] ${compact ? 'gap-2' : 'gap-4'}`}>
       {torrents.map((t) => (
         <TorrentCard
-          key={getTorrentRenderKey(t)}
+          key={t.id}
           torrent={t}
           onShowDetails={onShowDetails}
           onStart={onStart}

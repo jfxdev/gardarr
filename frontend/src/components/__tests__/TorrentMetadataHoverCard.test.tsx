@@ -143,10 +143,6 @@ vi.mock("@/components/ui/checkbox", () => ({
   ),
 }));
 
-vi.mock("@/components/torrents/TorrentContextMenu", () => ({
-  default: ({ children }: { children: ReactNode }) => <>{children}</>,
-}));
-
 it("keeps row click behavior intact in compact list", async () => {
   setHoverCapable();
 
@@ -168,7 +164,7 @@ it("keeps row click behavior intact in compact list", async () => {
     />
   );
 
-  await user.click(screen.getAllByText("Friendly Title")[0]);
+  await user.click(screen.getByRole("button", { name: "Friendly Title" }));
 
   expect(onShowDetails).toHaveBeenCalledWith("task-1");
 });

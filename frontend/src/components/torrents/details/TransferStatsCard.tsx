@@ -20,15 +20,15 @@ interface StatTileProps {
 
 function StatTile({ icon: Icon, label, value, sub, colorClass }: Readonly<StatTileProps>) {
   return (
-    <div className="flex h-full items-center gap-1.5 rounded-md bg-muted/40 py-1.5 px-2">
-      <Icon className={`h-3.5 w-3.5 flex-shrink-0 ${colorClass}`} />
-      <span className="min-w-0 flex-1 truncate text-[9px] font-medium uppercase tracking-wide text-muted-foreground">
-        {label}
-      </span>
-      <span className="flex flex-shrink-0 flex-col items-end leading-none">
-        <span className="font-mono text-xs font-semibold tabular-nums">{value}</span>
-        {sub && <span className="font-mono text-[9px] tabular-nums text-muted-foreground">{sub}</span>}
-      </span>
+    <div className="flex h-full min-w-0 flex-col gap-1 rounded-md bg-muted/40 px-2 py-1.5">
+      <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+        <Icon className={`size-3.5 shrink-0 ${colorClass}`} />
+        <span>{label}</span>
+      </div>
+      <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-mono tabular-nums">
+        <span className="text-xs font-semibold">{value}</span>
+        {sub && <span className="text-[10px] text-muted-foreground">{sub}</span>}
+      </div>
     </div>
   );
 }

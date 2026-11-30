@@ -15,7 +15,7 @@ import { TagColorsProvider } from "@/contexts/TagColorsContext"
 
 const SIDEBAR_STORAGE_KEY = "sidebarOpen"
 const SIDEBAR_WIDTH_STORAGE_KEY = "sidebarWidth"
-const DEFAULT_SIDEBAR_WIDTH = 240
+const DEFAULT_SIDEBAR_WIDTH = 224
 const MIN_SIDEBAR_WIDTH = 208
 const MAX_SIDEBAR_WIDTH = 352
 
@@ -101,21 +101,23 @@ function AppLayoutInner({ children }: { children: React.ReactNode }) {
       className="h-full min-h-0 overflow-hidden bg-background text-foreground safe-left safe-right"
       style={
         {
-          "--header-height": "3rem",
+          "--header-height": "3.5rem",
         } as CSSProperties
       }
     >
-      <AppSidebar variant="inset" />
-      <SidebarInset className="min-h-0 overflow-hidden">
+      <AppSidebar variant="sidebar" />
+      <SidebarInset className="min-h-0 min-w-0 overflow-hidden bg-background">
         <SiteHeader
           title={getPageTitle(t, location.pathname)}
           isDark={isDark}
           onToggleTheme={toggleTheme}
+          onAddTorrent={() => openAddModal()}
+          showDisplaySettings={location.pathname.replace(/\/$/, "") !== "/torrents"}
         />
 
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="scrollbar flex-1 overflow-x-hidden overflow-y-auto">
-            <div className="mx-auto w-full max-w-7xl p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:p-6 md:pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+            <div className="mx-auto w-full max-w-[88rem] px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-5 md:pt-4 md:pb-6">
               <PageTransition>{children}</PageTransition>
             </div>
           </div>

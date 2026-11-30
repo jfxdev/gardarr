@@ -1,15 +1,12 @@
 
 import { Button } from "@/components/ui/button";
-import { AddTorrentButton } from "@/components/AddTorrentButton";
-import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { LoadingBar } from "@/components/ui/LoadingBar";
-import { SortAsc, SortDesc, Plus, Download, Server, Activity, Folder, Tag, AlertTriangle, Star, Search } from "lucide-react";
+import { Plus, Download, Server, Activity, Folder, Tag, AlertTriangle, Star, Search } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
-import { torrentService, type BulkTaskAction, type QueuePriorityAction } from "./services/torrents";
+import { torrentService, type BulkTaskAction, type BulkTaskItem, type QueuePriorityAction } from "./services/torrents";
 import { BulkActionBar } from "@/components/torrents/BulkActionBar";
 import { workerService } from "./services/workers";
 import { categoryService } from "./services/categories";
@@ -24,7 +21,6 @@ import {
   TorrentLimitModal,
   TorrentListCompact,
   TorrentListMobile,
-  TorrentSortingHeader,
   TorrentsTable,
   useTorrentFilters,
   type SortType,
@@ -41,6 +37,7 @@ import { ListFilter } from "@/components/ui/ListFilter";
 import { FilterSidebar } from "@/components/ui/FilterSidebar";
 import { useFilterControls } from "@/hooks/useFilterControls";
 import { TaskMetadataSearchSheet } from "@/components/TaskMetadataSearchSheet";
+import { getTaskTarget, getTaskTorrentKey } from "@/components/torrents/helpers";
 import { TorrentPlaceholderCard } from "@/components/torrents/TorrentPlaceholderCard";
 import { useAddTorrent } from "@/contexts/add-torrent-hooks";
 import { RatioBadge } from "@/components/RatioBadge";
@@ -50,21 +47,6 @@ import { normalizeTaskStatus } from "@/utils/statusUtils";
 import { getRatioGrade } from "@/utils/ratioUtils";
 import { useLazyLoadingObserver } from "@/hooks/useLazyLoadingObserver";
 
-
-// Helper function to convert sort type to translation key
-const getSortTypeKey = (type: string): string => {
-  switch (type) {
-    case "priority": return "priority";
-    case "alphabetical": return "alphabetical";
-    case "size": return "size";
-    case "progress": return "progress";
-    case "download_speed": return "downloadSpeed";
-    case "upload_speed": return "uploadSpeed";
-    case "downloaded": return "downloaded";
-    case "uploaded": return "uploaded";
-    default: return "alphabetical";
-  }
-};
 
 type Torrent = TorrentListItem;
 
@@ -88,7 +70,7 @@ function mapTaskToTorrent(task: Task, categories: Category[]): Torrent {
   };
 
   return {
-    id: task.id,
+    id: getTaskTorrentKey(task),
     hash: task.hash,
     name: task.name,
     totalSizeBytes: task.size,
@@ -113,7 +95,7 @@ function mapTaskToTorrent(task: Task, categories: Category[]): Torrent {
     // only populated client-side by joining against the loaded workers list
     // (which can race), so fall back to worker_id to keep context-menu
     // actions (which need a worker id) working even before that join happens.
-    workerUUID: task.worker?.uuid || task.worker_id,
+    workerUUID: task.worker_id || task.worker?.uuid,
     workerIcon: task.worker?.icon,
     workerColor: task.worker?.color,
     category: task.category || "",
@@ -153,25 +135,23 @@ export default function TorrentsPage() {
   const [selectedGrades, setSelectedGrades] = useState<Set<string>>(new Set());
   const [refreshIntervalSec, setRefreshIntervalSec] = useState<number>(5);
   const [isRefreshPaused, setIsRefreshPaused] = useState(false);
-  const [selectedTorrent, setSelectedTorrent] = useState<Task | null>(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [selectedTorrentId, setSelectedTorrentId] = useState<string | null>(null);
+  const detailsReturnFocus = useRef<HTMLElement | null>(null);
   const [originalTasks, setOriginalTasks] = useState<Task[]>([]);
-  const { openAddModal, pendingTorrents, removePendingTorrent } = useAddTorrent();
+  const selectedTorrent = selectedTorrentId ? originalTasks.find((task) => getTaskTorrentKey(task) === selectedTorrentId) ?? null : null;
+  const { pendingTorrents, removePendingTorrent } = useAddTorrent();
   const [isLimitsModalOpen, setIsLimitsModalOpen] = useState(false);
-  const [limitsTaskIds, setLimitsTaskIds] = useState<string[]>([]);
-  const [limitsWorkerId, setLimitsWorkerId] = useState<string>("");
+  const [limitsTargets, setLimitsTargets] = useState<BulkTaskItem[]>([]);
   const [limitsTaskName, setLimitsTaskName] = useState<string>("");
   const [limitsTaskStatus, setLimitsTaskStatus] = useState<string>("");
   const [isFilterSidebarOpen, setIsFilterSidebarOpen] = useState(false);
   const [compact, setCompact] = useState(false);
-  const [displayMode, setDisplayMode] = useState<"table" | "card" | "card_b" | "list">("card");
+  const [displayMode, setDisplayMode] = useState(() => preferencesService.load()?.torrent_display_mode ?? preferencesService.getDefaults().torrent_display_mode);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [lastNonEmptyTorrents, setLastNonEmptyTorrents] = useState<Torrent[]>([]);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
-  const [deleteIds, setDeleteIds] = useState<string[]>([]);
-  const [deleteMode, setDeleteMode] = useState<"single" | "bulk">("single");
-  const [deleteSingleName, setDeleteSingleName] = useState<string>("");
+  const [deleteTasks, setDeleteTasks] = useState<Task[]>([]);
+  const deletionInFlight = useRef(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [initialLoadComplete, setInitialLoadComplete] = useState(false);
   const [metadataSearchTask, setMetadataSearchTask] = useState<Task | null>(null);
@@ -196,6 +176,7 @@ export default function TorrentsPage() {
 
   // Toggle single selection
   const handleToggleSelect = useCallback((id: string) => {
+    setSelectionMode(true);
     setSelectedIds(prev => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id); else next.add(id);
@@ -266,10 +247,6 @@ export default function TorrentsPage() {
   // atualização de um único torrent.
   const originalTasksRef = useRef<Task[]>(originalTasks);
   useEffect(() => { originalTasksRef.current = originalTasks; }, [originalTasks]);
-  const torrentsRef = useRef<Torrent[]>(torrents);
-  useEffect(() => { torrentsRef.current = torrents; }, [torrents]);
-  const lastNonEmptyTorrentsRef = useRef<Torrent[]>(lastNonEmptyTorrents);
-  useEffect(() => { lastNonEmptyTorrentsRef.current = lastNonEmptyTorrents; }, [lastNonEmptyTorrents]);
   const selectedIdsRef = useRef<Set<string>>(selectedIds);
   useEffect(() => { selectedIdsRef.current = selectedIds; }, [selectedIds]);
   const selectionModeRef = useRef(selectionMode);
@@ -283,6 +260,13 @@ export default function TorrentsPage() {
   useEffect(() => {
     workersRef.current = workers;
   }, [workers]);
+
+  const removeTasksLocally = useCallback((keys: string[]) => {
+    const removed = new Set(keys);
+    setOriginalTasks((prev) => prev.filter((task) => !removed.has(getTaskTorrentKey(task))));
+    setSelectedIds((prev) => new Set([...prev].filter((key) => !removed.has(key))));
+    setSelectedTorrentId((current) => current && removed.has(current) ? null : current);
+  }, []);
 
   // Hook WebSocket updating all REST polling
   const { isConnected: isWsConnected, requestSync } = useTorrentsWS({
@@ -301,10 +285,8 @@ export default function TorrentsPage() {
       setOriginalTasks(prev => {
         // Hashes are unique only inside a worker. Match both values so an
         // update cannot overwrite the same torrent hosted by another worker.
-        const index = prev.findIndex(t =>
-          t.hash === updatedTask.hash &&
-          (t.worker_id === updatedTask.worker_id || t.worker?.uuid === updatedTask.worker_id)
-        );
+        const key = getTaskTorrentKey({ ...updatedTask, id: updatedTask.hash });
+        const index = prev.findIndex((task) => getTaskTorrentKey(task) === key);
         if (index >= 0) {
           const next = [...prev];
           const worker = next[index].worker ?? workersRef.current.find(w => w.uuid === updatedTask.worker_id);
@@ -316,14 +298,12 @@ export default function TorrentsPage() {
         // instead of dropping the event, which used to make torrents added
         // before the worker list finished loading vanish from the UI.
         const worker = workersRef.current.find(w => w.uuid === updatedTask.worker_id);
-        return [...prev, { ...updatedTask, worker } as Task];
+        return [...prev, { id: updatedTask.hash, ...updatedTask, worker } as Task];
       });
     }, []),
     onTaskRemoved: useCallback((hash: string, workerId: string) => {
-      setOriginalTasks(prev => prev.filter(t =>
-        !(t.hash === hash && (t.worker_id === workerId || t.worker?.uuid === workerId))
-      ));
-    }, []),
+      removeTasksLocally([getTaskTorrentKey({ id: hash, hash, worker_id: workerId })]);
+    }, [removeTasksLocally]),
     onWorkerStats: useCallback(() => {
       // Optional: Update worker stats in UI if needed
     }, []),
@@ -410,136 +390,111 @@ export default function TorrentsPage() {
     }
   }, []);
 
-  // Remoção otimista: tira da lista na hora, sem esperar o próximo tick do WS
-  const removeTasksLocally = useCallback((ids: string[]) => {
-    const idSet = new Set(ids.map((id) => id.toLowerCase()));
-    setOriginalTasks((prev) =>
-      prev.filter(
-        (task) => !idSet.has(task.id?.toLowerCase() ?? "") && !idSet.has(task.hash?.toLowerCase() ?? "")
-      )
-    );
-  }, []);
+  const findTask = useCallback((key: string) =>
+    originalTasksRef.current.find((task) => getTaskTorrentKey(task) === key), []);
 
-  // Abrir modal de deleção (single/bulk) a partir do contexto (tabela/cards/menu)
-  const openDeleteModal = useCallback((ids: string[]) => {
-    setDeleteIds(ids);
-    const isBulk = selectionModeRef.current && ids.length > 1;
-    setDeleteMode(isBulk ? "bulk" : "single");
-    if (!isBulk) {
-      const found = (torrentsRef.current.find(x => x.id === ids[0]) || lastNonEmptyTorrentsRef.current.find(x => x.id === ids[0]));
-      setDeleteSingleName(found?.name || "");
-    } else {
-      setDeleteSingleName("");
+  const openDeleteModal = useCallback((keys: string[]) => {
+    const tasks = [...new Set(keys)].map(findTask);
+    if (tasks.length === 0) return;
+    if (!tasks.every((task): task is Task => Boolean(task && getTaskTarget(task)))) {
+      toast.error(t("torrents.notifications.workerIdNotFound"));
+      return;
     }
-    setIsDeleteModalOpen(true);
-  }, []);
+    setDeleteTasks(tasks);
+  }, [findTask, t]);
 
-  // Confirma deleção de 1..N torrents selecionados
+  const deleteTaskCopy = useCallback(async (task: Task, purge: boolean) => {
+    const target = getTaskTarget(task);
+    if (!target) throw new Error(t("torrents.notifications.workerIdNotFound"));
+
+    const response = await torrentService.deleteTask(target.worker_id, target.hash, purge);
+    if (response.error) throw new Error(response.error);
+    return getTaskTorrentKey(task);
+  }, [t]);
+
   const handleConfirmDelete = useCallback(async (purge: boolean) => {
+    if (deleteTasks.length === 0 || deletionInFlight.current) return;
+    deletionInFlight.current = true;
+    setIsRefreshing(true);
+
     try {
-      const ids = deleteIds;
-      const source = torrentsRef.current.length > 0 ? torrentsRef.current : lastNonEmptyTorrentsRef.current;
-      const isBulk = ids.length > 1;
+      const results = await Promise.allSettled(deleteTasks.map((task) => deleteTaskCopy(task, purge)));
+      const deletedKeys = results.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
+      const count = deletedKeys.length;
 
-      // Marcar que estamos fazendo refresh para manter cache ativo
-      setIsRefreshing(true);
+      if (count > 0) removeTasksLocally(deletedKeys);
 
-      const results = await Promise.allSettled(ids.map(async (id) => {
-        const t = source.find(x => x.id === id);
-        if (!t?.workerUUID) {
-          throw new Error("worker not found");
+      if (count === 0) {
+        toast.error(t("torrents.notifications.deleteBulkError"));
+      } else if (count < deleteTasks.length) {
+        toast.warning(t("torrents.bulk.partial", { succeeded: count }));
+      } else {
+        const message = deleteTasks.length > 1
+          ? t("torrents.notifications.deleteBulkSuccess", { count })
+          : t(purge ? "torrents.notifications.deleteWithFilesSuccess" : "torrents.notifications.deleteSuccess");
+        toast.success(message, { position: "top-center", className: "toast-success-icon-only" });
+
+        if (deleteTasks.length > 1) {
+          setSelectedIds(new Set());
+          setSelectionMode(false);
         }
-        const response = await torrentService.deleteTask(t.workerUUID, id, purge);
-        if (response.error) {
-          throw new Error(response.error);
-        }
-        return id;
-      }));
-
-      const deletedIds = results
-        .filter((result): result is PromiseFulfilledResult<string> => result.status === "fulfilled")
-        .map((result) => result.value);
-
-      removeTasksLocally(deletedIds);
-
-      // Exibir mensagem de sucesso
-      const message = isBulk
-        ? t('torrents.notifications.deleteBulkSuccess', { count: ids.length })
-        : t('torrents.notifications.deleteSuccess');
-      toast.success(message, {
-        position: 'top-center',
-        className: 'toast-success-icon-only',
-      });
-
-      // Limpar seleção apenas após recarga completa
-      if (isBulk) {
-        setSelectedIds(new Set());
-        setSelectionMode(false);
       }
-    } catch (err) {
-      console.error(err);
-      toast.error(t('torrents.notifications.deleteBulkError'), {
-        position: 'top-center',
-        className: 'toast-error-icon-only',
-      });
     } finally {
+      deletionInFlight.current = false;
       setIsRefreshing(false);
-      setIsDeleteModalOpen(false);
-      setDeleteIds([]);
+      setDeleteTasks([]);
     }
-  }, [deleteIds, t, removeTasksLocally]);
+  }, [deleteTasks, deleteTaskCopy, t, removeTasksLocally]);
 
   // Abrir modal de detalhes
   const handleShowDetails = useCallback((torrentId: string) => {
-    const task = originalTasksRef.current.find(t => t.id === torrentId);
-    if (task) {
-      setSelectedTorrent(task);
-      setIsModalOpen(true);
-    }
+    const row = document.querySelector<HTMLElement>(`[data-torrent-row="${CSS.escape(torrentId)}"]`);
+    const active = document.activeElement;
+    detailsReturnFocus.current = active instanceof HTMLElement && row?.contains(active)
+      ? active
+      : row?.querySelector<HTMLElement>("[data-torrent-opener]") ?? row;
+    setSelectedTorrentId(torrentId);
   }, []);
 
   // Fechar modal
   const handleCloseModal = useCallback(() => {
-    setIsModalOpen(false);
-    setSelectedTorrent(null);
+    setSelectedTorrentId(null);
   }, []);
 
-  const handleOpenMetadataSearch = useCallback((taskId: string) => {
-    const task = originalTasksRef.current.find((item) => item.id === taskId);
-    if (!task) {
-      return;
-    }
-
+  const handleOpenMetadataSearch = useCallback((key: string) => {
+    const task = findTask(key);
+    if (!task) return;
     setMetadataSearchTask(task);
     setIsMetadataSearchOpen(true);
-  }, []);
+  }, [findTask]);
 
   const handleCloseMetadataSearch = useCallback(() => {
     setIsMetadataSearchOpen(false);
     setMetadataSearchTask(null);
   }, []);
 
-  const handleShowLimits = useCallback((taskId: string, workerId?: string) => {
-    const task = originalTasksRef.current.find(t => t.id === taskId);
+  const handleShowLimits = useCallback((key: string) => {
+    const task = findTask(key);
+    const keys = selectionModeRef.current && selectedIdsRef.current.has(key)
+      ? Array.from(selectedIdsRef.current)
+      : [key];
+    const targets = keys.map((item) => {
+      const selected = findTask(item);
+      return selected ? getTaskTarget(selected) : null;
+    });
+    if (!task || !targets.every((target): target is BulkTaskItem => target !== null)) {
+      toast.error(t("torrents.notifications.workerIdNotFound"));
+      return;
+    }
 
-    // Se está em modo de seleção e há múltiplos torrents selecionados, usar a seleção
-    const isBulkEdit = selectionModeRef.current && selectedIdsRef.current.size > 1;
-    const taskIds = isBulkEdit ? Array.from(selectedIdsRef.current) : [taskId];
-
-    setLimitsTaskIds(taskIds);
-    setLimitsWorkerId(workerId || "");
-    setLimitsTaskName(task?.name || "");
-    setLimitsTaskStatus(task?.state || "");
+    setLimitsTargets(targets);
+    setLimitsTaskName(task.name);
+    setLimitsTaskStatus(task.state);
     setIsLimitsModalOpen(true);
-  }, []);
+  }, [findTask, t]);
 
-  // Fechar modal de limites
   const handleCloseLimitsModal = useCallback(() => {
     setIsLimitsModalOpen(false);
-    setLimitsTaskIds([]);
-    setLimitsWorkerId("");
-    setLimitsTaskName("");
-    setLimitsTaskStatus("");
   }, []);
 
   // Handler para atualização de metadados: aplica o retorno da API
@@ -548,17 +503,9 @@ export default function TorrentsPage() {
   const handleMetadataUpdate = useCallback((metadata?: TaskMetadata) => {
     if (!metadata?.task_hash) return;
 
-    setOriginalTasks(prev => {
-      const index = prev.findIndex(t => t.hash === metadata.task_hash);
-      if (index < 0) return prev;
-      const next = [...prev];
-      next[index] = { ...next[index], metadata };
-      return next;
-    });
-
-    setSelectedTorrent(prev =>
-      prev && prev.hash === metadata.task_hash ? { ...prev, metadata } : prev
-    );
+    setOriginalTasks((prev) => prev.map((task) =>
+      task.hash === metadata.task_hash ? { ...task, metadata } : task
+    ));
   }, []);
 
   // Aplica o resultado de uma edição de categoria/tags direto na lista e no
@@ -566,16 +513,12 @@ export default function TorrentsPage() {
   // mudança não dispara TORRENT_STATE_CHANGE de imediato.
   const handleCategoryTagsUpdate = useCallback((torrentId: string, patch: { category?: string; tags?: string[] }) => {
     setOriginalTasks(prev => {
-      const index = prev.findIndex(t => t.id === torrentId);
+      const index = prev.findIndex((task) => getTaskTorrentKey(task) === torrentId);
       if (index < 0) return prev;
       const next = [...prev];
       next[index] = { ...next[index], ...patch };
       return next;
     });
-
-    setSelectedTorrent(prev =>
-      prev && prev.id === torrentId ? { ...prev, ...patch } : prev
-    );
   }, []);
 
   // Controles de torrent
@@ -591,13 +534,14 @@ export default function TorrentsPage() {
     resyncAfter = false
   ) => {
     try {
-      const task = originalTasksRef.current.find(t => t.id === torrentId);
-      if (!task || !task.worker?.uuid) {
+      const task = findTask(torrentId);
+      const target = task && getTaskTarget(task);
+      if (!target) {
         toast.error(t('torrents.notifications.workerIdNotFound'));
         return;
       }
 
-      const response = await actionFn(task.worker.uuid, torrentId);
+      const response = await actionFn(target.worker_id, target.hash);
       if (response.error) {
         toast.error(response.error);
         return;
@@ -612,7 +556,7 @@ export default function TorrentsPage() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : `Erro ao ${actionName}`);
     }
-  }, [t, requestSync]);
+  }, [findTask, t, requestSync]);
 
   const handlePlayTorrent = useCallback((torrentId: string) =>
     handleGenericTorrentAction(
@@ -665,13 +609,14 @@ export default function TorrentsPage() {
 
   const handleSetLocationTorrent = useCallback(async (torrentId: string, location: string) => {
     try {
-      const task = originalTasksRef.current.find(t => t.id === torrentId);
-      if (!task || !task.worker?.uuid) {
+      const task = findTask(torrentId);
+      const target = task && getTaskTarget(task);
+      if (!target) {
         toast.error(t('torrents.notifications.workerIdNotFound'));
         return;
       }
 
-      const response = await torrentService.setTaskLocation(task.worker.uuid, torrentId, location);
+      const response = await torrentService.setTaskLocation(target.worker_id, target.hash, location);
       if (response.error) {
         toast.error(response.error);
         return;
@@ -683,49 +628,35 @@ export default function TorrentsPage() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('torrents.notifications.pathChangeError'));
     }
-  }, [t]);
+  }, [findTask, t]);
 
-  const handleDeleteTorrent = useCallback(async (torrentId: string, purge: boolean = false) => {
-    try {
-      const task = originalTasksRef.current.find(t => t.id === torrentId);
-      if (!task || !task.worker?.uuid) {
-        toast.error(t('torrents.notifications.workerIdNotFound'));
-        return;
-      }
-
-      const response = await torrentService.deleteTask(task.worker.uuid, torrentId, purge);
-
-      if (response.error) {
-        toast.error(response.error);
-        return;
-      }
-
-      // Fechar modal
-      handleCloseModal();
-      removeTasksLocally([torrentId]);
-      toast.success(purge
-        ? t('torrents.notifications.deleteWithFilesSuccess')
-        : t('torrents.notifications.deleteSuccess')
-      );
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('torrents.notifications.deleteError'));
+  const handleDeleteTorrent = useCallback(async (key: string, purge: boolean) => {
+    const task = findTask(key);
+    if (!task) {
+      toast.error(t("torrents.notifications.workerIdNotFound"));
+      return;
     }
-  }, [t, handleCloseModal, removeTasksLocally]);
+
+    try {
+      const deletedKey = await deleteTaskCopy(task, purge);
+      removeTasksLocally([deletedKey]);
+      toast.success(t(purge ? "torrents.notifications.deleteWithFilesSuccess" : "torrents.notifications.deleteSuccess"));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("torrents.notifications.deleteError"));
+    }
+  }, [findTask, deleteTaskCopy, removeTasksLocally, t]);
 
   // Aplica uma ação em lote aos torrents selecionados via endpoint bulk
   const handleBulkAction = useCallback(async (
     action: BulkTaskAction,
     options?: { category?: string; tags?: string[]; trackers?: string[] }
   ) => {
-    const source = torrentsRef.current.length > 0 ? torrentsRef.current : lastNonEmptyTorrentsRef.current;
     const items = Array.from(selectedIdsRef.current)
-      .map((id) => {
-        const torrent = source.find((x) => x.id === id);
-        return torrent?.workerUUID
-          ? { worker_id: torrent.workerUUID, hash: torrent.hash || id }
-          : null;
+      .map((key) => {
+        const task = findTask(key);
+        return task ? getTaskTarget(task) : null;
       })
-      .filter((item): item is { worker_id: string; hash: string } => item !== null);
+      .filter((target): target is BulkTaskItem => target !== null);
 
     if (items.length === 0) {
       toast.error(t('torrents.notifications.workerIdNotFound'));
@@ -751,15 +682,11 @@ export default function TorrentsPage() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('torrents.bulk.error'));
     }
-  }, [t, requestSync]);
+  }, [findTask, t, requestSync]);
 
-  // Limites em lote a partir da action-bar: usa o worker do primeiro selecionado
   const handleBulkLimits = useCallback(() => {
-    const firstId = Array.from(selectedIdsRef.current)[0];
-    if (!firstId) return;
-    const source = torrentsRef.current.length > 0 ? torrentsRef.current : lastNonEmptyTorrentsRef.current;
-    const torrent = source.find((x) => x.id === firstId);
-    handleShowLimits(firstId, torrent?.workerUUID);
+    const [key] = selectedIdsRef.current;
+    if (key) handleShowLimits(key);
   }, [handleShowLimits]);
 
   // Reconciliação dos placeholders otimistas: remove quando o torrent real chega via WS
@@ -847,12 +774,11 @@ export default function TorrentsPage() {
 
   // Para card/list view (desktop) e mobile: usar lazy loading
   // Para table view (desktop): usar paginação tradicional
-  const displayedTorrents = (useCardLazyLoading || isMobile)
+  const totalPages = useCardLazyLoading ? 1 : Math.max(1, Math.ceil(filteredTorrents.length / itemsPerPage));
+  const activePage = Math.min(currentPage, totalPages);
+  const paginatedTorrents = useCardLazyLoading
     ? filteredTorrents.slice(0, displayedItemsCount)
-    : filteredTorrents.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-
-  const totalPages = (useCardLazyLoading || isMobile) ? 1 : Math.ceil(filteredTorrents.length / itemsPerPage);
-  const paginatedTorrents = displayedTorrents;
+    : filteredTorrents.slice((activePage - 1) * itemsPerPage, activePage * itemsPerPage);
   const visibleIds = useMemo(() => paginatedTorrents.map(t => t.id), [paginatedTorrents]);
   const allSelected = selectionMode && visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
 
@@ -879,26 +805,18 @@ export default function TorrentsPage() {
   useEffect(() => {
     setCurrentPage(1);
     setDisplayedItemsCount(30); // Reset lazy loading counter
-  }, [searchTerm, itemsPerPage, sortType, sortDirection, displayMode, isMobile]);
+  }, [searchTerm, itemsPerPage, sortType, sortDirection, displayMode, selectedWorkerIds, selectedStatuses, selectedCategories, selectedTags, selectedGrades]);
 
   // Intersection Observer para lazy loading. O observer também é reavaliado
   // quando a lista chega depois do carregamento inicial, momento em que o
   // sentinel passa a existir no DOM.
   const sentinelRef = useLazyLoadingObserver({
-    enabled: useCardLazyLoading && !isMobile,
+    enabled: useCardLazyLoading,
     totalItems: filteredTorrents.length,
     displayedItemsCount,
     setDisplayedItemsCount,
     itemsPerLoad: ITEMS_PER_LOAD,
   });
-  const mobileSentinelRef = useLazyLoadingObserver({
-    enabled: isMobile,
-    totalItems: filteredTorrents.length,
-    displayedItemsCount,
-    setDisplayedItemsCount,
-    itemsPerLoad: ITEMS_PER_LOAD,
-  });
-
   // Função para lidar com mudança de itens por página
   const handleItemsPerPageChange = (newItemsPerPage: number) => {
     setItemsPerPage(newItemsPerPage);
@@ -920,176 +838,89 @@ export default function TorrentsPage() {
   // Determinar se está em loading inicial
   const isInitialLoading = !initialLoadComplete || workersLoading;
 
-  return (
-    <div className="space-y-4 w-full pb-0">
-      {/* Header - sempre mostrado */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="h-12 w-12 rounded-xl bg-primary/10 flex items-center justify-center">
-            <Download className="h-6 w-6 text-primary" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold tracking-tight">{t('torrents.title')}</h1>
-              {!isWsConnected && initialLoadComplete && (
-                <span
-                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-amber-600 dark:text-amber-400"
-                  title={t('torrents.ws.reconnecting')}
-                >
-                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
-                  {t('torrents.ws.reconnecting')}
-                </span>
-              )}
-            </div>
-            <p className="text-sm text-muted-foreground">
-              {t('torrents.subtitle')}
-            </p>
-          </div>
-        </div>
-        {/* Controles de adicionar - sempre mostrar, mas desabilitar durante loading */}
-        {(isInitialLoading || (workers.length > 0 && workers.some(worker => worker.status !== 'ERRORED'))) && (
-          <AddTorrentButton
-            onClick={() => openAddModal()}
-            disabled={isInitialLoading || workers.length === 0}
-          >
-            {t('torrents.addTorrent')}
-          </AddTorrentButton>
-        )}
-      </div>
+  const hasUsableWorker = workers.some((worker) => worker.status !== "ERRORED");
+  const activeFilterCount = [selectedWorkerIds, selectedStatuses, selectedCategories, selectedTags, selectedGrades]
+    .filter((values) => values.size > 0).length;
+  const torrentListProps = {
+    torrents: paginatedTorrents,
+    onShowDetails: handleShowDetails,
+    onStart: handlePlayTorrent,
+    onStop: handlePauseTorrent,
+    onRemove: (id: string) => openDeleteModal([id]),
+    onForceDownload: handleForceDownloadTorrent,
+    onForceReannounce: handleForceReannounceTorrent,
+    onForceRecheck: handleForceRecheckTorrent,
+    onSearchMetadata: handleOpenMetadataSearch,
+    onLimits: handleShowLimits,
+    onMetadataUpdate: handleMetadataUpdate,
+    compact,
+    selectionMode,
+    selectedIds,
+    onToggleSelect: handleToggleSelect,
+    onRequestDelete: openDeleteModal,
+  };
 
-      {/* Aviso de erro nos workers - mostrar se houver workers com erro (mesmo durante loading) - apenas desktop */}
-      {!workersLoading && workers.length > 0 && workers.some(worker => worker.status === 'ERRORED') && (
-        <div className="hidden sm:block bg-destructive/10 border border-destructive/20 rounded-lg p-4 mb-4">
-          <div className="flex items-center gap-3">
-            <AlertTriangle className="h-5 w-5 text-destructive flex-shrink-0" />
-            <div className="flex-1">
-              <h3 className="text-sm font-medium text-destructive">
-                {t('torrents.workerErrorWarning.title')}
-              </h3>
-              <p className="text-sm text-destructive/80 mt-1">
-                {t('torrents.workerErrorWarning.description')}
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate('/workers')}
-              className="flex-shrink-0 border-destructive/20 text-destructive hover:bg-destructive/10"
-            >
-              <AlertTriangle className="h-4 w-4 mr-2" />
-              {t('torrents.workerErrorWarning.fixWorkers')}
-            </Button>
+  return (
+    <div className="w-full min-w-0 space-y-3">
+      {!isWsConnected && initialLoadComplete && (
+        <p role="status" className="text-xs text-amber-700 dark:text-amber-400">{t("torrents.ws.reconnecting")}</p>
+      )}
+
+      {!workersLoading && hasUsableWorker && workers.some((worker) => worker.status === "ERRORED") && (
+        <div className="flex items-center gap-2 rounded-md border border-destructive/20 bg-destructive/5 p-2.5 text-sm">
+          <AlertTriangle className="size-4 shrink-0 text-destructive" />
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">{t("torrents.workerErrorWarning.title")}</p>
+            <p className="text-xs text-muted-foreground">{t("torrents.workerErrorWarning.descriptionShort")}</p>
           </div>
+          <Button variant="outline" size="sm" onClick={() => navigate("/workers")}>
+            {t("torrents.workerErrorWarning.fix")}
+          </Button>
         </div>
       )}
 
-      {/* Filtro de busca e controles - sempre exibir, desabilitar durante loading */}
-      {(isInitialLoading || (workers.length > 0 && workers.some(worker => worker.status !== 'ERRORED'))) && (
-        <div className="flex flex-col gap-4 w-full sm:gap-4 gap-0">
-          {/* Desktop controls */}
-          <div className="hidden sm:block">
-            <TorrentControls
-              searchTerm={searchTerm}
-              onSearchChange={setSearchTerm}
-              selectionMode={selectionMode}
-              allSelected={allSelected}
-              onToggleSelectAll={handleToggleSelectAll}
-              refreshIntervalSec={refreshIntervalSec}
-              isRefreshPaused={isRefreshPaused}
-              onRefreshIntervalChange={(v) => {
-                if (v === 0) {
-                  setIsRefreshPaused(true);
-                } else {
-                  setIsRefreshPaused(false);
-                  setRefreshIntervalSec(v);
-                }
-              }}
-              itemsPerPage={itemsPerPage}
-              onItemsPerPageChange={handleItemsPerPageChange}
-              showItemsPerPage={displayMode === "table"}
-              onOpenFilters={() => setIsFilterSidebarOpen(true)}
-              hasActiveFilters={
-                selectedWorkerIds.size > 0 ||
-                selectedStatuses.size > 0 ||
-                selectedCategories.size > 0 ||
-                selectedTags.size > 0 ||
-                selectedGrades.size > 0
-              }
-              filteredCount={filteredTorrents.length}
-              totalCount={torrents.length}
-              sortType={sortType}
-              sortDirection={sortDirection}
-              isLoading={isInitialLoading}
-            />
-          </div>
+      {(isInitialLoading || hasUsableWorker) && (
+        <TorrentControls
+          searchTerm={searchTerm}
+          onSearchChange={setSearchTerm}
+          selectionMode={selectionMode}
+          allSelected={allSelected}
+          onToggleSelectAll={handleToggleSelectAll}
+          refreshIntervalSec={refreshIntervalSec}
+          isRefreshPaused={isRefreshPaused}
+          onRefreshIntervalChange={(value) => {
+            setIsRefreshPaused(value === 0);
+            if (value > 0) setRefreshIntervalSec(value);
+          }}
+          itemsPerPage={itemsPerPage}
+          onItemsPerPageChange={handleItemsPerPageChange}
+          showItemsPerPage={displayMode === "table"}
+          onOpenFilters={() => setIsFilterSidebarOpen(true)}
+          activeFilterCount={activeFilterCount}
+          filteredCount={filteredTorrents.length}
+          totalCount={torrents.length}
+          sortType={sortType}
+          sortDirection={sortDirection}
+          onSortChange={setSortType}
+          onSortDirectionChange={setSortDirection}
+          isLoading={isInitialLoading}
+          isMobile={isMobile}
+        />
+      )}
 
-          {/* Aviso de erro nos workers - mobile (mostrar mesmo durante loading) */}
-          {!workersLoading && workers.some(worker => worker.status === 'ERRORED') && (
-            <div className="sm:hidden mb-4">
-              <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-3">
-                <div className="flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-destructive flex-shrink-0" />
-                  <div className="flex-1 min-w-0">
-                    <h3 className="text-xs font-medium text-destructive">
-                      {t('torrents.workerErrorWarning.title')}
-                    </h3>
-                    <p className="text-xs text-destructive/80 mt-1">
-                      {t('torrents.workerErrorWarning.descriptionShort')}
-                    </p>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => navigate('/workers')}
-                    className="flex-shrink-0 border-destructive/20 text-destructive hover:bg-destructive/10 h-7 px-2 text-xs"
-                  >
-                    <AlertTriangle className="h-3 w-3 mr-1" />
-                    {t('torrents.workerErrorWarning.fix')}
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Mobile controls */}
-          <div className="sm:hidden mb-1">
-            <TorrentControls
-              searchTerm={searchTerm}
-              onSearchChange={setSearchTerm}
-              selectionMode={selectionMode}
-              allSelected={allSelected}
-              onToggleSelectAll={handleToggleSelectAll}
-              refreshIntervalSec={refreshIntervalSec}
-              isRefreshPaused={isRefreshPaused}
-              onRefreshIntervalChange={(v) => {
-                if (v === 0) {
-                  setIsRefreshPaused(true);
-                } else {
-                  setIsRefreshPaused(false);
-                  setRefreshIntervalSec(v);
-                }
-              }}
-              itemsPerPage={itemsPerPage}
-              onItemsPerPageChange={handleItemsPerPageChange}
-              showItemsPerPage={displayMode === "table"}
-              onOpenFilters={() => setIsFilterSidebarOpen(true)}
-              hasActiveFilters={
-                selectedWorkerIds.size > 0 ||
-                selectedStatuses.size > 0 ||
-                selectedCategories.size > 0 ||
-                selectedTags.size > 0 ||
-                selectedGrades.size > 0
-              }
-              filteredCount={filteredTorrents.length}
-              totalCount={torrents.length}
-              sortType={sortType}
-              sortDirection={sortDirection}
-              isLoading={isInitialLoading}
-              isMobile={true}
-            />
-          </div>
-
-        </div>
+      {selectionMode && (
+        <BulkActionBar
+          selectedCount={selectedIds.size}
+          categories={categories}
+          availableTags={availableTags}
+          onAction={handleBulkAction}
+          onLimits={handleBulkLimits}
+          onDelete={() => openDeleteModal(Array.from(selectedIds))}
+          onClear={() => {
+            setSelectionMode(false);
+            setSelectedIds(new Set());
+          }}
+        />
       )}
 
       {/* Estado vazio - sem workers */}
@@ -1146,12 +977,6 @@ export default function TorrentsPage() {
               {t('torrents.noTorrentsWithWorkersDesc')}
             </EmptyDescription>
           </EmptyHeader>
-          <EmptyContent>
-            <Button onClick={() => openAddModal()}>
-              <Plus className="h-4 w-4 mr-2" />
-              {t('torrents.addTorrent')}
-            </Button>
-          </EmptyContent>
         </Empty>
       )}
 
@@ -1165,7 +990,7 @@ export default function TorrentsPage() {
         <div
           className={
             displayMode === "card" || displayMode === "card_b"
-              ? "w-full grid grid-cols-1 md:grid-cols-3 gap-2"
+              ? "w-full grid grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] gap-2"
               : "w-full space-y-2"
           }
         >
@@ -1175,155 +1000,49 @@ export default function TorrentsPage() {
         </div>
       )}
 
-      {/* Conteúdo principal - apenas quando há workers funcionais e torrents */}
-      {!isInitialLoading && workers.length > 0 && workers.some(worker => worker.status !== 'ERRORED') && torrents.length > 0 && (
-        <>
-          {/* Layout para desktop - Tabela, Cards ou Lista baseado na preferência */}
-          <div className="hidden md:block w-full">
+      {!isInitialLoading && hasUsableWorker && torrents.length > 0 && (
+        filteredTorrents.length === 0 ? (
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon"><Search /></EmptyMedia>
+              <EmptyTitle>{t("torrents.noTorrents")}</EmptyTitle>
+              <EmptyDescription>{t("torrents.noMatchingTorrents")}</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <>
             {displayMode === "table" ? (
               <TorrentsTable
-                torrents={paginatedTorrents}
+                {...torrentListProps}
                 sortType={sortType}
                 sortDirection={sortDirection}
                 onSortChange={handleSortChange}
-                onShowDetails={handleShowDetails}
-                currentPage={currentPage}
+                currentPage={activePage}
                 totalPages={totalPages}
-                filteredTorrentsLength={filteredTorrents.length}
-                onPreviousPage={() => currentPage > 1 ? setCurrentPage(currentPage - 1) : undefined}
-                onNextPage={() => currentPage < totalPages ? setCurrentPage(currentPage + 1) : undefined}
-                onStart={handlePlayTorrent}
-                onStop={handlePauseTorrent}
-                onRemove={(id) => handleDeleteTorrent(id, false)}
-                onForceDownload={handleForceDownloadTorrent}
-                onForceReannounce={handleForceReannounceTorrent}
-                onForceRecheck={handleForceRecheckTorrent}
-                onSearchMetadata={handleOpenMetadataSearch}
-                onLimits={handleShowLimits}
-                onMetadataUpdate={handleMetadataUpdate}
-                compact={compact}
-                selectionMode={selectionMode}
-                selectedIds={selectedIds}
-                onToggleSelect={handleToggleSelect}
-                onRequestDelete={openDeleteModal}
+                onPreviousPage={() => setCurrentPage(Math.max(1, activePage - 1))}
+                onNextPage={() => setCurrentPage(Math.min(activePage + 1, totalPages))}
               />
             ) : displayMode === "list" ? (
-              // List view for desktop
-              <>
-                <TorrentSortingHeader
-                  sortType={sortType}
-                  sortDirection={sortDirection}
-                  filteredCount={filteredTorrents.length}
-                  totalCount={torrents.length}
-                />
-
-                <TorrentListCompact
-                  torrents={paginatedTorrents}
-                  onShowDetails={handleShowDetails}
-                  onStart={handlePlayTorrent}
-                  onStop={handlePauseTorrent}
-                  onRemove={(id) => handleDeleteTorrent(id, false)}
-                  onForceDownload={handleForceDownloadTorrent}
-                  onForceReannounce={handleForceReannounceTorrent}
-                  onForceRecheck={handleForceRecheckTorrent}
-                  onSearchMetadata={handleOpenMetadataSearch}
-                  onLimits={handleShowLimits}
-                  compact={compact}
-                  selectionMode={selectionMode}
-                  selectedIds={selectedIds}
-                  onToggleSelect={handleToggleSelect}
-                  onRequestDelete={openDeleteModal}
-                />
-
-                {/* Lazy loading sentinel for list view */}
-                <LazyLoadingSentinel
-                  ref={sentinelRef}
-                  show={useCardLazyLoading && displayedItemsCount < filteredTorrents.length}
-                />
-              </>
+              <TorrentListCompact {...torrentListProps} />
             ) : (
-              // Card view (or dense card_b view) for desktop
-              <>
-                <TorrentSortingHeader
-                  sortType={sortType}
-                  sortDirection={sortDirection}
-                  filteredCount={filteredTorrents.length}
-                  totalCount={torrents.length}
-                />
-
-                <TorrentListMobile
-                  torrents={paginatedTorrents}
-                  onShowDetails={handleShowDetails}
-                  onStart={handlePlayTorrent}
-                  onStop={handlePauseTorrent}
-                  onRemove={(id) => handleDeleteTorrent(id, false)}
-                  onForceDownload={handleForceDownloadTorrent}
-                  onForceReannounce={handleForceReannounceTorrent}
-                  onForceRecheck={handleForceRecheckTorrent}
-                  onSearchMetadata={handleOpenMetadataSearch}
-                  onLimits={handleShowLimits}
-                  onMetadataUpdate={handleMetadataUpdate}
-                  compact={compact}
-                  selectionMode={selectionMode}
-                  selectedIds={selectedIds}
-                  onToggleSelect={handleToggleSelect}
-                  onRequestDelete={openDeleteModal}
-                  variant={displayMode === "card_b" ? "card_b" : "card"}
-                />
-
-                {/* Lazy loading sentinel for card view */}
-                <LazyLoadingSentinel
-                  ref={sentinelRef}
-                  show={useCardLazyLoading && displayedItemsCount < filteredTorrents.length}
-                />
-              </>
+              <TorrentListMobile {...torrentListProps} variant={displayMode} />
             )}
-          </div>
-
-          {/* Layout para mobile - Cards em coluna única */}
-          <div className="md:hidden w-full">
-            <TorrentSortingHeader
-              sortType={sortType}
-              sortDirection={sortDirection}
-              filteredCount={filteredTorrents.length}
-              totalCount={torrents.length}
-              isMobile={true}
-            />
-
-            <TorrentListMobile
-              torrents={paginatedTorrents}
-              onShowDetails={handleShowDetails}
-              onStart={handlePlayTorrent}
-              onStop={handlePauseTorrent}
-              onRemove={(id) => handleDeleteTorrent(id, false)}
-              onForceDownload={handleForceDownloadTorrent}
-              onForceReannounce={handleForceReannounceTorrent}
-              onForceRecheck={handleForceRecheckTorrent}
-              onLimits={handleShowLimits}
-              onMetadataUpdate={handleMetadataUpdate}
-              compact={compact}
-              selectionMode={selectionMode}
-              selectedIds={selectedIds}
-              onToggleSelect={handleToggleSelect}
-              onRequestDelete={openDeleteModal}
-              variant={displayMode === "card_b" ? "card_b" : "card"}
-            />
-
-            {/* Lazy loading sentinel for mobile */}
-            <LazyLoadingSentinel
-              ref={mobileSentinelRef}
-              show={displayedItemsCount < filteredTorrents.length}
-            />
-          </div>
-        </>
+            <LazyLoadingSentinel ref={sentinelRef} show={useCardLazyLoading && displayedItemsCount < filteredTorrents.length} />
+          </>
+        )
       )}
 
-      {/* Modal de detalhes do torrent - só renderiza quando aberto */}
-      {isModalOpen && selectedTorrent && (
+      {selectedTorrent && (
         <TorrentDetailsModal
+          key={getTaskTorrentKey(selectedTorrent)}
           torrent={selectedTorrent}
-          isOpen={isModalOpen}
+          isOpen
           onClose={handleCloseModal}
+          onRestoreFocus={() => {
+            const target = detailsReturnFocus.current;
+            const fallback = document.querySelector<HTMLInputElement>("[data-torrent-search]");
+            (target?.isConnected ? target : fallback)?.focus({ preventScroll: true });
+          }}
           onPlay={handlePlayTorrent}
           onPause={handlePauseTorrent}
           onDelete={handleDeleteTorrent}
@@ -1333,7 +1052,7 @@ export default function TorrentsPage() {
           onQueuePriority={handleQueuePriority}
           onSetLocation={handleSetLocationTorrent}
           onUpdate={handleMetadataUpdate}
-          onCategoryTagsUpdate={handleCategoryTagsUpdate}
+          onCategoryTagsUpdate={(_, patch) => handleCategoryTagsUpdate(getTaskTorrentKey(selectedTorrent), patch)}
         />
       )}
 
@@ -1346,42 +1065,27 @@ export default function TorrentsPage() {
       />
 
       {/* Modal de limites do torrent - só renderiza quando aberto */}
-      {isLimitsModalOpen && limitsWorkerId && limitsTaskIds.length > 0 && (
+      {isLimitsModalOpen && limitsTargets.length > 0 && (
         <TorrentLimitModal
           isOpen={isLimitsModalOpen}
           onClose={handleCloseLimitsModal}
-          workerId={limitsWorkerId}
-          taskIds={limitsTaskIds}
+          targets={limitsTargets}
           taskName={limitsTaskName}
           taskStatus={limitsTaskStatus}
         />
       )}
 
       {/* Modal de deleção (single/bulk) */}
-      {isDeleteModalOpen && (
+      {deleteTasks.length > 0 && (
         <TorrentDeleteModal
-          isOpen={isDeleteModalOpen}
-          mode={deleteMode}
-          torrentName={deleteSingleName}
-          selectedCount={deleteMode === 'bulk' ? deleteIds.length : undefined}
-          onClose={() => setIsDeleteModalOpen(false)}
+          isOpen
+          mode={deleteTasks.length > 1 ? "bulk" : "single"}
+          torrentName={deleteTasks[0].metadata?.name || deleteTasks[0].name}
+          workerName={deleteTasks[0].worker?.name || getTaskTarget(deleteTasks[0])?.worker_id}
+          selectedCount={deleteTasks.length}
+          isDeleting={isRefreshing}
+          onClose={() => { if (!deletionInFlight.current) setDeleteTasks([]); }}
           onConfirm={handleConfirmDelete}
-        />
-      )}
-
-      {/* Floating bulk action bar - shows when selection mode is active */}
-      {selectionMode && (
-        <BulkActionBar
-          selectedCount={selectedIds.size}
-          categories={categories}
-          availableTags={availableTags}
-          onAction={handleBulkAction}
-          onLimits={handleBulkLimits}
-          onDelete={() => openDeleteModal(Array.from(selectedIds))}
-          onClear={() => {
-            setSelectionMode(false);
-            setSelectedIds(new Set());
-          }}
         />
       )}
 
@@ -1393,25 +1097,6 @@ export default function TorrentsPage() {
           title={t('torrents.filters.title')}
         >
           <div className="space-y-6">
-            {/* Busca - apenas mobile */}
-            <div className="sm:hidden">
-              <div className="relative w-full bg-primary/10 rounded-md">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
-                <Input
-                  placeholder={t('torrents.search')}
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && filteredTorrents.length > 0) {
-                      setIsFilterSidebarOpen(false);
-                    }
-                  }}
-                  className="pl-10 bg-transparent border-0 focus:ring-0 focus:ring-offset-0"
-                />
-              </div>
-            </div>
-
-
             {/* Filtro de workers */}
             <div className="space-y-2">
               <label className="text-sm font-medium flex items-center gap-2">
@@ -1532,55 +1217,6 @@ export default function TorrentsPage() {
               </div>
             </div>
 
-            {/* Separador */}
-            <Separator />
-
-            {/* Controles de ordenação */}
-            <div className="space-y-2">
-              <label className="text-sm font-medium flex items-center gap-2">
-                <SortAsc className="w-4 h-4 text-muted-foreground" />
-                {t('torrents.filters.sorting')}
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                {[
-                  { type: "priority", label: "priority" },
-                  { type: "alphabetical", label: "name" },
-                  { type: "size", label: "size" },
-                  { type: "progress", label: "progress" },
-                  { type: "download_speed", label: "download" },
-                  { type: "upload_speed", label: "upload" },
-                  { type: "downloaded", label: "downloaded" },
-                  { type: "uploaded", label: "uploaded" },
-                ].map((option) => (
-                  <Button
-                    key={option.type}
-                    variant={sortType === option.type ? "default" : "outline"}
-                    size="sm"
-                    onClick={() => handleSortChange(option.type as SortType)}
-                    className="text-xs flex items-center gap-1"
-                  >
-                    {t(`torrents.sortButtons.${option.label}`)}
-                    {sortType === option.type && (
-                      sortDirection === "asc" ? (
-                        <SortAsc className="h-3 w-3" />
-                      ) : (
-                        <SortDesc className="h-3 w-3" />
-                      )
-                    )}
-                  </Button>
-                ))}
-              </div>
-            </div>
-
-            {/* Informação de resultados */}
-            <div className="pt-4 border-t">
-              <div className="text-sm text-muted-foreground">
-                {filteredTorrents.length} {t('torrents.of')} {torrents.length} {t('torrents.torrents')}
-              </div>
-              <div className="text-xs text-muted-foreground mt-1">
-                {t('torrents.sortedBy')} {t(`torrents.sortBy.${getSortTypeKey(sortType)}`)} {sortDirection === "asc" ? "↑" : "↓"}
-              </div>
-            </div>
           </div>
         </FilterSidebar>
       )}

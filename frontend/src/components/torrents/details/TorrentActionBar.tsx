@@ -1,9 +1,11 @@
-import { Play, Pause, Zap, Radio, CheckCircle, Share2, Trash2, ChevronsUp, ChevronUp, ChevronDown, ChevronsDown, type LucideIcon } from "lucide-react";
+import { Play, Pause, Zap, Radio, CheckCircle, Share2, Trash2, ChevronsUp, ChevronUp, ChevronDown, ChevronsDown, MoreHorizontal, Image, type LucideIcon } from "lucide-react";
 import type { QueuePriorityAction } from "@/services/torrents";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { ButtonGroup } from "@/components/ui/button-group";
-import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { isTorrentStopped } from "../helpers";
 import { useActionPulse } from "@/hooks/useActionPulse";
 
 // Queue-priority direction -> transient pulse styling shown on the clicked
@@ -18,6 +20,8 @@ const QUEUE_PULSE_CLASSNAME: Record<QueuePriorityAction, string> = {
 
 interface TorrentActionBarProps {
   torrentId: string;
+  status: string;
+  onEditCover?: () => void;
   onPlay?: (torrentId: string) => void;
   onPause?: (torrentId: string) => void;
   onForceDownload?: (torrentId: string) => void;
@@ -32,12 +36,13 @@ interface ActionDefinition {
   icon: LucideIcon;
   label: string;
   onClick: () => void;
-  className?: string;
   pulseKey?: QueuePriorityAction;
 }
 
 export function TorrentActionBar({
   torrentId,
+  status,
+  onEditCover,
   onPlay,
   onPause,
   onForceDownload,
@@ -52,26 +57,19 @@ export function TorrentActionBar({
 
   const actions: ActionDefinition[] = [];
 
-  if (onPlay) {
-    actions.push({
-      icon: Play,
-      label: t("torrents.actionButtons.play"),
-      onClick: () => onPlay(torrentId),
-    });
-  }
-  if (onPause) {
-    actions.push({
-      icon: Pause,
-      label: t("torrents.actionButtons.pause"),
-      onClick: () => onPause(torrentId),
-    });
-  }
+  const stopped = isTorrentStopped(status);
+  const primary = stopped ? onPlay : onPause;
+  const PrimaryIcon = stopped ? Play : Pause;
+  const primaryLabel = t(stopped ? "torrents.start" : "torrents.stop");
+
+  if (onEditCover) actions.push({ icon: Image, label: t("torrentDetails.editCover"), onClick: onEditCover });
+  if (onShare) actions.push({ icon: Share2, label: t("torrentDetails.actions.share"), onClick: onShare });
+
   if (onForceDownload) {
     actions.push({
       icon: Zap,
       label: t("torrentDetails.actions.forceDownload", { defaultValue: "Force Download" }),
       onClick: () => onForceDownload(torrentId),
-      className: "text-orange-600 hover:text-orange-700 hover:bg-orange-50 dark:hover:bg-orange-950 dark:text-orange-400 dark:hover:text-orange-300",
     });
   }
   if (onForceReannounce) {
@@ -79,7 +77,6 @@ export function TorrentActionBar({
       icon: Radio,
       label: t("torrentDetails.actions.forceReannounce", { defaultValue: "Force Reannounce" }),
       onClick: () => onForceReannounce(torrentId),
-      className: "text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950 dark:text-blue-400 dark:hover:text-blue-300",
     });
   }
   if (onForceRecheck) {
@@ -87,7 +84,6 @@ export function TorrentActionBar({
       icon: CheckCircle,
       label: t("torrentDetails.actions.forceRecheck", { defaultValue: "Force Recheck" }),
       onClick: () => onForceRecheck(torrentId),
-      className: "text-purple-600 hover:text-purple-700 hover:bg-purple-50 dark:hover:bg-purple-950 dark:text-purple-400 dark:hover:text-purple-300",
     });
   }
   if (onQueuePriority) {
@@ -128,50 +124,54 @@ export function TorrentActionBar({
       pulseKey: "bottom",
     });
   }
-  if (onShare) {
-    actions.push({
-      icon: Share2,
-      label: t("torrentDetails.actions.share", { defaultValue: "Share card" }),
-      onClick: onShare,
-    });
-  }
-  if (onDelete) {
-    actions.push({
-      icon: Trash2,
-      label: t("torrents.actionButtons.delete"),
-      onClick: onDelete,
-      className: "text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950 dark:text-red-400 dark:hover:text-red-300",
-    });
-  }
-
-  if (actions.length === 0) return null;
+  if (!primary && actions.length === 0 && !onDelete) return null;
 
   return (
-    <div className="flex overflow-x-auto scrollbar-hide sm:overflow-visible" style={{ WebkitOverflowScrolling: "touch" }}>
-      <ButtonGroup className="flex-shrink-0 sm:!w-full">
-        {actions.map(({ icon: Icon, label, onClick, className, pulseKey }) => {
-          const isPulsing = pulseKey !== undefined && pulsedAction === pulseKey;
-          return (
-            <Tooltip key={label}>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={onClick}
-                  className={`h-10 w-10 flex-shrink-0 sm:!w-auto sm:!flex-1 sm:!shrink ${className ?? ""}`}
-                  aria-label={label}
-                >
-                  <Icon
-                    key={isPulsing ? pulseToken : "idle"}
-                    className={`h-5 w-5 ${isPulsing ? QUEUE_PULSE_CLASSNAME[pulseKey] : ""}`}
-                  />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{label}</TooltipContent>
-            </Tooltip>
-          );
-        })}
-      </ButtonGroup>
+    <div className="flex items-center gap-2">
+      {primary && (
+        <Button variant="outline" size="sm" className="h-11 md:h-8" onClick={() => primary(torrentId)}>
+          <PrimaryIcon />{primaryLabel}
+        </Button>
+      )}
+      {(actions.length > 0 || onDelete) && (
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="sm" className="h-11 md:h-8">
+              <MoreHorizontal />{t("torrents.actions")}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto">
+            {actions.map(({ icon: Icon, label, onClick, pulseKey }, index) => {
+              const isPulsing = pulseKey !== undefined && pulsedAction === pulseKey;
+              return (
+                <div key={label}>
+                  {pulseKey !== undefined && actions[index - 1]?.pulseKey === undefined && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuLabel>{t("torrentDetails.queuePriority")}</DropdownMenuLabel>
+                    </>
+                  )}
+                  <DropdownMenuItem className="max-md:min-h-11" onSelect={(event) => {
+                    if (pulseKey !== undefined) event.preventDefault();
+                    onClick();
+                  }}>
+                    <Icon key={isPulsing ? pulseToken : "idle"} className={isPulsing ? QUEUE_PULSE_CLASSNAME[pulseKey] : undefined} />
+                    {label}
+                  </DropdownMenuItem>
+                </div>
+              );
+            })}
+            {onDelete && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="max-md:min-h-11" variant="destructive" onSelect={onDelete}>
+                  <Trash2 />{t("torrents.actionButtons.delete")}
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </div>
   );
 }

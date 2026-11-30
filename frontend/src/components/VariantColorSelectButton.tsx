@@ -234,7 +234,7 @@ export default function VariantColorSelectButton() {
                 size="icon"
                 aria-label={t("settings.colorVariant.title")}
                 onClick={() => setColorVariantDropdownOpen(!colorVariantDropdownOpen)}
-                className={`h-8 w-8 flex items-center justify-center ${
+                className={`size-11 md:size-8 flex items-center justify-center ${
                   colorVariantDropdownOpen 
                     ? 'bg-primary/10 text-primary hover:bg-primary/20' 
                     : ''

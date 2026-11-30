@@ -145,7 +145,7 @@ func (m *Module) getTorrentDisplayMode(c *gin.Context) {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			// Return default if preferences don't exist yet
 			c.JSON(http.StatusOK, models.TorrentDisplayModeResponse{
-				DisplayMode: "card",
+				DisplayMode: mappers.GetDefaultPreferencesResponse().TorrentDisplayMode,
 			})
 			return
 		}

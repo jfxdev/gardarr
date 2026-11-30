@@ -16,7 +16,9 @@ interface TorrentDeleteModalProps {
   isOpen: boolean;
   mode: "single" | "bulk";
   torrentName?: string;
+  workerName?: string;
   selectedCount?: number;
+  isDeleting?: boolean;
   onClose: () => void;
   onConfirm: (purge: boolean) => void;
 }
@@ -25,7 +27,9 @@ export function TorrentDeleteModal({
   isOpen,
   mode,
   torrentName,
+  workerName,
   selectedCount = 0,
+  isDeleting = false,
   onClose,
   onConfirm,
 }: TorrentDeleteModalProps) {
@@ -37,6 +41,7 @@ export function TorrentDeleteModal({
   };
 
   const handleClose = () => {
+    if (isDeleting) return;
     setPurge(false);
     onClose();
   };
@@ -71,12 +76,14 @@ export function TorrentDeleteModal({
             <p className="text-sm font-medium break-words">
               {isBulk ? `${selectedCount} selecionado(s)` : torrentName}
             </p>
+            {!isBulk && workerName && <p className="mt-1 break-words text-xs text-muted-foreground">{workerName}</p>}
           </div>
 
           <div className="flex items-start space-x-3 rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 p-4">
             <Checkbox
               id="purge"
               checked={purge}
+              disabled={isDeleting}
               onCheckedChange={(checked: boolean) => setPurge(checked)}
               className="mt-0.5"
             />
@@ -92,10 +99,10 @@ export function TorrentDeleteModal({
         </div>
 
         <DialogFooter className="gap-2 sm:gap-0">
-          <Button variant="outline" onClick={handleClose}>
+          <Button variant="outline" disabled={isDeleting} onClick={handleClose}>
             Cancelar
           </Button>
-          <Button variant="destructive" onClick={handleConfirm}>
+          <Button variant="destructive" disabled={isDeleting} onClick={handleConfirm}>
             {(isBulk ? "Remover Torrents" : "Remover Torrent")}
           </Button>
         </DialogFooter>

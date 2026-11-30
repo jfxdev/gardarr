@@ -23,14 +23,12 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar"
 import { useSidebar } from "@/components/ui/sidebar-hooks"
-import { useAddTorrent } from "@/contexts/add-torrent-hooks"
 import { useAuth } from "@/contexts/auth-hooks"
 import { cn } from "@/lib/utils"
 
 export function AppSidebar({ className, ...props }: ComponentProps<typeof Sidebar>) {
   const { t } = useTranslation()
   const { user, logout } = useAuth()
-  const { openAddModal } = useAddTorrent()
   const { isMobile, setOpenMobile } = useSidebar()
   const isAdmin = user?.role === "admin"
   const closeMobile = () => isMobile && setOpenMobile(false)
@@ -45,7 +43,7 @@ export function AppSidebar({ className, ...props }: ComponentProps<typeof Sideba
       )}
       {...props}
     >
-      <SidebarHeader>
+      <SidebarHeader className="justify-center border-b px-3 py-2 md:h-[var(--header-height)]">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton asChild className="data-[slot=sidebar-menu-button]:p-1.5!">
@@ -60,12 +58,8 @@ export function AppSidebar({ className, ...props }: ComponentProps<typeof Sideba
         </SidebarMenu>
       </SidebarHeader>
 
-      <SidebarContent>
-        <NavMain
-          items={getPrimaryNavigation(t)}
-          addLabel={t("torrents.addTorrent")}
-          onAdd={openAddModal}
-        />
+      <SidebarContent className="gap-0 pt-1 [&_[data-sidebar=menu-button]]:max-md:min-h-11">
+        <NavMain items={getPrimaryNavigation(t)} />
         <NavManagement
           items={getManagementNavigation(t)}
           label={t("navigation.sections.management")}

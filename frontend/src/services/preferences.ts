@@ -57,7 +57,7 @@ export const preferencesService = {
   // Get default preferences
   getDefaults(): UserPreferences {
     return {
-      torrent_display_mode: "card",
+      torrent_display_mode: "list",
       compact: false,
       background_image_blur_intensity: 50,
       active_color_palette: 1,

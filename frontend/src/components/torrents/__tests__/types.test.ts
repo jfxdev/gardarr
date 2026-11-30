@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { getTorrentRenderKey, type TorrentListItem } from "../types";
+import { getTaskTarget, getTaskTorrentKey } from "../helpers";
 
-describe("getTorrentRenderKey", () => {
+describe("getTaskTorrentKey", () => {
   it("keeps equal torrent hashes distinct across workers", () => {
     const torrent = {
       id: "same-hash",
       hash: "same-hash",
-    } as TorrentListItem;
+    };
 
-    expect(getTorrentRenderKey({ ...torrent, workerUUID: "worker-a" })).toBe(
+    expect(getTaskTorrentKey({ ...torrent, worker_id: "worker-a" })).toBe(
       "worker-a:same-hash"
     );
-    expect(getTorrentRenderKey({ ...torrent, workerUUID: "worker-b" })).toBe(
+    expect(getTaskTorrentKey({ ...torrent, worker_id: "worker-b" })).toBe(
       "worker-b:same-hash"
     );
   });
@@ -20,8 +20,15 @@ describe("getTorrentRenderKey", () => {
     const torrent = {
       id: "task-identity",
       hash: "shared-hash",
-    } as TorrentListItem;
+    };
 
-    expect(getTorrentRenderKey(torrent)).toBe("task:task-identity");
+    expect(getTaskTorrentKey(torrent)).toBe("task:task-identity");
+  });
+  it("requires a worker to resolve an API target", () => {
+    expect(getTaskTarget({ id: "unique-looking-id", hash: "shared-hash" })).toBeNull();
+    expect(getTaskTarget({ id: "raw-id", hash: "shared-hash", worker_id: "worker-b" })).toEqual({
+      worker_id: "worker-b",
+      hash: "shared-hash",
+    });
   });
 });

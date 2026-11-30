@@ -33,7 +33,7 @@ func GetDefaultPreferences(userUUID uuid.UUID) models.UserPreferences {
 	return models.UserPreferences{
 		UUID:                         uuid.New(),
 		UserUUID:                     userUUID,
-		TorrentDisplayMode:           "card",
+		TorrentDisplayMode:           "list",
 		Compact:                      false,
 		BackgroundImageBlurIntensity: 50,
 		ActiveColorPalette:           1,

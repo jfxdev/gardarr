@@ -10,7 +10,6 @@ export { TorrentImageEditor } from "./TorrentImageEditor";
 export { TorrentLimitModal } from "./TorrentLimitModal";
 export { default as TorrentListCompact } from "./TorrentListCompact";
 export { default as TorrentListMobile } from "./TorrentListMobile";
-export { TorrentSortingHeader } from "./TorrentSortingHeader";
 export {
   getStatusBackgroundColor,
   getStatusColor,
