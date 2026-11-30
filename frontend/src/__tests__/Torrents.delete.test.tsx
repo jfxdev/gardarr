@@ -37,6 +37,7 @@ const tasks = [workerA, workerB].map((worker): Task => ({
   pairs: { seeders: 0, leechers: 0, swarm_seeders: 0, swarm_leechers: 0 },
   network: { download: { amount: 2048, speed: 0 }, upload: { amount: 2048, speed: 0 } },
 }));
+let snapshot = tasks;
 
 vi.mock(import("react-i18next"), async (importOriginal) => ({
   ...await importOriginal(),
@@ -58,7 +59,7 @@ vi.mock("@/hooks/useTorrentsWS", async () => {
   const requestSync = vi.fn();
   return {
     useTorrentsWS: ({ onInitialState }: { onInitialState: (tasks: Task[]) => void }) => {
-      useEffect(() => { onInitialState(tasks); }, [onInitialState]);
+      useEffect(() => { onInitialState(snapshot); }, [onInitialState]);
       return { isConnected: true, requestSync };
     },
   };
@@ -88,7 +89,8 @@ describe("removing copies of the same torrent on different nodes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     deleteTask.mockReset().mockResolvedValue({ data: null });
-    listWorkers.mockResolvedValue({ data: [workerA, workerB] });
+    listWorkers.mockReset().mockResolvedValue({ data: [workerA, workerB] });
+    snapshot = tasks;
     vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     vi.stubGlobal("CSS", { escape: (value: string) => value });
     localStorage.clear();
@@ -151,5 +153,37 @@ describe("removing copies of the same torrent on different nodes", () => {
     expect(deleteTask).toHaveBeenCalledWith(workerA.uuid, hash, false);
     expect(deleteTask).toHaveBeenCalledWith(workerB.uuid, hash, false);
     expect(toastWarning).toHaveBeenCalledWith("torrents.bulk.partial");
+  });
+
+  it("keeps WebSocket torrents actionable when the worker-list request fails", async () => {
+    listWorkers.mockResolvedValue({ error: "Worker-list request failed" });
+    renderTorrents();
+    const user = userEvent.setup();
+    const { first, second } = await torrentRows();
+
+    expect(screen.getByRole("searchbox", { name: "torrents.search" })).toBeEnabled();
+    expect(screen.queryByText("torrents.noWorkers")).not.toBeInTheDocument();
+    fireEvent.contextMenu(second);
+    await user.click(await screen.findByRole("menuitem", { name: "torrents.remove" }));
+    const confirmation = await screen.findByRole("dialog", { name: "Remover Torrent" });
+    expect(within(confirmation).getByText(workerB.uuid)).toBeInTheDocument();
+    await user.click(within(confirmation).getByRole("button", { name: "Remover Torrent" }));
+
+    await waitFor(() => expect(second).not.toBeInTheDocument());
+    expect(first).toBeInTheDocument();
+    expect(deleteTask).toHaveBeenCalledExactlyOnceWith(workerB.uuid, hash, false);
+  });
+
+  it("shows the no-workers state only after a successful empty worker response", async () => {
+    snapshot = [];
+    listWorkers.mockRejectedValueOnce(new Error("Worker-list request failed"))
+      .mockResolvedValueOnce({ data: [] });
+    renderTorrents();
+    const user = userEvent.setup();
+
+    const retry = await screen.findByRole("button", { name: "torrents.retryWorkers" });
+    expect(screen.queryByText("torrents.noWorkers")).not.toBeInTheDocument();
+    await user.click(retry);
+    expect(await screen.findByText("torrents.noWorkers")).toBeInTheDocument();
   });
 });

@@ -915,6 +915,8 @@
     "noTorrents": "Nenhum torrent encontrado",
     "noTorrentsDesc": "Adicione um torrent para começar a fazer download",
     "noWorkers": "Nenhum worker disponível",
+    "workerListUnavailable": "Não foi possível carregar a lista de workers.",
+    "retryWorkers": "Tentar novamente",
     "noWorkersDesc": "Você precisa registrar um worker antes de gerenciar torrents. Adicione seu primeiro cliente de torrent para começar.",
     "addFirstWorker": "Adicionar Worker",
     "workerError": "Erro no Worker",

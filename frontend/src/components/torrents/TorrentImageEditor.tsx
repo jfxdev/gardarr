@@ -547,7 +547,7 @@ export function TorrentImageEditor({
               <p className="text-xs text-muted-foreground mb-2">
                 {t('torrentImageEditor.preview.cardB')}
               </p>
-              <div className="pointer-events-none">
+              <div inert className="pointer-events-none">
                 <TorrentCardCompact
                   torrent={mockCardBTorrent}
                   onShowDetails={noop}

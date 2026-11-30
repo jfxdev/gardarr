@@ -9,6 +9,7 @@ import { categoryService } from "@/services/categories";
 import type { Task } from "@/types/torrent";
 import type { Category } from "@/types/category";
 import { DetailCard } from "./DetailCard";
+import { getTaskTarget } from "../helpers";
 
 interface CategoryTagsCardProps {
   torrent: Task;
@@ -24,6 +25,8 @@ const normalizeTags = (values: string[] = []) => values
 
 export function CategoryTagsCard({ torrent, onCategoryDataChange, onCategoryTagsUpdate }: CategoryTagsCardProps) {
   const { t } = useTranslation();
+  const target = getTaskTarget(torrent);
+  const categoryName = torrent.category;
   const [categoryId, setCategoryId] = useState("");
   const [tags, setTags] = useState<string[]>([]);
   const [state, setState] = useState<SaveState>("idle");
@@ -41,9 +44,9 @@ export function CategoryTagsCard({ torrent, onCategoryDataChange, onCategoryTags
     let alive = true;
 
     const load = async () => {
-      if (!torrent.category) {
-        if (!alive) return;
+      if (!categoryName) {
         setCategoryId("");
+        currentCategory.current = null;
         onCategoryDataChange?.(null);
         return;
       }
@@ -52,7 +55,7 @@ export function CategoryTagsCard({ torrent, onCategoryDataChange, onCategoryTags
         if (!alive) return;
         const matched =
           response.data?.find(
-            (item) => item.name.localeCompare(torrent.category!, undefined, { sensitivity: "base" }) === 0,
+            (item) => item.name.localeCompare(categoryName, undefined, { sensitivity: "base" }) === 0,
           ) ?? null;
         setCategoryId(matched?.id ?? "");
         currentCategory.current = matched;
@@ -69,8 +72,7 @@ export function CategoryTagsCard({ torrent, onCategoryDataChange, onCategoryTags
     return () => {
       alive = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [torrent.category]);
+  }, [categoryName, onCategoryDataChange]);
 
   useEffect(() => () => {
     if (savedTimer.current) clearTimeout(savedTimer.current);
@@ -83,7 +85,7 @@ export function CategoryTagsCard({ torrent, onCategoryDataChange, onCategoryTags
   };
 
   const handleCategoryChange = async (id: string, category?: Category) => {
-    if (!torrent.worker?.uuid) return;
+    if (!target) return;
     const name = category?.name ?? "";
     const operation = ++categoryOperation.current;
     const previousCategoryID = categoryId;
@@ -96,7 +98,7 @@ export function CategoryTagsCard({ torrent, onCategoryDataChange, onCategoryTags
     setState("saving");
 
     try {
-      const response = await torrentService.updateTaskCategory(torrent.worker.uuid, torrent.id, name.trim());
+      const response = await torrentService.updateTaskCategory(target.worker_id, target.hash, name.trim());
       if (operation !== categoryOperation.current) return;
       if (response.error) {
         setCategoryId(previousCategoryID);
@@ -119,15 +121,15 @@ export function CategoryTagsCard({ torrent, onCategoryDataChange, onCategoryTags
   };
 
   const handleTagsChange = async (next: string[]) => {
+    if (!target) return;
     const operation = ++tagsOperation.current;
     const previousTags = [...tags];
     const previousParentTags = [...(torrent.tags ?? [])];
     const normalizedTags = normalizeTags(next);
     setTags(normalizedTags); // optimistic
-    if (!torrent.worker?.uuid) return;
     setState("saving");
     try {
-      await torrentService.updateTaskTags(torrent.worker.uuid, torrent.id, normalizedTags);
+      await torrentService.updateTaskTags(target.worker_id, target.hash, normalizedTags);
       if (operation !== tagsOperation.current) return;
       onCategoryTagsUpdate?.(torrent.id, { tags: normalizedTags });
       flashSaved();

@@ -126,7 +126,7 @@ export default function TorrentsPage() {
   const [sortType, setSortType] = useState<SortType>("priority");
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc");
   const [workers, setWorkers] = useState<Worker[]>([]);
-  const [workersLoading, setWorkersLoading] = useState(true);
+  const [workerListStatus, setWorkerListStatus] = useState<"loading" | "ready" | "error">("loading");
   const [categories, setCategories] = useState<Category[]>([]);
   const [selectedWorkerIds, setSelectedWorkerIds] = useState<Set<string>>(new Set());
   const [selectedStatuses, setSelectedStatuses] = useState<Set<TorrentStatus>>(new Set());
@@ -355,23 +355,17 @@ export default function TorrentsPage() {
 
   // Carregar workers da API
   const loadWorkers = useCallback(async () => {
+    setWorkerListStatus("loading");
     try {
-      setWorkersLoading(true);
       const response = await workerService.listWorkers();
-      if (response.error) {
-        setWorkers([]);
+      if (response.error || !response.data) {
+        setWorkerListStatus("error");
         return;
       }
-      if (response.data) {
-        setWorkers(response.data);
-      } else {
-        setWorkers([]);
-      }
+      setWorkers(response.data);
+      setWorkerListStatus("ready");
     } catch {
-      // silencioso; filtro de workers é opcional
-      setWorkers([]);
-    } finally {
-      setWorkersLoading(false);
+      setWorkerListStatus("error");
     }
   }, []);
 
@@ -836,7 +830,8 @@ export default function TorrentsPage() {
 
 
   // Determinar se está em loading inicial
-  const isInitialLoading = !initialLoadComplete || workersLoading;
+  const hasTorrents = torrents.length > 0;
+  const isInitialLoading = !initialLoadComplete || (workerListStatus === "loading" && !hasTorrents);
 
   const hasUsableWorker = workers.some((worker) => worker.status !== "ERRORED");
   const activeFilterCount = [selectedWorkerIds, selectedStatuses, selectedCategories, selectedTags, selectedGrades]
@@ -866,7 +861,17 @@ export default function TorrentsPage() {
         <p role="status" className="text-xs text-amber-700 dark:text-amber-400">{t("torrents.ws.reconnecting")}</p>
       )}
 
-      {!workersLoading && hasUsableWorker && workers.some((worker) => worker.status === "ERRORED") && (
+      {workerListStatus === "error" && (
+        <div role="status" className="flex items-center gap-2 rounded-md border p-2.5 text-sm">
+          <AlertTriangle className="size-4 shrink-0 text-muted-foreground" />
+          <p className="min-w-0 flex-1">{t("torrents.workerListUnavailable")}</p>
+          <Button variant="outline" size="sm" onClick={() => { void loadWorkers(); }}>
+            {t("torrents.retryWorkers")}
+          </Button>
+        </div>
+      )}
+
+      {workerListStatus === "ready" && (hasUsableWorker || hasTorrents) && workers.some((worker) => worker.status === "ERRORED") && (
         <div className="flex items-center gap-2 rounded-md border border-destructive/20 bg-destructive/5 p-2.5 text-sm">
           <AlertTriangle className="size-4 shrink-0 text-destructive" />
           <div className="min-w-0 flex-1">
@@ -879,7 +884,7 @@ export default function TorrentsPage() {
         </div>
       )}
 
-      {(isInitialLoading || hasUsableWorker) && (
+      {(isInitialLoading || hasUsableWorker || hasTorrents) && (
         <TorrentControls
           searchTerm={searchTerm}
           onSearchChange={setSearchTerm}
@@ -924,7 +929,7 @@ export default function TorrentsPage() {
       )}
 
       {/* Estado vazio - sem workers */}
-      {!isInitialLoading && workers.length === 0 && (
+      {!isInitialLoading && !hasTorrents && workerListStatus === "ready" && workers.length === 0 && (
         <Empty>
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -945,7 +950,7 @@ export default function TorrentsPage() {
       )}
 
       {/* Estado vazio - todos os workers com erro */}
-      {!isInitialLoading && workers.length > 0 && workers.every(worker => worker.status === 'ERRORED') && (
+      {!isInitialLoading && !hasTorrents && workerListStatus === "ready" && workers.length > 0 && !hasUsableWorker && (
         <Empty>
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -966,7 +971,7 @@ export default function TorrentsPage() {
       )}
 
       {/* Estado vazio - com workers funcionais mas sem torrents */}
-      {!isInitialLoading && workers.length > 0 && workers.some(worker => worker.status !== 'ERRORED') && torrents.length === 0 && pendingTorrents.length === 0 && (
+      {!isInitialLoading && hasUsableWorker && !hasTorrents && pendingTorrents.length === 0 && (
         <Empty>
           <EmptyHeader>
             <EmptyMedia variant="icon">
@@ -1000,7 +1005,7 @@ export default function TorrentsPage() {
         </div>
       )}
 
-      {!isInitialLoading && hasUsableWorker && torrents.length > 0 && (
+      {!isInitialLoading && hasTorrents && (
         filteredTorrents.length === 0 ? (
           <Empty className="border">
             <EmptyHeader>

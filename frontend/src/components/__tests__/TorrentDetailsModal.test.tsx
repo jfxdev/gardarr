@@ -345,13 +345,13 @@ describe("TorrentDetailsModal", () => {
     expect(sheetContentProps.className).toContain("md:w-[40rem]");
   });
 
-  it("refreshes after saving category", async () => {
+  it("refreshes after saving category using the worker ID from the torrent", async () => {
     const user = userEvent.setup();
     const onCategoryTagsUpdate = vi.fn();
 
     render(
       <TorrentDetailsModal
-        torrent={baseTask}
+        torrent={{ ...baseTask, worker: undefined, worker_id: "worker-1" }}
         isOpen={true}
         onClose={() => undefined}
         onCategoryTagsUpdate={onCategoryTagsUpdate}

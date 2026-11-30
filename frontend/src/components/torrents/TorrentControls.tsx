@@ -92,15 +92,17 @@ export function TorrentControls({
           if (option) onSortChange(option.value);
         }}>
           {sortOptions.map(({ value, label }) => (
-            <DropdownMenuRadioItem key={value} value={value}>{t(`torrents.sortButtons.${label}`)}</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem key={value} value={value} className="max-md:min-h-11">
+              {t(`torrents.sortButtons.${label}`)}
+            </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuRadioGroup value={sortDirection} onValueChange={(value) => {
           if (value === "asc" || value === "desc") onSortDirectionChange(value);
         }}>
-          <DropdownMenuRadioItem value="asc">{t("torrents.ascending")}</DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="desc">{t("torrents.descending")}</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="asc" className="max-md:min-h-11">{t("torrents.ascending")}</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="desc" className="max-md:min-h-11">{t("torrents.descending")}</DropdownMenuRadioItem>
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
