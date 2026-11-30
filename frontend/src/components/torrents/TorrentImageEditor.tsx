@@ -435,9 +435,11 @@ export function TorrentImageEditor({
             provider={imageSource === "TGDB" ? "tgdb" : "tmdb"}
             taskHash={taskHash}
             initialQuery={taskName}
-            onSelect={async (updatedMetadata) => {
+            onSelect={(updatedMetadata) => {
               setImageSource("Upload");
-              await onUpdate?.(updatedMetadata);
+              Promise.resolve(onUpdate?.(updatedMetadata)).catch(() => {
+                toast.error(t(imageSource === "TGDB" ? "tgdb.errors.applyFailed" : "tmdb.errors.applyFailed"));
+              });
             }}
             onCancel={() => setImageSource("Upload")}
           />

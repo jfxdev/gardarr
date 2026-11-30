@@ -23,7 +23,7 @@ interface ProviderSearchProps {
   provider: MetadataProvider;
   taskHash: string;
   initialQuery: string;
-  onSelect: (metadata: TaskMetadata) => Promise<void> | void;
+  onSelect: (metadata: TaskMetadata) => void;
   onCancel: () => void;
 }
 
@@ -92,7 +92,7 @@ export function ProviderSearch({ provider, taskHash, initialQuery, onSelect, onC
       }
 
       toast.success(t(`${provider}.success.applied`));
-      await onSelect(response.data);
+      onSelect(response.data);
     } catch {
       toast.error(t(`${provider}.errors.applyFailed`));
     } finally {

@@ -5,7 +5,7 @@ import { LoadingBar } from "@/components/ui/LoadingBar";
 import { Plus, Download, Server, Activity, Folder, Tag, AlertTriangle, Star, Search } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { torrentService, type BulkTaskAction, type BulkTaskItem, type QueuePriorityAction } from "./services/torrents";
 import { BulkActionBar } from "@/components/torrents/BulkActionBar";
 import { workerService } from "./services/workers";
@@ -873,8 +873,8 @@ export default function TorrentsPage() {
             <p className="font-medium">{t("torrents.workerErrorWarning.title")}</p>
             <p className="text-xs text-muted-foreground">{t("torrents.workerErrorWarning.descriptionShort")}</p>
           </div>
-          <Button variant="outline" size="sm" onClick={() => { void navigate("/workers"); }}>
-            {t("torrents.workerErrorWarning.fix")}
+          <Button variant="outline" size="sm" asChild>
+            <Link to="/workers">{t("torrents.workerErrorWarning.fix")}</Link>
           </Button>
         </div>
       )}
