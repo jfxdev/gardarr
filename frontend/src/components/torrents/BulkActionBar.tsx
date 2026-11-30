@@ -64,7 +64,7 @@ export function BulkActionBar({
     <Button
       variant="ghost"
       size="icon"
-      className="h-8 w-8 rounded-full hover:bg-primary-foreground/20"
+      className="size-11 md:size-8 rounded-md hover:bg-background"
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
@@ -80,7 +80,7 @@ export function BulkActionBar({
       <Button
         variant="ghost"
         size="icon"
-        className="h-8 w-8 rounded-full hover:bg-primary-foreground/20"
+        className="size-11 md:size-8 rounded-md hover:bg-background"
         onClick={() => {
           triggerPulse(direction);
           onAction(QUEUE_DIRECTION_TO_BULK_ACTION[direction]);
@@ -120,9 +120,9 @@ export function BulkActionBar({
   };
 
   return (
-    <div className="fixed bottom-20 left-1/2 transform -translate-x-1/2 z-50 animate-in fade-in slide-in-from-bottom-5 duration-300">
-      <div className="bg-primary text-primary-foreground border border-primary/20 rounded-full px-4 py-2 shadow-lg flex items-center gap-1.5">
-        <div className="flex items-center gap-2 pr-2 border-r border-primary-foreground/20">
+    <div className="rounded-lg border bg-muted/30 p-2">
+      <div className="flex flex-wrap items-center gap-1">
+        <div className="flex items-center gap-2 pr-2 border-r border-border">
           <CheckSquare className="h-4 w-4" />
           <span className="text-sm font-medium whitespace-nowrap">
             <span className="font-semibold">{selectedCount}</span>
@@ -140,7 +140,7 @@ export function BulkActionBar({
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 rounded-full hover:bg-primary-foreground/20"
+              className="size-11 md:size-8 rounded-md hover:bg-background"
               disabled={disabled}
               aria-label={t('torrents.bulk.category')}
               title={t('torrents.bulk.category')}
@@ -186,7 +186,7 @@ export function BulkActionBar({
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 rounded-full hover:bg-primary-foreground/20"
+              className="size-11 md:size-8 rounded-md hover:bg-background"
               disabled={disabled || availableTags.length === 0}
               aria-label={t('torrents.bulk.tags')}
               title={t('torrents.bulk.tags')}
@@ -233,7 +233,7 @@ export function BulkActionBar({
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 rounded-full hover:bg-primary-foreground/20"
+              className="size-11 md:size-8 rounded-md hover:bg-background"
               disabled={disabled}
               aria-label={t('torrents.bulk.trackers')}
               title={t('torrents.bulk.trackers')}
@@ -279,11 +279,11 @@ export function BulkActionBar({
         {iconButton(t('torrents.bulk.limits'), <Gauge className="h-4 w-4" />, onLimits)}
         {iconButton(t('torrents.bulk.delete'), <Trash2 className="h-4 w-4" />, onDelete)}
 
-        <div className="pl-1 border-l border-primary-foreground/20">
+        <div className="pl-1 border-l border-border">
           <Button
             variant="ghost"
             size="icon"
-            className="h-6 w-6 rounded-full hover:bg-primary-foreground/20"
+            className="size-11 md:size-8 rounded-md hover:bg-background"
             onClick={onClear}
             aria-label={t('torrents.selection.disable')}
           >

@@ -1,3 +1,4 @@
+import { TorrentActionsButton } from "./TorrentContextMenu";
 import type { ElementType } from "react";
 import { memo, useMemo } from "react";
 import { Card } from "@/components/ui/card";
@@ -83,6 +84,11 @@ export const TorrentCardCompact = memo(function TorrentCardCompact({
     <TorrentContextMenuWrapper torrent={torrent} actions={actions} selection={selection}>
       <Card
         className="hover:shadow-lg hover:outline hover:outline-2 hover:outline-primary/60 hover:shadow-primary/30 transition-shadow overflow-hidden p-0 cursor-pointer relative dark:border-black/80"
+        data-torrent-row={torrent.id}
+        tabIndex={0}
+        onKeyDown={(event) => {
+          if (event.target === event.currentTarget && event.key === "Enter") handleCardClick();
+        }}
         onClick={handleCardClick}
       >
         {hasImage ? (
@@ -143,6 +149,7 @@ export const TorrentCardCompact = memo(function TorrentCardCompact({
               />
 
               <TorrentWorkerBadge torrent={torrent} className="flex-shrink-0 inline-flex items-center justify-center rounded-full border p-0.5 bg-background/50" />
+              <TorrentActionsButton className="shrink-0" />
             </div>
 
             {torrent.progress < 100 && (

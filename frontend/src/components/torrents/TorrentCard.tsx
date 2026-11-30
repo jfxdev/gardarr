@@ -1,3 +1,4 @@
+import { TorrentActionsButton } from "./TorrentContextMenu";
 import type { ElementType } from "react";
 import { memo, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -82,6 +83,11 @@ export const TorrentCard = memo(function TorrentCard({
     <TorrentContextMenuWrapper torrent={torrent} actions={actions} selection={selection}>
       <Card
         className="hover:shadow-lg transition-shadow overflow-hidden p-0 gap-2 cursor-pointer relative"
+        data-torrent-row={torrent.id}
+        tabIndex={0}
+        onKeyDown={(event) => {
+          if (event.target === event.currentTarget && event.key === "Enter") handleCardClick();
+        }}
         onClick={handleCardClick}
       >
         {/* Background image for entire card */}
@@ -136,6 +142,7 @@ export const TorrentCard = memo(function TorrentCard({
                   />
                 </div>
               )}
+              <TorrentActionsButton className="relative z-20 shrink-0" />
             </CardHeader>
             <CardContent className="px-3 pt-0 pb-3 relative z-10">
               <div className="flex gap-2 items-center">
@@ -209,6 +216,7 @@ export const TorrentCard = memo(function TorrentCard({
                   />
                 </div>
               )}
+              <TorrentActionsButton className="relative z-20 shrink-0" />
             </CardHeader>
             <CardContent className="px-4 pt-1 pb-6 relative z-10">
               <div className="flex gap-3 items-center">

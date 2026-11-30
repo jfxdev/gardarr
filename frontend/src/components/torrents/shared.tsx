@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { ArrowDown, ArrowUp, Check, Clock3, Download, Image as ImageIcon } from "lucide-react";
 
 import { Checkbox } from "@/components/ui/checkbox";
@@ -23,23 +24,7 @@ export function TorrentContextMenuWrapper({
   children: ReactNode;
 }) {
   return (
-    <TorrentContextMenu
-      taskId={torrent.id}
-      workerId={torrent.workerUUID}
-      selectionMode={selection?.selectionMode}
-      selectedIds={selection?.selectedIds}
-      onRequestDelete={selection?.onRequestDelete}
-      onStart={actions.onStart}
-      onStop={actions.onStop}
-      onRemove={actions.onRemove}
-      onForceDownload={actions.onForceDownload}
-      onForceReannounce={actions.onForceReannounce}
-      onForceRecheck={actions.onForceRecheck}
-      onSearchMetadata={actions.onSearchMetadata}
-      canSearchMetadata={torrent.canSearchMetadata}
-      onLimits={actions.onLimits}
-      onShowDetails={actions.onShowDetails}
-    >
+    <TorrentContextMenu torrent={torrent} actions={actions} selection={selection}>
       {children}
     </TorrentContextMenu>
   );
@@ -49,19 +34,23 @@ export function TorrentSelectionCheckbox({
   torrentId,
   selected,
   compact,
+  className,
   onToggleSelect,
 }: {
   torrentId: string;
   selected?: boolean;
   compact?: boolean;
+  className?: string;
   onToggleSelect?: (id: string) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <Checkbox
+      aria-label={t("torrents.select")}
       checked={!!selected}
       onCheckedChange={() => onToggleSelect?.(torrentId)}
       onClick={(event) => event.stopPropagation()}
-      className={compact ? "h-3.5 w-3.5" : undefined}
+      className={cn("relative max-md:after:absolute max-md:after:-inset-3.5", compact && "h-3.5 w-3.5", className)}
     />
   );
 }

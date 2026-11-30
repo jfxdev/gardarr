@@ -1,19 +1,15 @@
 import { useRef, useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { CustomScrollArea } from "@/components/ui/custom-scroll-area";
-import { FileText, Files, Radio, Image, Users } from "lucide-react";
-import { DeleteTorrentModal } from "@/components/DeleteTorrentModal";
+import { ArrowLeft, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { DeleteTorrentModal } from "@/components/DeleteTorrentModal";
+import { cn } from "@/lib/utils";
 import type { Task, TaskMetadata } from "@/types/torrent";
 import type { Category } from "@/types/category";
 import type { QueuePriorityAction } from "@/services/torrents";
+import { normalizeTaskStatus } from "@/utils/statusUtils";
 import { TorrentFilesList } from "./TorrentFilesList";
 import { TorrentImageEditor } from "./TorrentImageEditor";
 import { TorrentHeroHeader } from "./details/TorrentHeroHeader";
@@ -23,11 +19,13 @@ import { TrackersTab } from "./details/TrackersTab";
 import { PeersTab } from "./details/PeersTab";
 import { TorrentPathField } from "./details/TorrentPathField";
 import { ShareableTorrentCardDialog } from "./share/ShareableTorrentCardDialog";
+import { getTaskTarget, getTaskTorrentKey } from "./helpers";
 
 interface TorrentDetailsModalProps {
   torrent: Task | null;
   isOpen: boolean;
   onClose: () => void;
+  onRestoreFocus?: () => void;
   onPlay?: (torrentId: string) => void;
   onPause?: (torrentId: string) => void;
   onDelete?: (torrentId: string, purge: boolean) => void;
@@ -41,147 +39,140 @@ interface TorrentDetailsModalProps {
 }
 
 export function TorrentDetailsModal({
-  torrent,
-  isOpen,
-  onClose,
-  onPlay,
-  onPause,
-  onDelete,
-  onForceDownload,
-  onForceReannounce,
-  onForceRecheck,
-  onQueuePriority,
-  onSetLocation,
-  onUpdate,
-  onCategoryTagsUpdate,
+  torrent, isOpen, onClose, onRestoreFocus, onPlay, onPause, onDelete,
+  onForceDownload, onForceReannounce, onForceRecheck, onQueuePriority,
+  onSetLocation, onUpdate, onCategoryTagsUpdate,
 }: TorrentDetailsModalProps) {
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
+  const [editingCover, setEditingCover] = useState(false);
   const [currentCategoryData, setCurrentCategoryData] = useState<Category | null>(null);
+  const [failedArtwork, setFailedArtwork] = useState<string[]>([]);
   const { t } = useTranslation();
   const contentRef = useRef<HTMLDivElement>(null);
 
   if (!torrent) return null;
 
-  const handleDeleteConfirm = (purge: boolean) => {
-    if (onDelete) {
-      onDelete(torrent.id, purge);
-    }
-    setIsDeleteModalOpen(false);
+  const torrentKey = getTaskTorrentKey(torrent);
+  const target = getTaskTarget(torrent);
+  const metadata = torrent.metadata;
+  const cover = [metadata?.thumbnail_url, metadata?.image_url].find((url) => url && !failedArtwork.includes(url));
+  const artwork = editingCover ? undefined : [metadata?.image_url, metadata?.thumbnail_url]
+    .find((url) => url && !failedArtwork.includes(url));
+  const artworkOpacity = Math.max(15, Math.min(85, metadata?.image_brightness ?? 65)) / 100;
+  const markArtworkFailed = (url: string) => {
+    setFailedArtwork((urls) => urls.includes(url) ? urls : [...urls, url]);
   };
+  const openCoverEditor = () => { setEditingCover(true); };
+  const openShareDialog = () => { setIsShareModalOpen(true); };
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent
+    <Sheet open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <SheetContent
         ref={contentRef}
         data-torrent-details-dialog
+        hideClose
+        aria-describedby={undefined}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           contentRef.current?.focus();
         }}
-        className="!top-0 h-[100dvh] !max-h-[100dvh] w-full !max-w-none !m-0 !translate-y-0 rounded-none border-0 px-4 pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] flex flex-col overflow-hidden sm:!top-[calc(50%+(env(safe-area-inset-top)-env(safe-area-inset-bottom))/2)] sm:h-[90vh] sm:!max-h-[90vh] sm:!w-[80rem] sm:!max-w-[calc(100vw-2rem)] sm:!m-0 sm:!translate-y-[-50%] sm:rounded-lg sm:border sm:p-6"
+        onCloseAutoFocus={(event) => {
+          if (!onRestoreFocus) return;
+          event.preventDefault();
+          onRestoreFocus();
+        }}
+        className="h-[100dvh] w-full gap-0 overflow-hidden border-l-0 outline-none sm:max-w-none md:w-[40rem] md:border-l"
       >
-        <DialogHeader className="sr-only">
-          <DialogTitle>{t("torrentDetails.title")}</DialogTitle>
-          <DialogDescription>{t("torrentDetails.subtitle")}</DialogDescription>
-        </DialogHeader>
-
-        <div className="shrink-0 space-y-3">
-          <TorrentHeroHeader torrent={torrent} onUpdate={onUpdate} />
-          <TorrentActionBar
-            torrentId={torrent.id}
-            onPlay={onPlay}
-            onPause={onPause}
-            onForceDownload={onForceDownload}
-            onForceReannounce={onForceReannounce}
-            onForceRecheck={onForceRecheck}
-            onQueuePriority={onQueuePriority}
-            onShare={() => setIsShareModalOpen(true)}
-            onDelete={onDelete ? () => setIsDeleteModalOpen(true) : undefined}
-          />
-        </div>
-
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full flex-1 flex flex-col min-h-0 overflow-hidden">
-          <TabsList className="grid w-full grid-cols-5 shrink-0">
-            <TabsTrigger value="overview" className="flex items-center gap-2">
-              <FileText className="h-4 w-4 hidden sm:block" />
-              {t("torrentDetails.tabs.overview", { defaultValue: "Visão Geral" })}
-            </TabsTrigger>
-            <TabsTrigger value="image" className="flex items-center gap-2">
-              <Image className="h-4 w-4 hidden sm:block" />
-              {t("torrentDetails.tabs.image", { defaultValue: "Imagem" })}
-            </TabsTrigger>
-            <TabsTrigger value="files" className="flex items-center gap-2">
-              <Files className="h-4 w-4 hidden sm:block" />
-              {t("torrentDetails.tabs.files", { defaultValue: "Arquivos" })}
-            </TabsTrigger>
-            <TabsTrigger value="trackers" className="flex items-center gap-2">
-              <Radio className="h-4 w-4 hidden sm:block" />
-              {t("torrentDetails.tabs.trackers", { defaultValue: "Trackers" })}
-            </TabsTrigger>
-            <TabsTrigger value="peers" className="flex items-center gap-2">
-              <Users className="h-4 w-4 hidden sm:block" />
-              {t("torrentDetails.tabs.peers", { defaultValue: "Peers" })}
-            </TabsTrigger>
-          </TabsList>
-
-          {/* key resets scroll position when switching tabs */}
-          <CustomScrollArea key={activeTab} className="w-full flex-1 min-h-0" variant="thin" mobileFallback>
-            <TabsContent value="overview" className="mt-4">
-              <OverviewTab
-                torrent={torrent}
-                onCategoryDataChange={setCurrentCategoryData}
-                onCategoryTagsUpdate={onCategoryTagsUpdate}
-                onShare={() => setIsShareModalOpen(true)}
+        <header className="relative isolate shrink-0 overflow-hidden border-b px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:px-5">
+          {artwork && (
+            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[clamp(8rem,27dvh,15rem)]">
+              <img
+                src={artwork}
+                alt=""
+                className="size-full object-cover"
+                style={{ objectPosition: `center ${metadata?.image_position_y ?? 50}%`, opacity: artworkOpacity }}
+                onError={() => { markArtworkFailed(artwork); }}
               />
-            </TabsContent>
-
-            <TabsContent value="files" className="mt-4">
-              <div className="space-y-4">
-                <TorrentPathField torrentId={torrent.id} path={torrent.path} onSetLocation={onSetLocation} />
-                <TorrentFilesList
-                  workerId={torrent.worker?.uuid || ""}
-                  taskId={torrent.id}
-                  defaultOpen
-                  title={t("torrentDetails.files.title", { defaultValue: "Lista de Arquivos" })}
-                />
-              </div>
-            </TabsContent>
-
-            <TabsContent value="trackers" className="mt-4">
-              <TrackersTab torrent={torrent} />
-            </TabsContent>
-
-            <TabsContent value="peers" className="mt-4">
-              <PeersTab torrent={torrent} />
-            </TabsContent>
-
-            <TabsContent value="image" className="mt-2">
-              <TorrentImageEditor
-                taskHash={torrent.hash}
-                taskName={torrent.name}
-                category={currentCategoryData}
-                metadata={torrent.metadata}
-                onUpdate={onUpdate}
+              <div className="absolute inset-0 bg-linear-to-b from-background/55 via-background/10 to-background" />
+            </div>
+          )}
+          <div className={cn("mb-1 flex items-center justify-between gap-3", artwork && "mb-[clamp(1.5rem,8dvh,5rem)]")}>
+            <SheetTitle className={cn("text-xs font-medium text-muted-foreground", artwork && "rounded-md bg-background/90 px-2 py-1 text-foreground")}>
+              {t("torrentDetails.title")}
+            </SheetTitle>
+            <SheetClose asChild>
+              <Button variant={artwork ? "outline" : "ghost"} size="icon" className="size-11 md:size-8" aria-label={t("common.close")}><X /></Button>
+            </SheetClose>
+          </div>
+          <TorrentHeroHeader torrent={torrent} cover={cover} featured={Boolean(artwork)} onUpdate={onUpdate}
+            onCoverError={markArtworkFailed} onEditCover={openCoverEditor} />
+          {!editingCover && (
+            <div className="mt-3">
+              <TorrentActionBar
+                torrentId={torrentKey}
+                status={normalizeTaskStatus(torrent.state)}
+                onPlay={onPlay}
+                onPause={onPause}
+                onForceDownload={onForceDownload}
+                onForceReannounce={onForceReannounce}
+                onForceRecheck={onForceRecheck}
+                onQueuePriority={onQueuePriority}
+                onEditCover={openCoverEditor}
+                onShare={openShareDialog}
+                onDelete={onDelete && target ? () => { setIsDeleteModalOpen(true); } : undefined}
               />
-            </TabsContent>
-          </CustomScrollArea>
-        </Tabs>
-      </DialogContent>
+            </div>
+          )}
+        </header>
 
+        {editingCover ? (
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-5">
+            <Button variant="ghost" className="mb-3 h-11 md:h-8" onClick={() => { setEditingCover(false); }}>
+              <ArrowLeft />{t("torrentDetails.backToDetails")}
+            </Button>
+            <TorrentImageEditor taskHash={torrent.hash} taskName={torrent.name}
+              category={currentCategoryData} metadata={torrent.metadata} onUpdate={onUpdate} />
+          </div>
+        ) : (
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="flex min-h-0 min-w-0 flex-1 flex-col gap-0">
+            <div className="shrink-0 px-4 pt-3 md:px-5">
+              <TabsList className="grid h-auto w-full grid-cols-4">
+                {["overview", "files", "trackers", "peers"].map((tab) => (
+                  <TabsTrigger key={tab} value={tab} className="min-w-0 px-1 text-xs max-md:min-h-11">
+                    {t(`torrentDetails.tabs.${tab}`)}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </div>
+            <div key={activeTab} className="scrollbar min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-5">
+              <TabsContent value="overview">
+                <OverviewTab torrent={torrent} onCategoryDataChange={setCurrentCategoryData}
+                  onCategoryTagsUpdate={onCategoryTagsUpdate} onShare={openShareDialog} />
+              </TabsContent>
+              <TabsContent value="files" className="space-y-3">
+                <TorrentPathField torrentId={torrentKey} path={torrent.path} onSetLocation={onSetLocation} />
+                <TorrentFilesList workerId={target?.worker_id || ""} taskId={target?.hash || torrent.id} defaultOpen
+                  title={t("torrentDetails.files.title", { defaultValue: "Lista de Arquivos" })} />
+              </TabsContent>
+              <TabsContent value="trackers"><TrackersTab torrent={torrent} /></TabsContent>
+              <TabsContent value="peers"><PeersTab torrent={torrent} /></TabsContent>
+            </div>
+          </Tabs>
+        )}
+      </SheetContent>
       <DeleteTorrentModal
         isOpen={isDeleteModalOpen}
-        torrentName={torrent.name}
-        onClose={() => setIsDeleteModalOpen(false)}
-        onConfirm={handleDeleteConfirm}
+        torrentName={metadata?.name || torrent.name}
+        workerName={torrent.worker?.name || target?.worker_id}
+        onClose={() => { setIsDeleteModalOpen(false); }}
+        onConfirm={(purge) => {
+          onDelete?.(torrentKey, purge);
+          setIsDeleteModalOpen(false);
+        }}
       />
-
-      <ShareableTorrentCardDialog
-        torrent={torrent}
-        open={isShareModalOpen}
-        onOpenChange={setIsShareModalOpen}
-      />
-    </Dialog>
+      <ShareableTorrentCardDialog torrent={torrent} open={isShareModalOpen} onOpenChange={setIsShareModalOpen} />
+    </Sheet>
   );
 }

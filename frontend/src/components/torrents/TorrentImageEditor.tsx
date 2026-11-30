@@ -23,7 +23,7 @@ interface TorrentImageEditorProps {
   readonly taskName: string;
   readonly category?: Category | null;
   readonly metadata?: TaskMetadata | null;
-  readonly onUpdate?: (metadata?: TaskMetadata) => void;
+  readonly onUpdate?: (metadata?: TaskMetadata) => Promise<void> | void;
 }
 
 export function TorrentImageEditor({
@@ -163,7 +163,7 @@ export function TorrentImageEditor({
 
       setSelectedFile(null);
       input.value = ""; // Reset input to allow re-selection
-      onUpdate?.(response.data);
+      await onUpdate?.(response.data);
     } catch {
       toast.error(t('torrentImageEditor.errors.uploadFailed'));
       // Revert preview on error
@@ -191,7 +191,7 @@ export function TorrentImageEditor({
       setSelectedFile(null);
       // DELETE returns 204 (no body); build the cleared metadata locally so
       // callers can patch state without a stale image_url.
-      onUpdate?.(metadata ? {
+      await onUpdate?.(metadata ? {
         ...metadata,
         image_url: undefined,
         thumbnail_url: undefined,
@@ -266,7 +266,7 @@ export function TorrentImageEditor({
         return;
       }
       toast.success(t('torrentImageEditor.success.positionUpdated'));
-      onUpdate?.(response.data);
+      await onUpdate?.(response.data);
     } catch {
       toast.error(t('torrentImageEditor.errors.savePositionFailed'));
     }
@@ -286,7 +286,7 @@ export function TorrentImageEditor({
         toast.error(response.error || t('torrentImageEditor.errors.saveBrightnessFailed'));
         return;
       }
-      onUpdate?.(response.data);
+      await onUpdate?.(response.data);
     } catch {
       toast.error(t('torrentImageEditor.errors.saveBrightnessFailed'));
     }
@@ -437,7 +437,9 @@ export function TorrentImageEditor({
             initialQuery={taskName}
             onSelect={(updatedMetadata) => {
               setImageSource("Upload");
-              onUpdate?.(updatedMetadata);
+              Promise.resolve(onUpdate?.(updatedMetadata)).catch(() => {
+                toast.error(t(imageSource === "TGDB" ? "tgdb.errors.applyFailed" : "tmdb.errors.applyFailed"));
+              });
             }}
             onCancel={() => setImageSource("Upload")}
           />
@@ -545,7 +547,7 @@ export function TorrentImageEditor({
               <p className="text-xs text-muted-foreground mb-2">
                 {t('torrentImageEditor.preview.cardB')}
               </p>
-              <div className="pointer-events-none">
+              <div inert className="pointer-events-none">
                 <TorrentCardCompact
                   torrent={mockCardBTorrent}
                   onShowDetails={noop}

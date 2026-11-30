@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { X, Share2, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { torrentService } from "@/services/torrents";
+import { torrentService, type BulkTaskItem } from "@/services/torrents";
 import type { TaskLimits } from "@/types/torrent";
 import { normalizeTaskStatus } from "@/utils/statusUtils";
 import type { TaskStatus } from "@/utils/statusUtils";
@@ -14,8 +14,7 @@ import { syncLimitModes, getLimitValue } from "@/utils/limitUtils";
 interface TorrentLimitModalProps {
   isOpen: boolean;
   onClose: () => void;
-  workerId: string;
-  taskIds: string[];
+  targets: BulkTaskItem[];
   taskName?: string;
   taskStatus?: string;
 }
@@ -23,8 +22,7 @@ interface TorrentLimitModalProps {
 export function TorrentLimitModal({
   isOpen,
   onClose,
-  workerId,
-  taskIds,
+  targets,
   taskName,
   taskStatus: taskStatusProp
 }: TorrentLimitModalProps) {
@@ -45,14 +43,14 @@ export function TorrentLimitModal({
   const [seedingTimeLimitMode, setSeedingTimeLimitMode] = useState<LimitMode>("custom");
   const [inactiveSeedingTimeLimitMode, setInactiveSeedingTimeLimitMode] = useState<LimitMode>("custom");
   
-  const isBulkEdit = taskIds.length > 1;
+  const isBulkEdit = targets.length > 1;
 
   // Normalize task status from prop
   const taskStatus: TaskStatus | null = taskStatusProp ? normalizeTaskStatus(taskStatusProp) : null;
 
   // Load limits when modal opens
   const loadLimits = useCallback(async () => {
-    if (!workerId || taskIds.length === 0) return;
+    if (targets.length === 0) return;
 
     setIsLoading(true);
     setError(null);
@@ -61,7 +59,7 @@ export function TorrentLimitModal({
     try {
       // Load limits from all selected tasks
       const responses = await Promise.all(
-        taskIds.map(id => torrentService.getTaskLimits(workerId, id))
+        targets.map(({ worker_id, hash }) => torrentService.getTaskLimits(worker_id, hash))
       );
 
       // Check for errors
@@ -114,13 +112,13 @@ export function TorrentLimitModal({
     } finally {
       setIsLoading(false);
     }
-  }, [workerId, taskIds]);
+  }, [targets]);
 
   useEffect(() => {
-    if (isOpen && workerId && taskIds.length > 0) {
+    if (isOpen && targets.length > 0) {
       loadLimits();
     }
-  }, [isOpen, workerId, taskIds, loadLimits]);
+  }, [isOpen, targets, loadLimits]);
 
   // Close modal on Escape key
   useEffect(() => {
@@ -140,7 +138,7 @@ export function TorrentLimitModal({
     if (limits.download_limit > 0) {
       // Apply to all selected tasks
       const responses = await Promise.all(
-        taskIds.map(id => torrentService.setTaskDownloadLimit(workerId, id, limits.download_limit))
+        targets.map(({ worker_id, hash }) => torrentService.setTaskDownloadLimit(worker_id, hash, limits.download_limit))
       );
       
       const errors = responses.filter(r => r.error);
@@ -156,7 +154,7 @@ export function TorrentLimitModal({
     if (limits.upload_limit > 0) {
       // Apply to all selected tasks
       const responses = await Promise.all(
-        taskIds.map(id => torrentService.setTaskUploadLimit(workerId, id, limits.upload_limit))
+        targets.map(({ worker_id, hash }) => torrentService.setTaskUploadLimit(worker_id, hash, limits.upload_limit))
       );
       
       const errors = responses.filter(r => r.error);
@@ -171,9 +169,9 @@ export function TorrentLimitModal({
   const saveShareLimits = async (): Promise<boolean> => {
     // Apply to all selected tasks
     const responses = await Promise.all(
-      taskIds.map(id => torrentService.setTaskShareLimit(
-        workerId,
-        id,
+      targets.map(({ worker_id, hash }) => torrentService.setTaskShareLimit(
+        worker_id,
+        hash,
         limits.ratio_limit,
         limits.seeding_time_limit,
         limits.inactive_seeding_time_limit
@@ -189,7 +187,7 @@ export function TorrentLimitModal({
   };
 
   const handleSave = async () => {
-    if (!workerId || taskIds.length === 0) return;
+    if (targets.length === 0) return;
 
     setIsSaving(true);
     setError(null);
@@ -206,7 +204,7 @@ export function TorrentLimitModal({
       }
 
       const successMessage = isBulkEdit
-        ? `Limits updated for ${taskIds.length} torrents`
+        ? `Limits updated for ${targets.length} torrents`
         : "Torrent limits updated successfully";
       toast.success(successMessage);
       onClose();
@@ -280,7 +278,7 @@ export function TorrentLimitModal({
             </div>
             <div>
               <h2 className="text-2xl font-bold">
-                {isBulkEdit ? `Torrent Limits (${taskIds.length} selected)` : "Torrent Limits"}
+                {isBulkEdit ? `Torrent Limits (${targets.length} selected)` : "Torrent Limits"}
               </h2>
               {taskName && !isBulkEdit && (
                 <p className="text-sm text-muted-foreground mt-1 truncate max-w-md">

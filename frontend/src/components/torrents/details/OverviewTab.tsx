@@ -36,6 +36,18 @@ export function OverviewTab({ torrent, onCategoryDataChange, onCategoryTagsUpdat
 
   return (
     <div className="space-y-3 sm:space-y-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+        <TransferStatsCard torrent={torrent} />
+        <TorrentRatioWidget
+          ratio={torrent.ratio}
+          popularity={torrent.popularity}
+          totalUploaded={torrent.network?.upload.amount}
+          onShare={onShare}
+        />
+      </div>
+
+      <CategoryTagsCard torrent={torrent} onCategoryDataChange={onCategoryDataChange} onCategoryTagsUpdate={onCategoryTagsUpdate} />
+
       {description && (
         <DetailCard icon={AlignLeft} title={t("torrentDetails.description.label", { defaultValue: "Descrição" })}>
           <div>
@@ -60,18 +72,6 @@ export function OverviewTab({ torrent, onCategoryDataChange, onCategoryTagsUpdat
           </div>
         </DetailCard>
       )}
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-        <TorrentRatioWidget
-          ratio={torrent.ratio}
-          popularity={torrent.popularity}
-          totalUploaded={torrent.network?.upload?.amount}
-          onShare={onShare}
-        />
-        <TransferStatsCard torrent={torrent} />
-      </div>
-
-      <CategoryTagsCard torrent={torrent} onCategoryDataChange={onCategoryDataChange} onCategoryTagsUpdate={onCategoryTagsUpdate} />
 
       <TorrentLifetimeWidget task={torrent} />
 

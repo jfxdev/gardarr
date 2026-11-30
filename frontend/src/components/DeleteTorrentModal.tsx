@@ -15,6 +15,7 @@ import { AlertTriangle } from "lucide-react";
 interface DeleteTorrentModalProps {
   isOpen: boolean;
   torrentName: string;
+  workerName?: string;
   onClose: () => void;
   onConfirm: (purge: boolean) => void;
 }
@@ -22,6 +23,7 @@ interface DeleteTorrentModalProps {
 export function DeleteTorrentModal({ 
   isOpen, 
   torrentName, 
+  workerName,
   onClose, 
   onConfirm 
 }: DeleteTorrentModalProps) {
@@ -63,6 +65,7 @@ export function DeleteTorrentModal({
             <p className="text-sm font-medium break-words">
               {torrentName}
             </p>
+            {workerName && <p className="mt-1 break-words text-xs text-muted-foreground">{workerName}</p>}
           </div>
 
           <div className="flex items-start space-x-3 rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 p-4">

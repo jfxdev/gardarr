@@ -724,6 +724,12 @@
     }
   },
   "torrents": {
+    "moreActions": "More actions",
+    "backToActions": "Back to actions",
+    "select": "Select",
+    "ascending": "Ascending",
+    "descending": "Descending",
+    "noMatchingTorrents": "Try another search or adjust your filters.",
     "title": "Torrents",
     "subtitle": "Manage your downloads and uploads",
     "addTorrent": "Add Torrent",
@@ -883,6 +889,8 @@
     "noTorrents": "No torrents found",
     "noTorrentsDesc": "Add a torrent to start downloading",
     "noWorkers": "No workers available",
+    "workerListUnavailable": "Could not load the worker list.",
+    "retryWorkers": "Try again",
     "noWorkersDesc": "You need to register a worker before managing torrents. Add your first torrent client to get started.",
     "addFirstWorker": "Add Worker",
     "workerError": "Worker Error",
@@ -1430,6 +1438,9 @@
     }
   },
   "torrentDetails": {
+    "editCover": "Edit cover",
+    "backToDetails": "Back to details",
+    "queuePriority": "Queue priority",
     "title": "Torrent Details",
     "subtitle": "Complete information about the selected torrent",
     "tabs": {

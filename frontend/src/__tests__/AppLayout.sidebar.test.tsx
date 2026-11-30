@@ -117,7 +117,7 @@ describe("AppLayout dashboard-01 shell", () => {
 
     expect(getDesktopSidebarState()).toHaveAttribute("data-state", "expanded")
     expect(screen.getByTestId("app-sidebar").closest("[data-slot=sidebar-wrapper]")).toHaveStyle({
-      "--sidebar-width": "240px",
+      "--sidebar-width": "224px",
     })
     expect(screen.getByRole("heading", { name: "navigation.reports" })).toBeInTheDocument()
   })
@@ -128,7 +128,7 @@ describe("AppLayout dashboard-01 shell", () => {
 
     fireEvent.keyDown(resizeHandle, { key: "ArrowRight" })
 
-    fireEvent.pointerDown(resizeHandle, { button: 0, clientX: 248 })
+    fireEvent.pointerDown(resizeHandle, { button: 0, clientX: 232 })
     fireEvent.pointerMove(window, { clientX: 280 })
     fireEvent.pointerUp(window)
 
@@ -159,23 +159,17 @@ describe("AppLayout dashboard-01 shell", () => {
     expect(getDesktopSidebarState()).toHaveAttribute("data-state", "collapsed")
   })
 
-  it("keeps the mobile sidebar closed initially and closes it after adding a torrent", async () => {
+  it("adds torrents from the global header and closes mobile navigation after routing", async () => {
     setWindowWidth(500)
-    renderLayout()
+    renderLayout("/reports")
 
     expect(screen.queryByText("Gardarr")).not.toBeInTheDocument()
-
-    fireEvent.click(screen.getByLabelText("navigation.toggleSidebar"))
-    const addButton = await screen.findByRole("button", { name: "torrents.addTorrent" })
-    expect(addButton.closest("[data-mobile=true]")).toHaveStyle({
-      "--sidebar-width": "16rem",
-    })
-    fireEvent.click(addButton)
-
+    fireEvent.click(screen.getByRole("button", { name: "torrents.addTorrent" }))
     expect(mocks.openAddModal).toHaveBeenCalledOnce()
-    await waitFor(() => expect(screen.queryByText("Gardarr")).not.toBeInTheDocument())
 
     fireEvent.click(screen.getByLabelText("navigation.toggleSidebar"))
+    const brand = await screen.findByText("Gardarr")
+    expect(brand.closest("[data-mobile=true]")).toHaveStyle({ "--sidebar-width": "16rem" })
     fireEvent.click(await screen.findByRole("link", { name: "navigation.categories" }))
     await waitFor(() => expect(screen.queryByText("Gardarr")).not.toBeInTheDocument())
 

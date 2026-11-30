@@ -1,3 +1,4 @@
+import { TorrentActionsButton } from "./TorrentContextMenu";
 import { memo, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight, SortAsc, SortDesc } from "lucide-react";
@@ -18,7 +19,6 @@ import {
   TorrentWorkerBadge,
 } from "./shared";
 import {
-  getTorrentRenderKey,
   type SortType,
   type TorrentActionHandlers,
   type TorrentListDisplayProps,
@@ -55,6 +55,11 @@ const TorrentRow = memo(function TorrentRow({ torrent, actions, selection, selec
     <TorrentContextMenuWrapper torrent={torrent} actions={actions} selection={selection}>
       <TorrentMetadataHoverCard torrent={torrent}>
         <tr
+          data-torrent-row={torrent.id}
+          tabIndex={0}
+          onKeyDown={(event) => {
+            if (event.target === event.currentTarget && event.key === "Enter") handleRowClick();
+          }}
           className="border-b hover:bg-muted/50 transition-colors cursor-pointer"
           onClick={handleRowClick}
         >
@@ -107,6 +112,7 @@ const TorrentRow = memo(function TorrentRow({ torrent, actions, selection, selec
               empty={<span className={`${compact ? 'text-xs' : ''} text-muted-foreground`}>-</span>}
             />
           </td>
+          <td className="px-2"><TorrentActionsButton /></td>
         </tr>
       </TorrentMetadataHoverCard>
     </TorrentContextMenuWrapper>
@@ -190,7 +196,6 @@ export default function TorrentsTable({
   onShowDetails,
   currentPage,
   totalPages,
-  filteredTorrentsLength,
   onPreviousPage,
   onNextPage,
   onStart,
@@ -230,7 +235,7 @@ export default function TorrentsTable({
   );
 
   return (
-    <div className="hidden md:block">
+    <div className="min-w-0">
       <div className="rounded-md border">
         <div className="overflow-x-auto">
           <table className="w-full">
@@ -292,12 +297,13 @@ export default function TorrentsTable({
                 <th className={`px-4 ${compact ? 'py-1' : 'py-3'} text-left text-sm font-medium text-muted-foreground`}>
                   {t('torrents.worker')}
                 </th>
+                <th scope="col" className="sr-only">{t("torrents.actions")}</th>
               </tr>
             </thead>
             <tbody>
               {torrents.map((t) => (
                 <TorrentRow
-                  key={getTorrentRenderKey(t)}
+                  key={t.id}
                   torrent={t}
                   actions={actions}
                   selection={selection}
@@ -314,7 +320,7 @@ export default function TorrentsTable({
       {totalPages > 1 && (
         <div className="flex items-center justify-between px-4 py-3 border-t">
           <div className="text-sm text-muted-foreground">
-            {t('torrents.page')} {currentPage} {t('torrents.of')} {totalPages} ({filteredTorrentsLength} {t('torrents.torrents')})
+            {t('torrents.page')} {currentPage} {t('torrents.of')} {totalPages}
           </div>
           <div className="flex items-center gap-2">
             <Button
