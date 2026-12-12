@@ -2,6 +2,10 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+Also follow the rules in `AGENTS.md` (Codacy gates, foreign-key-safe deletes, API token and MCP conventions):
+
+@AGENTS.md
+
 ## Project
 
 Gardarr — self-hosted management platform for qBittorrent. Go backend (Gin + GORM, SQLite/Postgres), React 19 + Vite frontend. Single-process architecture: one Gardarr service connects directly to one or more registered qBittorrent Web UI endpoints (no separate worker process).
