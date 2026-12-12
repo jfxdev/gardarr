@@ -61,6 +61,7 @@ func (m Module) Register() {
 	m.workerRouter.Use(middlewares.SessionMiddleware(m.db))
 
 	m.workersRouter.GET("/", m.listWorkers)
+	m.workersRouter.GET("/tasks", m.listAllWorkerTasks)
 	m.workersRouter.POST("/tasks/bulk", m.bulkWorkerTaskAction)
 	m.workersRouter.GET("/rss/feeds", m.listAllRSSFeeds)
 	m.workersRouter.GET("/rss/rules", m.listAllRSSRules)
@@ -77,6 +78,8 @@ func (m Module) Register() {
 
 	m.workerRouter.GET("/:id", m.getWorker)
 	m.workerRouter.GET("/:id/overview", m.getWorkerOverview)
+	m.workerRouter.GET("/:id/tasks", m.listWorkerTasks)
+	m.workerRouter.GET("/:id/stats", m.getWorkerTasksStats)
 
 	m.workerRouter.GET("/:id/schedules", m.listSchedules)
 	m.workerRouter.POST("/:id/schedules", m.createSchedule)

@@ -118,6 +118,14 @@ func ToTaskResponse(e *entities.Task) models.TaskResponseModel {
 
 }
 
+func ToTasksResponse(tasks []*entities.Task) []models.TaskResponseModel {
+	result := make([]models.TaskResponseModel, 0, len(tasks))
+	for _, task := range tasks {
+		result = append(result, ToTaskResponse(task))
+	}
+	return result
+}
+
 func ToTaskFileResponse(e *entities.TaskFile) models.TaskFileResponse {
 	return models.TaskFileResponse{
 		Index:        e.Index,
