@@ -208,6 +208,16 @@ func TestPushProfileAndLogout(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized,
 		call(http.MethodPut, profile+"/devices/current", requestBody("first-activation"), noDevice.Token, nil).Code)
 
+	// A first registration can commit before its response sets the device
+	// cookie. Logging in with only the old session still moves that browser.
+	lateSession := makeSession(a.UUID)
+	late := device("late-cookie", lateSession.Token)
+	require.Equal(t, http.StatusOK, login(b, lateSession.Token, nil))
+	list(aAfterLogout.Token, nil, 0)
+	var lateOwner models.PushBrowser
+	require.NoError(t, db.DB.Where("uuid = ?", late.Value).Take(&lateOwner).Error)
+	require.Equal(t, b.UUID, lateOwner.UserUUID)
+
 	require.NoError(t, userRepo.NewRepository(db).DeleteUser(t.Context(), b.UUID.String()))
 	var count int64
 	require.NoError(t, db.DB.Model(&models.EventFilter{}).Where("integration_type = ?", entities.EventFilterTypePush).Count(&count).Error)

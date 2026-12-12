@@ -10,7 +10,6 @@ import (
 	"github.com/jfxdev/gardarr/internal/entities"
 	"github.com/jfxdev/gardarr/internal/infra/database"
 	"github.com/jfxdev/gardarr/internal/models"
-	"github.com/mattn/go-sqlite3"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -87,10 +86,11 @@ func (r *Repository) Register(ctx context.Context, device *models.PushSubscripti
 
 		// Refresh an existing browser without changing its saved preferences.
 		device.LastSeenAt = time.Now().UTC()
+		device.SessionID = sessionID
 		result := tx.Model(&models.PushSubscription{}).
 			Where("browser_id = ? AND user_uuid = ?", device.BrowserID, device.UserUUID).
 			Updates(map[string]any{"endpoint_hash": device.EndpointHash, "credentials": device.Credentials,
-				"locale": device.Locale, "last_seen_at": device.LastSeenAt})
+				"locale": device.Locale, "last_seen_at": device.LastSeenAt, "session_id": sessionID})
 		if result.Error != nil {
 			if isEndpointConflict(result.Error) {
 				return ErrEndpointInUse
@@ -125,7 +125,8 @@ func (r *Repository) Register(ctx context.Context, device *models.PushSubscripti
 		}
 		device.BrowserID = existing.BrowserID
 		refresh := tx.Model(&existing).Where("user_uuid = ?", device.UserUUID).
-			Updates(map[string]any{"credentials": device.Credentials, "locale": device.Locale, "last_seen_at": device.LastSeenAt})
+			Updates(map[string]any{"credentials": device.Credentials, "locale": device.Locale,
+				"last_seen_at": device.LastSeenAt, "session_id": sessionID})
 		if refresh.Error != nil {
 			return refresh.Error
 		}
@@ -141,10 +142,8 @@ func isEndpointConflict(err error) bool {
 	if errors.As(err, &pg) {
 		return pg.Code == "23505" && pg.ConstraintName == "idx_push_subscriptions_endpoint_hash"
 	}
-	var sqlite sqlite3.Error
 	// endpoint_hash is the only unique column updated by a refresh.
-	return errors.Is(err, gorm.ErrDuplicatedKey) ||
-		(errors.As(err, &sqlite) && sqlite.ExtendedCode == sqlite3.ErrConstraintUnique)
+	return errors.Is(err, gorm.ErrDuplicatedKey) || isSQLiteUniqueViolation(err)
 }
 
 func lockBrowser(tx *gorm.DB, id, user uuid.UUID) (models.PushBrowser, error) {
@@ -170,6 +169,14 @@ func SwitchBrowserAccount(tx *gorm.DB, id, user uuid.UUID) error {
 		return err
 	}
 	return tx.Model(&browser).Update("user_uuid", user).Error
+}
+
+// LockBrowsers locks the ownership rows of a user's browsers in a fixed order.
+// Take them after the session and before subscriptions, like registration.
+func LockBrowsers(tx *gorm.DB, query string, args ...any) error {
+	var ids []uuid.UUID
+	return tx.Model(&models.PushBrowser{}).Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where(query, args...).Order("uuid").Pluck("uuid", &ids).Error
 }
 
 func (r *Repository) Update(ctx context.Context, user, id uuid.UUID, updates map[string]any, filters []models.EventFilter) error {

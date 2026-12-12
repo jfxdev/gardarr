@@ -40,11 +40,13 @@ func TestWebPushMigrationRollbackPreservesSettingsAndWebhookFilters(t *testing.T
 
 	require.NoError(t, migrator.Down())
 	require.False(t, db.Migrator().HasTable(&models.PushBrowser{}))
+	require.False(t, db.Migrator().HasColumn(&models.PushSubscription{}, "SessionID"))
 	require.True(t, db.Migrator().HasTable(&models.PushSubscription{}))
 	require.NoError(t, migrator.Up())
 	var owner models.PushBrowser
 	require.NoError(t, db.Where("uuid = ?", device.BrowserID).Take(&owner).Error)
 	require.Equal(t, account.UUID, owner.UserUUID)
+	require.True(t, db.Migrator().HasColumn(&models.PushSubscription{}, "SessionID"))
 
 	require.NoError(t, migrator.Down())
 	require.NoError(t, migrator.Down())

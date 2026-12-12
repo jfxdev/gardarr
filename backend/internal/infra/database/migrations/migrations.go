@@ -950,12 +950,15 @@ func Register(m *migration.Migrator) {
 			Version:     "051_push_browser_ownership",
 			Description: "Vincula o navegador à conta atual independentemente da assinatura Web Push",
 			Up: func(db *gorm.DB) error {
-				if err := db.AutoMigrate(&models.PushBrowser{}); err != nil {
+				if err := db.AutoMigrate(&models.PushBrowser{}, &models.PushSubscription{}); err != nil {
 					return err
 				}
 				return db.Exec("INSERT INTO push_browsers (uuid, user_uuid) SELECT browser_id, user_uuid FROM push_subscriptions").Error
 			},
 			Down: func(db *gorm.DB) error {
+				if err := db.Migrator().DropColumn(&models.PushSubscription{}, "SessionID"); err != nil {
+					return err
+				}
 				return db.Migrator().DropTable(&models.PushBrowser{})
 			},
 		},

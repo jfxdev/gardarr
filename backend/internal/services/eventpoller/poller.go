@@ -107,13 +107,13 @@ func (s *Service) pollWorker(ctx context.Context, w *entities.Worker, now time.T
 		return
 	}
 	tasks := result.Tasks
-	if len(tasks) > 0 {
-		if err := s.eventService.TrackTasks(ctx, tasks, w.UUID, now); err != nil {
-			logger.Debug("event poller: track tasks error",
-				"worker_id", w.UUID.String(),
-				"error", err.Error(),
-			)
-		}
+	// Track empty lists too: TrackTasks retries pending completion events
+	// even after the worker's last torrent is gone.
+	if err := s.eventService.TrackTasks(ctx, tasks, w.UUID, now); err != nil {
+		logger.Debug("event poller: track tasks error",
+			"worker_id", w.UUID.String(),
+			"error", err.Error(),
+		)
 	}
 
 	// Always run removal detection, even when tasks is empty - that's exactly

@@ -1,7 +1,10 @@
 package session
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jfxdev/gardarr/internal/entities"
@@ -16,16 +19,36 @@ import (
 func (r *Repository) CreateBrowserSession(ctx context.Context, session models.Session, browser uuid.UUID, previousToken string) (*entities.Session, bool, error) {
 	displaced := false
 	err := r.db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		browsers := []uuid.UUID{}
+		if browser != uuid.Nil {
+			browsers = append(browsers, browser)
+		}
 		if previousToken != "" {
 			// Use the same session-before-browser lock order as push registration.
-			result := tx.Where("token = ? AND user_uuid <> ?", previousToken, session.UserUUID).Delete(&models.Session{})
-			if result.Error != nil {
-				return result.Error
+			var previous models.Session
+			err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
+				Where("token = ? AND user_uuid <> ?", previousToken, session.UserUUID).Take(&previous).Error
+			if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+				return err
 			}
-			displaced = result.RowsAffected > 0
+			if err == nil {
+				if err := tx.Delete(&previous).Error; err != nil {
+					return err
+				}
+				displaced = true
+				// A registration can commit before its response sets the
+				// device cookie, so find the displaced session's browsers too.
+				var registered []uuid.UUID
+				if err := tx.Model(&models.PushSubscription{}).Where("session_id = ?", previous.ID).
+					Pluck("browser_id", &registered).Error; err != nil {
+					return err
+				}
+				browsers = append(browsers, registered...)
+			}
 		}
-		if browser != uuid.Nil {
-			if err := push.SwitchBrowserAccount(tx, browser, session.UserUUID); err != nil {
+		slices.SortFunc(browsers, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+		for _, id := range slices.Compact(browsers) {
+			if err := push.SwitchBrowserAccount(tx, id, session.UserUUID); err != nil {
 				return err
 			}
 		}
@@ -45,6 +68,9 @@ func (r *Repository) LogoutBrowser(ctx context.Context, sessionID, user, browser
 		if browser == uuid.Nil {
 			return nil
 		}
+		if err := push.LockBrowsers(tx, "uuid = ? AND user_uuid = ?", browser, user); err != nil {
+			return err
+		}
 		if err := push.DeleteDevices(tx, "user_uuid = ? AND browser_id = ?", user, browser); err != nil {
 			return err
 		}
@@ -61,6 +87,9 @@ func (r *Repository) LogoutAllBrowsers(ctx context.Context, user uuid.UUID) ([]s
 			return err
 		}
 		if err := tx.Where("user_uuid = ?", user).Delete(&models.Session{}).Error; err != nil {
+			return err
+		}
+		if err := push.LockBrowsers(tx, "user_uuid = ?", user); err != nil {
 			return err
 		}
 		if err := push.DeleteDevices(tx, "user_uuid = ?", user); err != nil {
