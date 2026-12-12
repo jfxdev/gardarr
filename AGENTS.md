@@ -42,11 +42,27 @@ It runs these rules with type information on `src/` (tests included) and `vite.c
 
 Older files (for example `Profile.tsx` and `Settings.tsx`) still have pre-existing findings. Codacy only reports lines a PR adds or changes, and so does the default `lint:strict` run, so fix the lines you touch rather than reformatting whole files.
 
+### Node scripts (`frontend/scripts`, config files)
+
+Codacy also applies `eslint-plugin-security` and `eslint-plugin-security-node` to plain JavaScript:
+
+- Avoid regular expressions with nested or optional groups (`detect-unsafe-regex`). Parse simple formats with `split`.
+- Do not call `fs` functions with computed paths (`detect-non-literal-fs-filename`). Prefer data that already guarantees the file exists, such as `git diff --diff-filter=ACMR`.
+- Wrap the body of every `async` function in `try/catch` (`detect-unhandled-async-errors`), and call it with `void main()`.
+- Print dynamic text with `process.stdout.write`, not `console.log(variable)` (`detect-crlf`).
+
 ### Backend (Go)
 
 - **Cookies in tests must set `HttpOnly: true, Secure: true`**, including cookies served by fake qBittorrent servers. Codacy flags any `http.Cookie` without them, even in `_test.go`. Follow `internal/routes/api/v1/workers/overview_test.go`.
 - **Do not import `crypto/sha1`.** BitTorrent v1 info-hashes are SHA-1 by protocol. Use `pkg/torrentfile` (`InfoHash`, `InfoHashes`), which carries the justification comment. Tests included.
 - Run `gofmt` and `go vet ./...` before committing.
+- CI also runs `golangci-lint` v1.62.2 (for example `ineffassign`), and `go vet` does not catch those. Run it with the CI Go version, because a newer local toolchain makes v1.62.2 fail with export-data errors:
+  ```bash
+  cd backend
+  GOTOOLCHAIN=go1.25.3 go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.62.2
+  GOTOOLCHAIN=go1.25.3 golangci-lint run
+  ```
+  Use the `GO_VERSION` from `.github/workflows/build.yml`.
 
 ## Database: foreign keys are enforced in production
 
