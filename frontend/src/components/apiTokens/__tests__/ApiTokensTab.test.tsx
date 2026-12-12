@@ -25,12 +25,30 @@ vi.mock("@/components/ui/dialog", () => ({
 }));
 
 vi.mock("../CreateApiTokenModal", () => ({
-  CreateApiTokenModal: () => null,
+  CreateApiTokenModal: ({ open, onCreated }: { open: boolean; onCreated: (token: unknown) => void }) =>
+    open ? (
+      <button
+        onClick={() =>
+          onCreated({
+            id: "token-2",
+            name: "new-token",
+            prefix: "gdr_zzzzzzzz",
+            scope: "write",
+            expires_at: "2027-12-13T00:00:00Z",
+            expired: false,
+            created_at: "2026-12-12T00:00:00Z",
+            token: "gdr_secret",
+          })
+        }
+      >
+        submit-create
+      </button>
+    ) : null,
 }));
 
-vi.mock("@/services/apiTokens", () => ({
+vi.mock("@/services/apiTokens", async () => ({
   apiTokenService: { listTokens: vi.fn(), revokeToken: vi.fn() },
-  withoutSecret: vi.fn(),
+  withoutSecret: (await vi.importActual<typeof import("@/services/apiTokens")>("@/services/apiTokens")).withoutSecret,
 }));
 
 const token: ApiToken = {
@@ -75,5 +93,39 @@ describe("ApiTokensTab", () => {
     render(<ApiTokensTab />);
 
     expect(await screen.findByText("profile.apiTokens.empty")).toBeInTheDocument();
+  });
+
+  it("adds a newly created token to the list without its secret", async () => {
+    const { apiTokenService } = await import("@/services/apiTokens");
+    vi.mocked(apiTokenService.listTokens).mockResolvedValue({ data: [] });
+
+    render(<ApiTokensTab />);
+    await screen.findByText("profile.apiTokens.empty");
+
+    fireEvent.click(screen.getByRole("button", { name: "profile.apiTokens.create" }));
+    fireEvent.click(screen.getByRole("button", { name: "submit-create" }));
+
+    expect(await screen.findByText("new-token")).toBeInTheDocument();
+    expect(screen.queryByText("gdr_secret")).not.toBeInTheDocument();
+  });
+
+  it("reports load and revoke failures", async () => {
+    const { apiTokenService } = await import("@/services/apiTokens");
+    const { toast } = await import("sonner");
+    vi.mocked(apiTokenService.listTokens).mockResolvedValue({ error: "boom" });
+
+    const { unmount } = render(<ApiTokensTab />);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("profile.apiTokens.loadError"));
+    unmount();
+
+    vi.mocked(apiTokenService.listTokens).mockResolvedValue({ data: [token] });
+    vi.mocked(apiTokenService.revokeToken).mockResolvedValue({ error: "boom" });
+    render(<ApiTokensTab />);
+    fireEvent.click(await screen.findByRole("button", { name: "profile.apiTokens.revoke" }));
+    const buttons = screen.getAllByRole("button", { name: "profile.apiTokens.revoke" });
+    fireEvent.click(buttons[buttons.length - 1]);
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("profile.apiTokens.revokeError"));
+    expect(screen.getByText("home-assistant")).toBeInTheDocument();
   });
 });

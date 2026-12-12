@@ -10,6 +10,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/infra/database"
 	"github.com/jfxdev/gardarr/internal/models"
 	repository "github.com/jfxdev/gardarr/internal/repository/api_token"
+	"github.com/jfxdev/gardarr/internal/services/settings"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -195,4 +196,70 @@ func TestRevokeScopes(t *testing.T) {
 	listed, err := service.ListByUser(ctx, owner)
 	require.NoError(t, err)
 	assert.Empty(t, listed)
+}
+
+func TestExpirationUsesApplicationTimezone(t *testing.T) {
+	tests := []struct {
+		name     string
+		timezone string
+		want     time.Time
+	}{
+		{name: "configured timezone", timezone: "America/Sao_Paulo", want: time.Date(2026, 7, 2, 3, 0, 0, 0, time.UTC)},
+		{name: "unknown timezone falls back to UTC", timezone: "Mars/Olympus_Mons", want: time.Date(2026, 7, 2, 0, 0, 0, 0, time.UTC)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := database.SetupTestDB(t, &models.User{}, &models.APIToken{}, &models.Settings{})
+			settingsSvc := settings.NewService(db)
+			require.NoError(t, settingsSvc.Initialize(context.Background()))
+			require.NoError(t, db.DB.Model(&models.Settings{}).Where("id = ?", "system").Update("timezone", tt.timezone).Error)
+
+			service := &Service{repository: repository.NewRepository(db), settings: settingsSvc, now: func() time.Time { return fixedNow }}
+			_, token, err := service.Create(context.Background(), createUser(t, db, "user"), "ci", "read", "2026-07-01")
+			require.NoError(t, err)
+			assert.True(t, tt.want.Equal(token.ExpiresAt), "got %s", token.ExpiresAt.UTC())
+		})
+	}
+}
+
+func TestStorageFailures(t *testing.T) {
+	ctx := context.Background()
+	service, db := newTestService(t)
+	userUUID := createUser(t, db, "user")
+	plaintext, _, err := service.Create(ctx, userUUID, "ci", "read", "2026-07-01")
+	require.NoError(t, err)
+	require.NoError(t, db.DB.Migrator().DropTable(&models.APIToken{}))
+
+	_, _, err = service.Create(ctx, userUUID, "ci", "read", "2026-07-01")
+	assert.Error(t, err)
+	_, _, err = service.Validate(ctx, plaintext, "10.0.0.1")
+	assert.Error(t, err)
+	assert.NotErrorIs(t, err, ErrInvalidToken)
+	_, err = service.ListByUser(ctx, userUUID)
+	assert.Error(t, err)
+	_, err = service.ListAll(ctx)
+	assert.Error(t, err)
+	assert.Error(t, service.RevokeAny(ctx, uuid.New()))
+}
+
+func TestCreateFailsWhenInsertFails(t *testing.T) {
+	service, db := newTestService(t)
+	userUUID := createUser(t, db, "user")
+	require.NoError(t, db.DB.Exec("CREATE TRIGGER reject_tokens BEFORE INSERT ON api_tokens BEGIN SELECT RAISE(ABORT, 'read only'); END").Error)
+
+	_, _, err := service.Create(context.Background(), userUUID, "ci", "read", "2026-07-01")
+	assert.ErrorContains(t, err, "read only")
+}
+
+func TestValidateRejectsTokensOfDeletedUsers(t *testing.T) {
+	ctx := context.Background()
+	service, db := newTestService(t)
+	userUUID := createUser(t, db, "user")
+	plaintext, _, err := service.Create(ctx, userUUID, "ci", "read", "2026-07-01")
+	require.NoError(t, err)
+	require.NoError(t, db.DB.Where("uuid = ?", userUUID).Delete(&models.User{}).Error)
+
+	_, _, err = service.Validate(ctx, plaintext, "10.0.0.1")
+	assert.ErrorIs(t, err, ErrInvalidToken)
 }

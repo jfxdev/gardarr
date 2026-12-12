@@ -99,3 +99,44 @@ func TestTaskListingAndStatsEndpoints(t *testing.T) {
 		}
 	})
 }
+
+func TestTaskListingAndStatsErrors(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	t.Setenv("ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
+
+	db := database.SetupTestDBWithCache(t, &models.User{}, &models.Session{}, &models.Worker{}, &models.Category{})
+	c, err := crypto.NewCryptoService()
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, err := workermanager.NewService(db, c, "", t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := gin.New()
+	NewModule(router.Group("/v1"), db, svc, nil).Register()
+	token := createTestSession(t, db, "tasks-errors@example.test", "user")
+
+	get := func(path string) int {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.AddCookie(&http.Cookie{Name: middlewares.SessionCookieName, Value: token})
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w.Code
+	}
+
+	unknown := "00000000-0000-0000-0000-000000000099"
+	if code := get("/v1/worker/" + unknown + "/tasks"); code < 400 {
+		t.Fatalf("unknown worker tasks: expected error status, got %d", code)
+	}
+	if code := get("/v1/worker/" + unknown + "/stats"); code < 400 {
+		t.Fatalf("unknown worker stats: expected error status, got %d", code)
+	}
+
+	if err := db.DB.Migrator().DropTable(&models.Worker{}); err != nil {
+		t.Fatal(err)
+	}
+	if code := get("/v1/workers/tasks"); code < 500 {
+		t.Fatalf("broken storage: expected 5xx, got %d", code)
+	}
+}
