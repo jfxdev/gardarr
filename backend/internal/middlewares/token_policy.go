@@ -46,19 +46,20 @@ var apiTokenRoutes = []apiTokenRoute{
 }
 
 // apiTokenAllows reports whether a token with the given scope may call method on the
-// matched route pattern (gin's FullPath).
-func apiTokenAllows(method, fullPath, scope string) bool {
+// matched route pattern (gin's FullPath). routeAllowed is false when the route is
+// never reachable with API tokens, as opposed to needing the write scope.
+func apiTokenAllows(method, fullPath, scope string) (allowed, routeAllowed bool) {
 	for _, route := range apiTokenRoutes {
 		if !matchesRoute(route, fullPath) {
 			continue
 		}
 		if fullPath == MCPPath {
-			return true
+			return true, true
 		}
 		safe := method == http.MethodGet || method == http.MethodHead
-		return safe || (!route.readOnly && scope == entities.APITokenScopeWrite)
+		return safe || (!route.readOnly && scope == entities.APITokenScopeWrite), !route.readOnly || safe
 	}
-	return false
+	return false, false
 }
 
 func matchesRoute(route apiTokenRoute, fullPath string) bool {

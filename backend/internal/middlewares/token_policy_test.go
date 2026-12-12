@@ -52,9 +52,21 @@ func TestAPITokenAllows(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, apiTokenAllows(tt.method, tt.fullPath, tt.scope))
+			allowed, _ := apiTokenAllows(tt.method, tt.fullPath, tt.scope)
+			assert.Equal(t, tt.want, allowed)
 		})
 	}
+}
+
+func TestAPITokenRouteAllowedDistinguishesScopeFromBlockedRoutes(t *testing.T) {
+	_, routeAllowed := apiTokenAllows(http.MethodPost, "/v1/tags", "read")
+	assert.True(t, routeAllowed, "write-scope routes are reachable by tokens")
+
+	_, routeAllowed = apiTokenAllows(http.MethodGet, "/v1/users", "write")
+	assert.False(t, routeAllowed, "admin routes are never reachable by tokens")
+
+	_, routeAllowed = apiTokenAllows(http.MethodPut, "/v1/reports/transfer/settings", "write")
+	assert.False(t, routeAllowed, "read-only routes reject writes for every scope")
 }
 
 func TestSessionMiddlewareWithAPIToken(t *testing.T) {

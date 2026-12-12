@@ -128,10 +128,14 @@ func authenticateAPIToken(c *gin.Context, service *apitoken.Service, rawToken, i
 
 	rateLimiter.Reset(identifier)
 
-	if !apiTokenAllows(c.Request.Method, c.FullPath(), token.Scope) {
+	if allowed, routeAllowed := apiTokenAllows(c.Request.Method, c.FullPath(), token.Scope); !allowed {
+		message := "This endpoint cannot be used with API tokens"
+		if routeAllowed {
+			message = "This API token has the read scope; the write scope is required"
+		}
 		c.JSON(http.StatusForbidden, gin.H{
 			"error":   "Not available for API tokens",
-			"message": "This endpoint is not available with this API token's scope",
+			"message": message,
 		})
 		c.Abort()
 		return
