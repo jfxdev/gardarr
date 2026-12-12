@@ -20,6 +20,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/constants"
 	"github.com/jfxdev/gardarr/internal/infra/database"
 	"github.com/jfxdev/gardarr/internal/middlewares"
+	"github.com/jfxdev/gardarr/internal/routes/api/v1/apitokens"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/auth"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/category"
 	discordRoutes "github.com/jfxdev/gardarr/internal/routes/api/v1/discord"
@@ -575,6 +576,7 @@ func setRoutes(dependencies routeDependencies, allowedOrigins []string) error {
 	wsRoutes.NewModule(v1, dependencies.db, dependencies.websocket, allowedOrigins).Register()
 	task_metadata.NewModule(v1, dependencies.db, dependencies.metadata).Register()
 	integrations.NewModule(v1, dependencies.db, dependencies.integrations, dependencies.providerConfig).Register()
+	apitokens.NewModule(v1, dependencies.db).Register()
 
 	// Serve the main index.html for all non-API routes (SPA fallback)
 	router.NoRoute(spaFallbackHandler)

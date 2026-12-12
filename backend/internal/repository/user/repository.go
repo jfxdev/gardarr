@@ -150,13 +150,21 @@ func (r *Repository) UpdatePassword(ctx context.Context, email, passwordHash, sa
 }
 
 // DeleteUser deletes a user from the database by UUID
+// along with the user's API tokens
 func (r *Repository) DeleteUser(ctx context.Context, uuid string) error {
-	result := r.db.DB.WithContext(ctx).Where("uuid = ?", uuid).Delete(&models.User{})
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return errors.New("user not found")
-	}
-	return nil
+	return r.db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		result := tx.Where("uuid = ?", uuid).Delete(&models.User{})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return errors.New("user not found")
+		}
+		if tx.Migrator().HasTable(&models.APIToken{}) {
+			if err := tx.Where("user_uuid = ?", uuid).Delete(&models.APIToken{}).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

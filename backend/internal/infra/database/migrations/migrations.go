@@ -914,6 +914,19 @@ func Register(m *migration.Migrator) {
 			},
 			Down: func(db *gorm.DB) error { return db.Migrator().DropColumn(&models.Category{}, "PreferredWorkerID") },
 		},
+		{
+			Version:     "049_create_api_tokens_table",
+			Description: "Cria a tabela de tokens de API (acesso programático e MCP)",
+			Up: func(db *gorm.DB) error {
+				return db.AutoMigrate(&models.APIToken{})
+			},
+			Down: func(db *gorm.DB) error {
+				if db.Migrator().HasTable(&models.APIToken{}) {
+					return db.Migrator().DropTable(&models.APIToken{})
+				}
+				return nil
+			},
+		},
 	})
 }
 
