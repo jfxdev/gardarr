@@ -72,6 +72,41 @@
     "rss": "RSS"
   },
   "profile": {
+    "push": {
+      "title": "Notifications",
+      "description": "Receive torrent updates on this device even with Gardarr closed.",
+      "activate": "Enable on this device",
+      "reconnect": "Reconnect this device",
+      "current": "This device",
+      "defaultLabel": "Browser",
+      "lastSeen": "Last connected {{date}}",
+      "label": "Device name",
+      "showNames": "Show torrent names in notifications",
+      "privacy": "Encrypted notifications are routed through your browser’s push provider. Torrent names can appear on the lock screen when enabled.",
+      "save": "Save preferences",
+      "revoke": "Revoke device",
+      "retry": "Reload",
+      "empty": "No devices are registered.",
+      "error": "Could not update notifications. Check your connection and try again.",
+      "logoutError": "Could not sign out and revoke notifications. Try again.",
+      "torrentUnavailable": "This torrent or its notification event is no longer available.",
+      "openError": "Could not open the torrent. Try opening the notification again.",
+      "capability": {
+        "insecure": "Notifications require HTTPS, except on localhost.",
+        "install": "On iPhone or iPad, add Gardarr to the Home Screen and open it from there.",
+        "unsupported": "This browser does not support Web Push.",
+        "denied": "Notifications are blocked. Allow them in your browser or device settings.",
+        "pending": "Notifications will become available when the Gardarr app update is active."
+      },
+      "events": {
+        "title": "Events to notify",
+        "completed": "Download finished",
+        "error": "Error or missing files",
+        "added": "Torrent added",
+        "removed": "Torrent removed",
+        "state": "Other state changes"
+      }
+    },
     "title": "Profile",
     "subtitle": "Manage your account and preferences",
     "tabs": {

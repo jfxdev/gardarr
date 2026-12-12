@@ -10,6 +10,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/mappers"
 	"github.com/jfxdev/gardarr/internal/middlewares"
 	"github.com/jfxdev/gardarr/internal/models"
+	pushRoutes "github.com/jfxdev/gardarr/internal/routes/api/v1/push"
 	"github.com/jfxdev/gardarr/internal/schemas"
 	"github.com/jfxdev/gardarr/internal/services/auth"
 	"github.com/jfxdev/gardarr/internal/services/ratelimit"
@@ -120,11 +121,16 @@ func (m *Module) login(c *gin.Context) {
 	// Successful login - reset rate limit
 	m.rateLimiter.Reset(identifier)
 
-	// Create session
-	sessionEntity, err := m.sessionService.CreateSession(c.Request.Context(), authenticatedUser.UUID, authenticatedUser.Role, userAgent, ip)
+	previousToken, _ := c.Cookie(sessionCookieName)
+	sessionEntity, displaced, err := m.sessionService.Login(
+		c.Request.Context(), authenticatedUser, pushRoutes.CurrentDevice(c), previousToken, userAgent, ip,
+	)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create session"})
 		return
+	}
+	if displaced && m.wsHub != nil {
+		m.wsHub.DropSession(previousToken)
 	}
 
 	// Set secure cookie
@@ -151,13 +157,16 @@ func (m *Module) getCurrentUser(c *gin.Context) {
 
 // logout invalidates the current session
 func (m *Module) logout(c *gin.Context) {
-	token, err := c.Cookie(sessionCookieName)
-	if err == nil && token != "" {
-		_ = m.sessionService.DeleteSession(c.Request.Context(), token)
-		if m.wsHub != nil {
-			m.wsHub.DropSession(token)
-		}
+	session := c.MustGet(middlewares.SessionContextKey).(*entities.Session)
+	err := m.sessionService.LogoutBrowser(c.Request.Context(), session, pushRoutes.CurrentDevice(c))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to logout"})
+		return
 	}
+	if m.wsHub != nil {
+		m.wsHub.DropSession(session.Token)
+	}
+	pushRoutes.ClearDevice(c)
 
 	// Clear cookie
 	c.SetCookie(sessionCookieName, "", -1, "/", "", middlewares.IsSecureCookie(), true)
@@ -174,20 +183,18 @@ func (m *Module) logoutAll(c *gin.Context) {
 
 	currentUser := user.(*entities.User)
 
-	// Fetch sessions before deleting so we still have their tokens to drop
-	// the corresponding WS connections afterward.
-	sessions, _ := m.sessionService.GetUserSessions(c.Request.Context(), currentUser.UUID)
-
-	if err := m.sessionService.DeleteUserSessions(c.Request.Context(), currentUser.UUID); err != nil {
+	tokens, err := m.sessionService.LogoutAllBrowsers(c.Request.Context(), currentUser.UUID)
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to logout from all devices"})
 		return
 	}
 
 	if m.wsHub != nil {
-		for _, s := range sessions {
-			m.wsHub.DropSession(s.Token)
+		for _, token := range tokens {
+			m.wsHub.DropSession(token)
 		}
 	}
+	pushRoutes.ClearDevice(c)
 
 	// Clear cookie
 	c.SetCookie(sessionCookieName, "", -1, "/", "", middlewares.IsSecureCookie(), true)

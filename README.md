@@ -241,6 +241,14 @@ A comprehensive interface to monitor all torrent activity with event types: `sta
 
 Connect webhook-compatible services such as Discord, Slack, n8n, and Home Assistant with multiple endpoints, event filtering, retries, and delivery logging.
 
+### Browser notifications
+
+Open **Profile → General → Notifications** to enable push on each browser or installed Gardarr app. Notifications require HTTPS, except on localhost. On iPhone and iPad, install Gardarr on the Home Screen first. If the previous icon is still shown, apply the available app update or reinstall from the Home Screen.
+
+Gardarr defaults to generic messages for finished downloads and torrents that need attention. You can opt into additional torrent events and show torrent names per device. Messages are encrypted and delivered through the browser’s push provider. Names enabled in notifications may be visible on the lock screen. Signing out revokes the current browser, and signing out from all devices revokes all of the account’s subscriptions.
+
+Allow outbound HTTPS to `fcm.googleapis.com`, `updates.push.services.mozilla.com`, and `*.push.apple.com` for the corresponding browsers. Back up the Gardarr database and keep its `ENCRYPTION_KEY` to preserve the VAPID credentials and existing subscriptions. A custom Content Security Policy must allow the same-origin service worker and manifest.
+
 ## 🤖 API Tokens & MCP
 
 Create personal API tokens in **Profile → API**. Each token has a `read` or `write` scope, expires within one year, and acts with its owner's current role. Tokens only reach operational endpoints (workers, torrents, tags, categories, events, RSS, schedules); users, settings, integrations and token management stay cookie-session only.

@@ -7,8 +7,9 @@ import {
   Play, 
   RotateCcw, 
   HardDrive, 
-  XCircle, 
-  FileX 
+  CircleAlert,
+  FileWarning,
+  Hourglass
 } from "lucide-react";
 import type { TaskStatus } from "@/utils/statusUtils";
 
@@ -18,9 +19,9 @@ export type TorrentStatus = TaskStatus;
 export function getStatusIcon(status: TaskStatus) {
   switch (status) {
     case "ERROR":
-      return XCircle;
+      return CircleAlert;
     case "MISSING_FILES":
-      return FileX;
+      return FileWarning;
     
     case "DOWNLOADING":
       return ArrowDownCircle;
@@ -33,11 +34,13 @@ export function getStatusIcon(status: TaskStatus) {
       
     case "PAUSED_DOWNLOAD":
     case "STOPPED_DOWNLOAD":
-    case "STALLED_DOWNLOAD":
     case "PAUSED_UPLOAD":
     case "STOPPED_UPLOAD":
-    case "STALLED_UPLOAD":
       return PauseCircle;
+
+    case "STALLED_DOWNLOAD":
+    case "STALLED_UPLOAD":
+      return Hourglass;
       
     case "QUEUED_DOWNLOAD":
     case "QUEUED_UPLOAD":

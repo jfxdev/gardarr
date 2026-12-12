@@ -1,6 +1,7 @@
 package migration
 
 import (
+	"crypto/sha256"
 	"database/sql"
 	"fmt"
 	"sort"
@@ -105,7 +106,7 @@ func (m *Migrator) getAppliedMigrations() (map[string]bool, error) {
 
 // calculateChecksum generates a simple checksum for migration integrity
 func (m *Migrator) calculateChecksum(version, description string) string {
-	return fmt.Sprintf("%x", []byte(version+description))
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(version+description)))
 }
 
 // Up runs all pending migrations with concurrency protection

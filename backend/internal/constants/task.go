@@ -1,7 +1,8 @@
 package constants
 
 const (
-	UnknownStatus = "unknown"
+	UnknownStatus         = "unknown"
+	TaskCompletedProgress = 100.0
 )
 
 // Task status constants (normalized values)

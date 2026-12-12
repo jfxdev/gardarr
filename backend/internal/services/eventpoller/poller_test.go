@@ -183,3 +183,36 @@ func TestWorkerErrorDoesNotAffectSuccessfulWorkerRemovalDetection(t *testing.T) 
 	poller.pollWorker(ctx, offlineWorker, time.Now().UTC())
 	requireNoEvent(t, eventCh)
 }
+
+func TestEmptyPollRetriesPendingCompletion(t *testing.T) {
+	db := database.SetupTestDBWithMigrations(t)
+	ctx := context.Background()
+	workerID := uuid.New()
+
+	eventSvc, err := events.NewService(db)
+	require.NoError(t, err)
+	require.NoError(t, eventSvc.TrackTasks(ctx, []*entities.Task{
+		task("last-task", "Last task", constants.TaskStatusDownloading, 99),
+	}, workerID, time.Now().UTC()))
+	eventCh := eventSvc.Subscribe(10)
+
+	require.NoError(t, db.DB.Exec(`CREATE TRIGGER reject_completion BEFORE INSERT ON events
+		WHEN NEW.type = 'torrent.completed' BEGIN SELECT RAISE(ABORT, 'temporary write failure'); END`).Error)
+	workers := &fakeWorkerService{
+		workers: []*entities.Worker{{UUID: workerID}},
+		outcomes: map[uuid.UUID][]taskListOutcome{workerID: {
+			{result: taskResult(task("last-task", "Last task", constants.TaskStatusDownloading, 100))},
+			{result: taskResult()},
+		}},
+	}
+	poller := &Service{workers: workers, eventService: eventSvc}
+	poller.pollOnce(ctx)
+	requireNoEvent(t, eventCh)
+
+	// The worker's last torrent is gone, so only an empty list can retry it.
+	require.NoError(t, db.DB.Exec("DROP TRIGGER reject_completion").Error)
+	poller.pollOnce(ctx)
+	received := receiveEvents(t, eventCh, 2)
+	require.NotNil(t, received[constants.EventTypeTorrentCompleted+":last-task"])
+	require.NotNil(t, received[constants.EventTypeTorrentRemoved+":last-task"])
+}

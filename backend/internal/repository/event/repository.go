@@ -351,14 +351,23 @@ func (r *Repository) DeleteTaskStates(ctx context.Context, workerID uuid.UUID, h
 
 // HasCompletedEvent checks if a torrent.completed event already exists for the given task hash
 func (r *Repository) HasCompletedEvent(ctx context.Context, workerID uuid.UUID, taskHash string) (bool, error) {
-	result := r.db.DB.WithContext(ctx).
-		Model(&models.Event{}).
-		Select("1").
+	var matching []models.Event
+	if err := r.db.DB.WithContext(ctx).
+		Select("metadata").
 		Where("worker_id = ? AND task_hash = ? AND type = ?", workerID, taskHash, constants.EventTypeTorrentCompleted).
-		Limit(1).
-		Find(&models.Event{})
-	if result.Error != nil {
-		return false, result.Error
+		Find(&matching).Error; err != nil {
+		return false, err
 	}
-	return result.RowsAffected > 0, nil
+	for _, event := range matching {
+		var metadata struct {
+			Progress *float64 `json:"progress"`
+		}
+		// Older releases could emit a completion at 1%. Such a record
+		// must not suppress delivery when the same torrent reaches 100%.
+		if json.Unmarshal([]byte(event.Metadata), &metadata) != nil ||
+			metadata.Progress == nil || *metadata.Progress >= constants.TaskCompletedProgress {
+			return true, nil
+		}
+	}
+	return false, nil
 }

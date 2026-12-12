@@ -3,6 +3,8 @@
 // Registration used to live inline in index.html; it now lives here so the
 // React layer can react to updates (see UpdatePrompt) and trigger activation.
 
+export const PUSH_WORKER_VERSION = "5";
+
 type UpdateHandler = (registration: ServiceWorkerRegistration) => void;
 
 /**
@@ -23,7 +25,7 @@ export function registerServiceWorker(onUpdate?: UpdateHandler): void {
     });
 
     navigator.serviceWorker
-      .register("/sw.js")
+      .register(`/sw.js?v=${PUSH_WORKER_VERSION}`)
       .then((registration) => {
         // A worker may already be waiting (update installed on a previous visit).
         if (registration.waiting && navigator.serviceWorker.controller) {

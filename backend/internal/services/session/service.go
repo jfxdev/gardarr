@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jfxdev/gardarr/internal/entities"
 	"github.com/jfxdev/gardarr/internal/infra/database"
+	"github.com/jfxdev/gardarr/internal/models"
 	"github.com/jfxdev/gardarr/internal/repository/session"
 )
 
@@ -39,6 +40,26 @@ func (s *Service) CreateSession(ctx context.Context, userUUID uuid.UUID, userRol
 	expiresAt := time.Now().Add(sessionDuration)
 
 	return s.repository.CreateSession(ctx, userUUID, userRole, token, userAgent, ipAddress, expiresAt)
+}
+
+// Login creates a browser session after the caller authenticates the user.
+func (s *Service) Login(ctx context.Context, user *entities.User, browser uuid.UUID, previousToken, userAgent, ipAddress string) (*entities.Session, bool, error) {
+	token, err := generateSessionToken()
+	if err != nil {
+		return nil, false, errors.New("failed to generate session token")
+	}
+	return s.repository.CreateBrowserSession(ctx, models.Session{
+		UserUUID: user.UUID, Role: user.Role, Token: token, UserAgent: userAgent,
+		IPAddress: ipAddress, ExpiresAt: time.Now().Add(sessionDuration),
+	}, browser, previousToken)
+}
+
+func (s *Service) LogoutBrowser(ctx context.Context, session *entities.Session, browser uuid.UUID) error {
+	return s.repository.LogoutBrowser(ctx, session.ID, session.UserUUID, browser)
+}
+
+func (s *Service) LogoutAllBrowsers(ctx context.Context, user uuid.UUID) ([]string, error) {
+	return s.repository.LogoutAllBrowsers(ctx, user)
 }
 
 // ValidateSession validates a session token and returns the session if valid

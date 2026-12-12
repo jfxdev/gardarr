@@ -11,6 +11,8 @@ type Settings struct {
 	DefaultLanguage string    `gorm:"size:10;not null;default:'en-US'"`
 	CreatedAt       time.Time `gorm:"autoCreateTime"`
 	UpdatedAt       time.Time `gorm:"autoUpdateTime"`
+	VAPIDPublicKey  string    `gorm:"column:vapid_public_key" json:"-"`
+	VAPIDPrivateKey string    `gorm:"column:vapid_private_key" json:"-"`
 }
 
 // SettingsResponse represents the response body for settings operations

@@ -9,6 +9,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/infra/database"
 	"github.com/jfxdev/gardarr/internal/mappers"
 	"github.com/jfxdev/gardarr/internal/models"
+	pushRepo "github.com/jfxdev/gardarr/internal/repository/push"
 	"gorm.io/gorm"
 )
 
@@ -153,7 +154,7 @@ func (r *Repository) UpdatePassword(ctx context.Context, email, passwordHash, sa
 // before the user itself: sessions and API tokens reference users through a
 // foreign key, so deleting the user first fails when foreign keys are enforced
 // (Postgres, and SQLite with PRAGMA foreign_keys=ON as configured in production).
-var userDependents = []any{&models.APIToken{}, &models.Session{}, &models.UserPreferences{}}
+var userDependents = []any{&models.APIToken{}, &models.Session{}, &models.UserPreferences{}, &models.PushBrowser{}, &models.PushSubscription{}}
 
 // DeleteUser deletes a user and everything that belongs to them (API tokens,
 // sessions and preferences) in a single transaction
@@ -161,6 +162,12 @@ func (r *Repository) DeleteUser(ctx context.Context, uuid string) error {
 	return r.db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		for _, dependent := range userDependents {
 			if !tx.Migrator().HasTable(dependent) {
+				continue
+			}
+			if _, isPush := dependent.(*models.PushSubscription); isPush {
+				if err := pushRepo.DeleteDevices(tx, "user_uuid = ?", uuid); err != nil {
+					return err
+				}
 				continue
 			}
 			if err := tx.Where("user_uuid = ?", uuid).Delete(dependent).Error; err != nil {

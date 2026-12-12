@@ -29,6 +29,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/health"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/integrations"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/profile"
+	pushRoutes "github.com/jfxdev/gardarr/internal/routes/api/v1/push"
 	reportsRoutes "github.com/jfxdev/gardarr/internal/routes/api/v1/reports"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/settings"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/setup"
@@ -50,6 +51,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/services/integration"
 	tgdbintegration "github.com/jfxdev/gardarr/internal/services/integrations/tgdb"
 	tmdbintegration "github.com/jfxdev/gardarr/internal/services/integrations/tmdb"
+	pushService "github.com/jfxdev/gardarr/internal/services/push"
 	settingsService "github.com/jfxdev/gardarr/internal/services/settings"
 	tagService "github.com/jfxdev/gardarr/internal/services/tag"
 	metadata "github.com/jfxdev/gardarr/internal/services/task_metadata"
@@ -79,6 +81,7 @@ type routeDependencies struct {
 	discord           *discordService.Service
 	websocket         *websocketSvc.Hub
 	events            *eventsService.Service
+	push              *pushService.Service
 }
 
 // getBaseURL returns the base URL from APP_URL env var or constructs it from APP_PORT
@@ -178,6 +181,12 @@ func Run(cmd *cobra.Command, args []string) error {
 	ctx, cancelPoller := context.WithCancel(context.Background())
 	defer cancelPoller()
 
+	pushSvc, err := pushService.NewService(ctx, db, cryptoSvc, baseURL)
+	if err != nil {
+		return fmt.Errorf("failed to initialize Web Push: %w", err)
+	}
+	pushSvc.Start(ctx, eventSvc.Subscribe(0))
+
 	// Worker health monitor — probes registered workers on its own cadence
 	// and caches status/instance data for ListWorkers/ListTasks instead of
 	// probing inline on every call.
@@ -235,6 +244,7 @@ func Run(cmd *cobra.Command, args []string) error {
 		discord:           discordSvc,
 		websocket:         wsHub,
 		events:            eventSvc,
+		push:              pushSvc,
 	}, allowedOrigins); err != nil {
 		return err
 	}
@@ -390,8 +400,6 @@ func securityHeadersMiddleware(allowedOrigins []string) gin.HandlerFunc {
 		permissions := []string{
 			"geolocation=()",
 			"midi=()",
-			"notifications=()",
-			"push=()",
 			"sync-xhr=()",
 			"microphone=()",
 			"camera=()",
@@ -447,7 +455,7 @@ func setRouter() []string {
 
 	corsConfig := cors.Config{
 		AllowOrigins:     allowedOrigins,
-		AllowMethods:     []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+		AllowMethods:     []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowHeaders:     []string{"Origin", "Content-Type", "Accept", "Authorization"},
 		AllowCredentials: true,
 		MaxAge:           12 * time.Hour,
@@ -524,6 +532,10 @@ func createMediaHandler(absMediaPath string) gin.HandlerFunc {
 
 // spaFallbackHandler serves the SPA index.html for non-API routes
 func spaFallbackHandler(c *gin.Context) {
+	if strings.HasPrefix(c.Request.URL.Path, "/pwa/") {
+		c.Status(http.StatusNotFound)
+		return
+	}
 	if strings.HasPrefix(c.Request.URL.Path, "/v1/") {
 		c.JSON(http.StatusNotFound, gin.H{"error": "API endpoint not found"})
 		return
@@ -567,7 +579,7 @@ func setRoutes(dependencies routeDependencies, allowedOrigins []string) error {
 
 	// Serve static files from the web directory FIRST
 	router.Static("/assets", assetsPath)
-	router.StaticFile("/logo.ico", filepath.Join(webPath, "logo.ico"))
+	registerPWAAssets(router, webPath)
 
 	// Serve uploaded media files with authentication required
 	mediaPath := getMediaDirectory()
@@ -586,6 +598,7 @@ func setRoutes(dependencies routeDependencies, allowedOrigins []string) error {
 	tagsRoutes.NewModule(v1, dependencies.db, dependencies.workers).Register()
 	users.NewModule(v1, dependencies.db).Register()
 	profile.NewModule(v1, dependencies.db).Register()
+	pushRoutes.NewModule(v1, dependencies.db, dependencies.push).Register()
 	signup.NewModule(v1, dependencies.db).Register()
 	setup.NewModule(v1, dependencies.db).Register()
 	settings.NewModule(v1, dependencies.db, dependencies.metadata).Register()

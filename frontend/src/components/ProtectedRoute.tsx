@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { Navigate } from "react-router";
+import { Navigate, useLocation } from "react-router";
+import { isNotificationEventID } from "@/services/push";
 import { useAuth } from "@/contexts/auth-hooks";
 
 interface ProtectedRouteProps {
@@ -9,6 +10,7 @@ interface ProtectedRouteProps {
 
 export default function ProtectedRoute({ children, adminOnly = false }: ProtectedRouteProps) {
   const { user, loading } = useAuth();
+  const location = useLocation();
 
   // Ensure dark theme is applied on loading screen
   useEffect(() => {
@@ -31,7 +33,11 @@ export default function ProtectedRoute({ children, adminOnly = false }: Protecte
   }
 
   if (!user) {
-    return <Navigate to="/login" replace />;
+    const event = new URLSearchParams(location.search).get("event");
+    const login = location.pathname === "/torrents" && isNotificationEventID(event)
+      ? `/login?event=${event}`
+      : "/login";
+    return <Navigate to={login} replace />;
   }
 
   if (adminOnly && user.role !== 'admin') {

@@ -5,7 +5,7 @@ import { LoadingBar } from "@/components/ui/LoadingBar";
 import { Plus, Download, Server, Activity, Folder, Tag, AlertTriangle, Star, Search } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { torrentService, type BulkTaskAction, type BulkTaskItem, type QueuePriorityAction } from "./services/torrents";
 import { BulkActionBar } from "@/components/torrents/BulkActionBar";
 import { workerService } from "./services/workers";
@@ -45,6 +45,8 @@ import { LazyLoadingSentinel } from "@/components/LazyLoadingSentinel";
 import { toast } from "sonner";
 import { normalizeTaskStatus } from "@/utils/statusUtils";
 import { getRatioGrade } from "@/utils/ratioUtils";
+import { useAuth } from "@/contexts/auth-hooks";
+import { pushService } from "@/services/push";
 import { useLazyLoadingObserver } from "@/hooks/useLazyLoadingObserver";
 
 
@@ -120,6 +122,9 @@ function reattachTaskWorker(task: Task, workers: Worker[]): Task {
 export default function TorrentsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { checkAuth } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const notificationEvent = searchParams.get("event");
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
@@ -136,6 +141,7 @@ export default function TorrentsPage() {
   const [refreshIntervalSec, setRefreshIntervalSec] = useState<number>(5);
   const [isRefreshPaused, setIsRefreshPaused] = useState(false);
   const [selectedTorrentId, setSelectedTorrentId] = useState<string | null>(null);
+  const selectedTorrentIdRef = useRef<string | null>(null);
   const detailsReturnFocus = useRef<HTMLElement | null>(null);
   const [originalTasks, setOriginalTasks] = useState<Task[]>([]);
   const selectedTorrent = selectedTorrentId ? originalTasks.find((task) => getTaskTorrentKey(task) === selectedTorrentId) ?? null : null;
@@ -265,7 +271,11 @@ export default function TorrentsPage() {
     const removed = new Set(keys);
     setOriginalTasks((prev) => prev.filter((task) => !removed.has(getTaskTorrentKey(task))));
     setSelectedIds((prev) => new Set([...prev].filter((key) => !removed.has(key))));
-    setSelectedTorrentId((current) => current && removed.has(current) ? null : current);
+    const selected = selectedTorrentIdRef.current;
+    if (selected && removed.has(selected)) {
+      selectedTorrentIdRef.current = null;
+      setSelectedTorrentId(null);
+    }
   }, []);
 
   // Hook WebSocket updating all REST polling
@@ -275,7 +285,16 @@ export default function TorrentsPage() {
         ...task,
         worker: task.worker ?? workersRef.current.find((w) => w.uuid === task.worker_id),
       }));
-      setOriginalTasks(joinedTasks);
+      const selected = selectedTorrentIdRef.current;
+      setOriginalTasks((previous) => {
+        if (!selected || !errors || joinedTasks.some((task) => getTaskTorrentKey(task) === selected)) {
+          return joinedTasks;
+        }
+        const task = previous.find((entry) => getTaskTorrentKey(entry) === selected);
+        const target = task && getTaskTarget(task);
+        if (task && target && Object.hasOwn(errors, target.worker_id)) return [...joinedTasks, task];
+        return joinedTasks;
+      });
       setInitialLoadComplete(true);
       if (errors && Object.keys(errors).length > 0) {
         toast.error(t('torrents.notifications.someWorkersFailed'));
@@ -447,11 +466,46 @@ export default function TorrentsPage() {
     detailsReturnFocus.current = active instanceof HTMLElement && row?.contains(active)
       ? active
       : row?.querySelector<HTMLElement>("[data-torrent-opener]") ?? row;
+    selectedTorrentIdRef.current = torrentId;
     setSelectedTorrentId(torrentId);
   }, []);
 
+  useEffect(() => {
+    if (notificationEvent === null) return;
+
+    const abort = new AbortController();
+    const openNotification = async () => {
+      const result = await pushService.resolveTorrent(notificationEvent, abort.signal);
+      if (abort.signal.aborted) return;
+      if (result.status === "unauthorized") {
+        await checkAuth();
+        return;
+      }
+
+      if (result.status === "found") {
+        const torrent = reattachTaskWorker(result.task, workersRef.current);
+        const key = getTaskTorrentKey(torrent);
+        setOriginalTasks((tasks) => tasks.some((task) => getTaskTorrentKey(task) === key)
+          ? tasks : [...tasks, torrent]);
+        handleShowDetails(key);
+      } else if (result.status === "missing") {
+        toast.warning(t("profile.push.torrentUnavailable"));
+      } else {
+        toast.error(t("profile.push.openError"));
+      }
+      setSearchParams((params) => {
+        const next = new URLSearchParams(params);
+        next.delete("event");
+        return next;
+      }, { replace: true });
+    };
+    void openNotification();
+    return () => { abort.abort(); };
+  }, [notificationEvent, checkAuth, handleShowDetails, setSearchParams, t]);
+
   // Fechar modal
   const handleCloseModal = useCallback(() => {
+    selectedTorrentIdRef.current = null;
     setSelectedTorrentId(null);
   }, []);
 
