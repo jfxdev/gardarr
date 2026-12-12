@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link, Navigate, useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/auth-hooks";
 import { Button } from "@/components/ui/button";
@@ -55,13 +55,6 @@ export default function LoginPage() {
     checkSetup();
   }, [navigate]);
 
-  // Redirect if already logged in
-  useEffect(() => {
-    if (user) {
-      void navigate(returnPath, { replace: true });
-    }
-  }, [user, navigate, returnPath]);
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
@@ -73,7 +66,7 @@ export default function LoginPage() {
       if (result.error) {
         setError(result.error);
       } else {
-        void navigate(returnPath, { replace: true });
+        await navigate(returnPath, { replace: true });
       }
     } catch {
       setError(t("common.error"));
@@ -81,6 +74,8 @@ export default function LoginPage() {
       setIsLoading(false);
     }
   };
+
+  if (user) return <Navigate to={returnPath} replace />;
 
   // Show loading while checking setup
   if (isCheckingSetup) {

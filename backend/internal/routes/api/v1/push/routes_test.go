@@ -47,7 +47,7 @@ func TestPushProfileAndLogout(t *testing.T) {
 		require.NoError(t, err)
 		return result
 	}
-	const testPassword = "test-only-password"
+	testPassword := uuid.NewString()
 	users := userService.NewService(db)
 	a, err := users.CreateUser(t.Context(), "a@example.test", testPassword)
 	require.NoError(t, err)

@@ -22,11 +22,12 @@ export function PushNotifications() {
 
   useEffect(() => {
     const refreshCapability = () => { setCapability(pushCapability()); };
+    const serviceWorker = "serviceWorker" in navigator ? navigator.serviceWorker : undefined;
     window.addEventListener("focus", refreshCapability);
-    navigator.serviceWorker?.addEventListener("controllerchange", refreshCapability);
+    serviceWorker?.addEventListener("controllerchange", refreshCapability);
     return () => {
       window.removeEventListener("focus", refreshCapability);
-      navigator.serviceWorker?.removeEventListener("controllerchange", refreshCapability);
+      serviceWorker?.removeEventListener("controllerchange", refreshCapability);
     };
   }, []);
 
@@ -35,12 +36,13 @@ export function PushNotifications() {
     if (capability === "pending") return;
 
     const abort = new AbortController();
+    const isCancelled = () => abort.signal.aborted;
     const load = async () => {
       setLoading(true);
       setError(false);
       try {
         const result = await pushService.config(abort.signal);
-        if (abort.signal.aborted) return;
+        if (isCancelled()) return;
         if (!result.data) {
           setError(true);
           return;
@@ -48,17 +50,18 @@ export function PushNotifications() {
         setConfig(result.data);
         if (capability === "ready") {
           const worker = await navigator.serviceWorker.getRegistration();
-          if (!abort.signal.aborted) setRegistration(worker);
+          if (isCancelled()) return;
+          setRegistration(worker);
           // An unreachable push provider may delay this probe. The server
           // device list and the activation button can still be shown.
           void worker?.pushManager.getSubscription().then((subscription) => {
-            if (!abort.signal.aborted) setLocalSubscription(subscription);
+            if (!isCancelled()) setLocalSubscription(subscription);
           }).catch(() => {});
         }
       } catch {
-        if (!abort.signal.aborted) setError(true);
+        if (!isCancelled()) setError(true);
       } finally {
-        if (!abort.signal.aborted) setLoading(false);
+        if (!isCancelled()) setLoading(false);
       }
     };
     void load();

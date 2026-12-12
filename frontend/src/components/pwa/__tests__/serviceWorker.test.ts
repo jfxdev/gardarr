@@ -1,7 +1,7 @@
 // @vitest-environment node
-import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
+import script from "../../../../public/sw.js?raw";
 
 type WorkerEvent = {
   data?: { json: () => unknown };
@@ -11,7 +11,6 @@ type WorkerEvent = {
   respondWith?: (response: Promise<Response>) => void;
 };
 
-const script = readFileSync(new URL("../../../../public/sw.js", import.meta.url), "utf8");
 const origin = "https://gardarr.example.test";
 const eventID = "ea28552e-7dd0-4eea-83a9-bf6b5056a9f2";
 

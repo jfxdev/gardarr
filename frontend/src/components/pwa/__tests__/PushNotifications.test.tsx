@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PushNotifications } from "../PushNotifications";
 
@@ -7,6 +7,7 @@ const mock = vi.hoisted(() => ({
   register: vi.fn(),
   update: vi.fn(),
   remove: vi.fn(),
+  getRegistration: vi.fn(),
   getSubscription: vi.fn(),
   subscribe: vi.fn(),
   unsubscribe: vi.fn(),
@@ -48,14 +49,15 @@ describe("push preferences", () => {
       configurable: true,
       value: {
         controller: { scriptURL: "https://gardarr.example.test/sw.js?v=5" },
-        getRegistration: () => Promise.resolve({ pushManager: {
-          getSubscription: mock.getSubscription, subscribe: mock.subscribe,
-        } }),
+        getRegistration: mock.getRegistration,
         addEventListener: vi.fn(),
         removeEventListener: vi.fn(),
       },
     });
     mock.config.mockResolvedValue({ data: { public_key: "AQID", devices: [] } });
+    mock.getRegistration.mockResolvedValue({
+      pushManager: { getSubscription: mock.getSubscription, subscribe: mock.subscribe },
+    });
     mock.getSubscription.mockResolvedValue(null);
     mock.subscribe.mockResolvedValue(subscription);
     mock.register.mockResolvedValue({ status: 204 });
@@ -186,6 +188,34 @@ describe("push preferences", () => {
 
     expect(screen.getByRole("form", { name: "Laptop" })).toBeInTheDocument();
     expect(mock.unsubscribe).not.toHaveBeenCalled();
+  });
+
+  it("manages existing devices when the browser has no service worker API", async () => {
+    Reflect.deleteProperty(navigator, "serviceWorker");
+    render(<PushNotifications />);
+
+    expect(screen.getByRole("status")).toHaveTextContent("profile.push.capability.unsupported");
+    await screen.findByText("profile.push.empty");
+    expect(mock.getRegistration).not.toHaveBeenCalled();
+  });
+
+  it("stops probing the browser after a pending registration lookup is cancelled", async () => {
+    let completeLookup: (() => void) | undefined;
+    mock.getRegistration.mockReturnValueOnce(new Promise((resolve) => {
+      completeLookup = () => {
+        resolve({ pushManager: { getSubscription: mock.getSubscription } });
+      };
+    }));
+    const view = render(<PushNotifications />);
+    await waitFor(() => { expect(mock.getRegistration).toHaveBeenCalledOnce(); });
+
+    view.unmount();
+    await act(async () => {
+      completeLookup?.();
+      await Promise.resolve();
+    });
+
+    expect(mock.getSubscription).not.toHaveBeenCalled();
   });
 
 });
