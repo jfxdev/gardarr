@@ -278,3 +278,17 @@ func TestHTTPEndpointAcceptsTorrentSizedPayloads(t *testing.T) {
 	assert.NotEqual(t, http.StatusRequestEntityTooLarge, post(fiveMiBAsBase64), "a 5 MiB .torrent must reach the tool")
 	assert.Equal(t, http.StatusRequestEntityTooLarge, post(maxRequestBodyBytes+1))
 }
+
+func TestGinHandlerRejectsRequestsWithoutTokenIdentity(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.POST(middlewares.MCPPath, func(c *gin.Context) {
+		// A session user without an API token must not reach the MCP server
+		c.Set(middlewares.UserContextKey, &entities.User{UUID: uuid.New(), Role: "admin"})
+		c.Next()
+	}, New(Dependencies{}).GinHandler())
+
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, middlewares.MCPPath, strings.NewReader("{}")))
+	assert.Equal(t, http.StatusUnauthorized, w.Code)
+}

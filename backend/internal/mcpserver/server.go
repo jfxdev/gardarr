@@ -98,17 +98,16 @@ func New(deps Dependencies) *Server {
 // RequireAPIToken, which authenticate the caller.
 func (s *Server) GinHandler() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		user, userOK := c.Get(middlewares.UserContextKey)
+		value, _ := c.Get(middlewares.UserContextKey)
+		user, userOK := value.(*entities.User)
 		token, tokenOK := middlewares.APITokenFromContext(c)
-		identity := Identity{Token: token}
-		identity.User, userOK = user.(*entities.User)
 		if !userOK || !tokenOK {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "API token required"})
 			c.Abort()
 			return
 		}
 
-		ctx := context.WithValue(c.Request.Context(), identityKey{}, identity)
+		ctx := context.WithValue(c.Request.Context(), identityKey{}, Identity{User: user, Token: token})
 		s.handler.ServeHTTP(c.Writer, c.Request.WithContext(ctx))
 	}
 }
