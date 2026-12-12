@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jfxdev/gardarr/internal/entities"
 	"github.com/jfxdev/gardarr/internal/infra/database"
+	"github.com/jfxdev/gardarr/internal/mappers"
 	"github.com/jfxdev/gardarr/internal/middlewares"
 	"github.com/jfxdev/gardarr/internal/models"
 	"github.com/jfxdev/gardarr/internal/schemas"
@@ -57,8 +58,8 @@ func (m *Module) createCategory(c *gin.Context) {
 		DefaultTags:        body.DefaultTags,
 		DefaultDirectories: body.DefaultDirectories,
 		PreferredWorkerID:  body.PreferredWorkerID,
-		MetadataSource:     defaultMetadataSource(body.MetadataSource),
-		ReleaseType:        defaultReleaseType(body.ReleaseType),
+		MetadataSource:     mappers.DefaultMetadataSource(body.MetadataSource),
+		ReleaseType:        mappers.DefaultReleaseType(body.ReleaseType),
 		Color:              body.Color,
 		Icon:               body.Icon,
 	}
@@ -76,7 +77,7 @@ func (m *Module) createCategory(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusCreated, m.toResponse(created))
+	c.JSON(http.StatusCreated, mappers.ToCategoryResponse(created))
 }
 
 // listCategories retrieves all categories
@@ -89,7 +90,7 @@ func (m *Module) listCategories(c *gin.Context) {
 
 	response := make([]models.CategoryResponse, len(categories))
 	for i, cat := range categories {
-		response[i] = m.toResponse(cat)
+		response[i] = mappers.ToCategoryResponse(cat)
 	}
 
 	c.JSON(http.StatusOK, response)
@@ -113,7 +114,7 @@ func (m *Module) getCategoryByID(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, m.toResponse(category))
+	c.JSON(http.StatusOK, mappers.ToCategoryResponse(category))
 }
 
 // updateCategory updates an existing category
@@ -193,7 +194,7 @@ func (m *Module) updateCategory(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, m.toResponse(result))
+	c.JSON(http.StatusOK, mappers.ToCategoryResponse(result))
 }
 
 // deleteCategory removes a category by ID
@@ -214,46 +215,4 @@ func (m *Module) deleteCategory(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusNoContent, nil)
-}
-
-// toResponse converts an entity to a response model
-func (m *Module) toResponse(cat *entities.Category) models.CategoryResponse {
-	return models.CategoryResponse{
-		ID:                 cat.ID,
-		Name:               cat.Name,
-		DefaultTags:        cat.DefaultTags,
-		DefaultDirectories: models.StringArray(cat.DefaultDirectories),
-		PreferredWorkerID:  cat.PreferredWorkerID,
-		MetadataSource:     defaultMetadataSource(cat.MetadataSource),
-		ReleaseType:        defaultReleaseType(cat.ReleaseType),
-		Color:              cat.Color,
-		Icon:               cat.Icon,
-		CreatedAt:          cat.CreatedAt,
-		UpdatedAt:          cat.UpdatedAt,
-	}
-}
-
-func defaultMetadataSource(value string) string {
-	if value == "" {
-		return "none"
-	}
-	return value
-}
-
-// validReleaseTypes mirrors the schema's oneof binding for release_type.
-var validReleaseTypes = map[string]bool{
-	"none": true, "movie": true, "series": true, "os": true, "game": true,
-	"book": true, "music": true, "software": true, "audiobook": true,
-	"comic": true, "course": true, "dataset": true, "rom": true,
-	"podcast": true, "anime": true,
-}
-
-// defaultReleaseType falls back to "none" for both an empty value and any
-// value outside the schema's allowed set, guarding responses against stale
-// release_type data left behind by a schema change or a direct DB edit.
-func defaultReleaseType(value string) string {
-	if !validReleaseTypes[value] {
-		return "none"
-	}
-	return value
 }
