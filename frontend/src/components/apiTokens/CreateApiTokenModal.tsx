@@ -98,7 +98,7 @@ export function CreateApiTokenModal({ open, onOpenChange, onCreated }: CreateApi
           <div className="space-y-5">
             <div className="flex items-center gap-2">
               <Input readOnly value={created.token} className="font-mono text-xs" aria-label={t("profile.apiTokens.title")} />
-              <Button type="button" variant="outline" size="sm" onClick={() => copyToClipboard(created.token, "token")}>
+              <Button type="button" variant="outline" size="sm" onClick={() => { void copyToClipboard(created.token, "token"); }}>
                 {copiedField === "token" ? <Check className="h-4 w-4 mr-1" /> : <Copy className="h-4 w-4 mr-1" />}
                 {copiedField === "token" ? t("profile.apiTokens.copied") : t("profile.apiTokens.copy")}
               </Button>
@@ -113,7 +113,7 @@ export function CreateApiTokenModal({ open, onOpenChange, onCreated }: CreateApi
                   variant="ghost"
                   size="icon"
                   className="absolute top-1 right-1 h-7 w-7"
-                  onClick={() => copyToClipboard(mcpCommand, "mcp")}
+                  onClick={() => { void copyToClipboard(mcpCommand, "mcp"); }}
                   aria-label={t("profile.apiTokens.copy")}
                 >
                   {copiedField === "mcp" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
@@ -130,7 +130,7 @@ export function CreateApiTokenModal({ open, onOpenChange, onCreated }: CreateApi
                 placeholder={t("profile.apiTokens.namePlaceholder")}
                 value={name}
                 maxLength={100}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => { setName(e.target.value); }}
                 className="h-9"
               />
             </div>
@@ -144,7 +144,7 @@ export function CreateApiTokenModal({ open, onOpenChange, onCreated }: CreateApi
                     type="button"
                     variant={scope === value ? "default" : "outline"}
                     aria-pressed={scope === value}
-                    onClick={() => setScope(value)}
+                    onClick={() => { setScope(value); }}
                   >
                     {t(`profile.apiTokens.scopes.${value}`)}
                   </Button>
@@ -188,13 +188,13 @@ export function CreateApiTokenModal({ open, onOpenChange, onCreated }: CreateApi
 
         <DialogFooter className="pt-4 border-t">
           {created ? (
-            <Button onClick={() => onOpenChange(false)}>{t("profile.apiTokens.done")}</Button>
+            <Button onClick={() => { onOpenChange(false); }}>{t("profile.apiTokens.done")}</Button>
           ) : (
             <>
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              <Button type="button" variant="outline" onClick={() => { onOpenChange(false); }}>
                 {t("common.cancel")}
               </Button>
-              <Button onClick={handleSubmit} disabled={submitting || !name.trim()}>
+              <Button onClick={() => { void handleSubmit(); }} disabled={submitting || !name.trim()}>
                 <KeyRound className="h-4 w-4 mr-2" />
                 {submitting ? t("profile.apiTokens.creating") : t("profile.apiTokens.create")}
               </Button>

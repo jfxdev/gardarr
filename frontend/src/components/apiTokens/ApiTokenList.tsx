@@ -89,7 +89,7 @@ export function ApiTokenList({ tokens, isLoading, emptyMessage, showOwner = fals
                   <p>{t("profile.apiTokens.expires")}: {formatDate(token.expires_at)}</p>
                 </div>
               </div>
-              <Button variant="outline" size="sm" onClick={() => setRevoking(token)}>
+              <Button variant="outline" size="sm" onClick={() => { setRevoking(token); }}>
                 <Trash2 className="h-4 w-4 mr-2" />
                 {t("profile.apiTokens.revoke")}
               </Button>
@@ -108,10 +108,10 @@ export function ApiTokenList({ tokens, isLoading, emptyMessage, showOwner = fals
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRevoking(null)} disabled={submitting}>
+            <Button variant="outline" onClick={() => { setRevoking(null); }} disabled={submitting}>
               {t("common.cancel")}
             </Button>
-            <Button variant="destructive" onClick={handleConfirm} disabled={submitting}>
+            <Button variant="destructive" onClick={() => { void handleConfirm(); }} disabled={submitting}>
               <Trash2 className="h-4 w-4 mr-2" />
               {t("profile.apiTokens.revoke")}
             </Button>

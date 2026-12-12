@@ -36,7 +36,7 @@ func serve(router *gin.Engine, agent, cookie, bearer string) *httptest.ResponseR
 	req.RemoteAddr = "127.0.0.1:1234"
 	req.Header.Set("User-Agent", agent)
 	if cookie != "" {
-		req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: cookie})
+		req.AddCookie(&http.Cookie{Name: SessionCookieName, Value: cookie, HttpOnly: true, Secure: true})
 	}
 	if bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+bearer)

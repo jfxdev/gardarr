@@ -15,7 +15,7 @@ export function useCopyToClipboard(resetDelayMs: number = 2000) {
       await navigator.clipboard.writeText(text);
       setCopiedField(field);
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
-      timeoutRef.current = setTimeout(() => setCopiedField(null), resetDelayMs);
+      timeoutRef.current = setTimeout(() => { setCopiedField(null); }, resetDelayMs);
     } catch (err) {
       console.error("Failed to copy text: ", err);
     }

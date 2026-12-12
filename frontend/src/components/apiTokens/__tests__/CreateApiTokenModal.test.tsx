@@ -25,9 +25,9 @@ vi.mock("@/components/ui/dialog", () => ({
   DialogFooter: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
-vi.mock("@/services/apiTokens", () => ({
-  apiTokenService: { createToken: vi.fn() },
-}));
+const serviceMock = vi.hoisted(() => ({ createToken: vi.fn() }));
+
+vi.mock("@/services/apiTokens", () => ({ apiTokenService: serviceMock }));
 
 vi.mock("@/components/ui/popover", () => ({
   Popover: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -41,8 +41,8 @@ vi.mock("@/components/ui/calendar", () => ({
     <div>
       <span data-testid="calendar-min">{disabled.before.toDateString()}</span>
       <span data-testid="calendar-max">{disabled.after.toDateString()}</span>
-      <button onClick={() => onSelect(new Date(2027, 0, 15))}>pick-date</button>
-      <button onClick={() => onSelect(undefined)}>clear-date</button>
+      <button onClick={() => { onSelect(new Date(2027, 0, 15)); }}>pick-date</button>
+      <button onClick={() => { onSelect(undefined); }}>clear-date</button>
     </div>
   ),
 }));
@@ -53,8 +53,7 @@ describe("CreateApiTokenModal", () => {
   });
 
   it("creates a token expiring one year ahead by default and shows it once", async () => {
-    const { apiTokenService } = await import("@/services/apiTokens");
-    vi.mocked(apiTokenService.createToken).mockResolvedValue({
+    vi.mocked(serviceMock.createToken).mockResolvedValue({
       data: {
         id: "1",
         name: "automation",
@@ -77,8 +76,8 @@ describe("CreateApiTokenModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "profile.apiTokens.scopes.write" }));
     fireEvent.click(submit);
 
-    await waitFor(() => expect(apiTokenService.createToken).toHaveBeenCalled());
-    expect(apiTokenService.createToken).toHaveBeenCalledWith({
+    await waitFor(() => { expect(serviceMock.createToken).toHaveBeenCalled(); });
+    expect(serviceMock.createToken).toHaveBeenCalledWith({
       name: "automation",
       scope: "write",
       expires_on: toExpiresOn(expirationBounds().defaultDate),
@@ -90,21 +89,19 @@ describe("CreateApiTokenModal", () => {
   });
 
   it("keeps the form open when creation fails", async () => {
-    const { apiTokenService } = await import("@/services/apiTokens");
     const { toast } = await import("sonner");
-    vi.mocked(apiTokenService.createToken).mockResolvedValue({ error: "expiration must be a date between tomorrow and 365 days from today" });
+    vi.mocked(serviceMock.createToken).mockResolvedValue({ error: "expiration must be a date between tomorrow and 365 days from today" });
 
     render(<CreateApiTokenModal open onOpenChange={vi.fn()} onCreated={vi.fn()} />);
     fireEvent.change(screen.getByLabelText(/profile.apiTokens.name/), { target: { value: "ci" } });
     fireEvent.click(screen.getByRole("button", { name: /profile.apiTokens.create$/ }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    await waitFor(() => { expect(toast.error).toHaveBeenCalled(); });
     expect(screen.getByLabelText(/profile.apiTokens.name/)).toBeInTheDocument();
   });
 
   it("limits the calendar to tomorrow..one year ahead and sends the picked date", async () => {
-    const { apiTokenService } = await import("@/services/apiTokens");
-    vi.mocked(apiTokenService.createToken).mockResolvedValue({ error: "stop here" });
+    vi.mocked(serviceMock.createToken).mockResolvedValue({ error: "stop here" });
     const bounds = expirationBounds();
 
     render(<CreateApiTokenModal open onOpenChange={vi.fn()} onCreated={vi.fn()} />);
@@ -117,14 +114,13 @@ describe("CreateApiTokenModal", () => {
     fireEvent.change(screen.getByLabelText(/profile.apiTokens.name/), { target: { value: "ci" } });
     fireEvent.click(screen.getByRole("button", { name: /profile.apiTokens.create$/ }));
 
-    await waitFor(() =>
-      expect(apiTokenService.createToken).toHaveBeenCalledWith(expect.objectContaining({ expires_on: "2027-01-15" })),
-    );
+    await waitFor(() => {
+      expect(serviceMock.createToken).toHaveBeenCalledWith(expect.objectContaining({ expires_on: "2027-01-15" }));
+    });
   });
 
   it("copies the token and the MCP command, then closes", async () => {
-    const { apiTokenService } = await import("@/services/apiTokens");
-    vi.mocked(apiTokenService.createToken).mockResolvedValue({
+    vi.mocked(serviceMock.createToken).mockResolvedValue({
       data: {
         id: "1",
         name: "ci",
@@ -146,24 +142,23 @@ describe("CreateApiTokenModal", () => {
 
     const [copyToken, copyCommand] = screen.getAllByRole("button", { name: "profile.apiTokens.copy" });
     fireEvent.click(copyToken);
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith("gdr_copy-me"));
+    await waitFor(() => { expect(writeText).toHaveBeenCalledWith("gdr_copy-me"); });
     expect(await screen.findByText("profile.apiTokens.copied")).toBeInTheDocument();
 
     fireEvent.click(copyCommand);
-    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining("Bearer gdr_copy-me")));
+    await waitFor(() => { expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining("Bearer gdr_copy-me")); });
 
     fireEvent.click(screen.getByRole("button", { name: "profile.apiTokens.done" }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
   it("cancels without creating", async () => {
-    const { apiTokenService } = await import("@/services/apiTokens");
     const onOpenChange = vi.fn();
 
     render(<CreateApiTokenModal open onOpenChange={onOpenChange} onCreated={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
-    expect(apiTokenService.createToken).not.toHaveBeenCalled();
+    expect(serviceMock.createToken).not.toHaveBeenCalled();
   });
 });

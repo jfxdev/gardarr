@@ -24,7 +24,7 @@ export function AdminApiTokensCard() {
   }, [t]);
 
   useEffect(() => {
-    loadTokens();
+    void loadTokens();
   }, [loadTokens]);
 
   const handleRevoke = async (token: ApiToken) => {

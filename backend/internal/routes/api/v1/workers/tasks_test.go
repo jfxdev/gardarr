@@ -119,7 +119,7 @@ func TestTaskListingAndStatsErrors(t *testing.T) {
 
 	get := func(path string) int {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
-		req.AddCookie(&http.Cookie{Name: middlewares.SessionCookieName, Value: token})
+		req.AddCookie(&http.Cookie{Name: middlewares.SessionCookieName, Value: token, HttpOnly: true, Secure: true})
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, req)
 		return w.Code

@@ -76,7 +76,7 @@ describe("ApiTokenList", () => {
     const buttons = screen.getAllByRole("button", { name: "profile.apiTokens.revoke" });
     fireEvent.click(buttons[buttons.length - 1]);
 
-    await waitFor(() => expect(onRevoke).toHaveBeenCalledWith(token));
-    await waitFor(() => expect(screen.queryByText("profile.apiTokens.confirmRevokeTitle")).not.toBeInTheDocument());
+    await waitFor(() => { expect(onRevoke).toHaveBeenCalledWith(token); });
+    await waitFor(() => { expect(screen.queryByText("profile.apiTokens.confirmRevokeTitle")).not.toBeInTheDocument(); });
   });
 });

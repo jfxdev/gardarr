@@ -2,15 +2,12 @@ package mcpserver
 
 import (
 	"context"
-	"crypto/sha1"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"strings"
 	"sync"
 	"testing"
 
@@ -29,6 +26,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/services/settings"
 	"github.com/jfxdev/gardarr/internal/services/tag"
 	"github.com/jfxdev/gardarr/internal/services/workermanager"
+	"github.com/jfxdev/gardarr/pkg/torrentfile"
 	"github.com/stretchr/testify/require"
 )
 
@@ -72,7 +70,7 @@ func newFakeQBittorrent(t *testing.T) *fakeQBittorrent {
 
 		switch r.URL.Path {
 		case "/api/v2/auth/login":
-			http.SetCookie(w, &http.Cookie{Name: "SID", Value: "test", Path: "/"})
+			http.SetCookie(w, &http.Cookie{Name: "SID", Value: "test", Path: "/", HttpOnly: true, Secure: true})
 			_, _ = w.Write([]byte("Ok."))
 		case "/api/v2/app/version":
 			_, _ = w.Write([]byte("v5.1.0"))
@@ -119,9 +117,11 @@ func newFakeQBittorrent(t *testing.T) *fakeQBittorrent {
 const minimalTorrent = "d4:infod6:lengthi1e4:name5:a.iso12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee"
 
 func minimalTorrentInfoHash() string {
-	info := strings.TrimSuffix(strings.TrimPrefix(minimalTorrent, "d4:info"), "e")
-	sum := sha1.Sum([]byte(info))
-	return hex.EncodeToString(sum[:])
+	hash, err := torrentfile.InfoHash([]byte(minimalTorrent))
+	if err != nil {
+		panic(err)
+	}
+	return hash
 }
 
 type fixture struct {

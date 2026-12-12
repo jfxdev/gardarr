@@ -28,7 +28,7 @@ vi.mock("../CreateApiTokenModal", () => ({
   CreateApiTokenModal: ({ open, onCreated }: { open: boolean; onCreated: (token: unknown) => void }) =>
     open ? (
       <button
-        onClick={() =>
+        onClick={() => {
           onCreated({
             id: "token-2",
             name: "new-token",
@@ -38,16 +38,18 @@ vi.mock("../CreateApiTokenModal", () => ({
             expired: false,
             created_at: "2026-12-12T00:00:00Z",
             token: "gdr_secret",
-          })
-        }
+          });
+        }}
       >
         submit-create
       </button>
     ) : null,
 }));
 
+const serviceMock = vi.hoisted(() => ({ listTokens: vi.fn(), revokeToken: vi.fn() }));
+
 vi.mock("@/services/apiTokens", async () => ({
-  apiTokenService: { listTokens: vi.fn(), revokeToken: vi.fn() },
+  apiTokenService: serviceMock,
   withoutSecret: (await vi.importActual<typeof import("@/services/apiTokens")>("@/services/apiTokens")).withoutSecret,
 }));
 
@@ -67,9 +69,8 @@ describe("ApiTokensTab", () => {
   });
 
   it("lists tokens and revokes one after confirmation", async () => {
-    const { apiTokenService } = await import("@/services/apiTokens");
-    vi.mocked(apiTokenService.listTokens).mockResolvedValue({ data: [token] });
-    vi.mocked(apiTokenService.revokeToken).mockResolvedValue({ data: null });
+    vi.mocked(serviceMock.listTokens).mockResolvedValue({ data: [token] });
+    vi.mocked(serviceMock.revokeToken).mockResolvedValue({ data: null });
 
     render(<ApiTokensTab />);
 
@@ -82,13 +83,12 @@ describe("ApiTokensTab", () => {
     const buttons = screen.getAllByRole("button", { name: "profile.apiTokens.revoke" });
     fireEvent.click(buttons[buttons.length - 1]);
 
-    await waitFor(() => expect(apiTokenService.revokeToken).toHaveBeenCalledWith("token-1"));
-    await waitFor(() => expect(screen.queryByText("home-assistant")).not.toBeInTheDocument());
+    await waitFor(() => { expect(serviceMock.revokeToken).toHaveBeenCalledWith("token-1"); });
+    await waitFor(() => { expect(screen.queryByText("home-assistant")).not.toBeInTheDocument(); });
   });
 
   it("shows the empty state", async () => {
-    const { apiTokenService } = await import("@/services/apiTokens");
-    vi.mocked(apiTokenService.listTokens).mockResolvedValue({ data: [] });
+    vi.mocked(serviceMock.listTokens).mockResolvedValue({ data: [] });
 
     render(<ApiTokensTab />);
 
@@ -96,8 +96,7 @@ describe("ApiTokensTab", () => {
   });
 
   it("adds a newly created token to the list without its secret", async () => {
-    const { apiTokenService } = await import("@/services/apiTokens");
-    vi.mocked(apiTokenService.listTokens).mockResolvedValue({ data: [] });
+    vi.mocked(serviceMock.listTokens).mockResolvedValue({ data: [] });
 
     render(<ApiTokensTab />);
     await screen.findByText("profile.apiTokens.empty");
@@ -110,22 +109,21 @@ describe("ApiTokensTab", () => {
   });
 
   it("reports load and revoke failures", async () => {
-    const { apiTokenService } = await import("@/services/apiTokens");
     const { toast } = await import("sonner");
-    vi.mocked(apiTokenService.listTokens).mockResolvedValue({ error: "boom" });
+    vi.mocked(serviceMock.listTokens).mockResolvedValue({ error: "boom" });
 
     const { unmount } = render(<ApiTokensTab />);
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("profile.apiTokens.loadError"));
+    await waitFor(() => { expect(toast.error).toHaveBeenCalledWith("profile.apiTokens.loadError"); });
     unmount();
 
-    vi.mocked(apiTokenService.listTokens).mockResolvedValue({ data: [token] });
-    vi.mocked(apiTokenService.revokeToken).mockResolvedValue({ error: "boom" });
+    vi.mocked(serviceMock.listTokens).mockResolvedValue({ data: [token] });
+    vi.mocked(serviceMock.revokeToken).mockResolvedValue({ error: "boom" });
     render(<ApiTokensTab />);
     fireEvent.click(await screen.findByRole("button", { name: "profile.apiTokens.revoke" }));
     const buttons = screen.getAllByRole("button", { name: "profile.apiTokens.revoke" });
     fireEvent.click(buttons[buttons.length - 1]);
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("profile.apiTokens.revokeError"));
+    await waitFor(() => { expect(toast.error).toHaveBeenCalledWith("profile.apiTokens.revokeError"); });
     expect(screen.getByText("home-assistant")).toBeInTheDocument();
   });
 });

@@ -52,7 +52,7 @@ func do(router *gin.Engine, method, path, cookie, bearer string, body any) *http
 	req := httptest.NewRequest(method, path, &payload)
 	req.Header.Set("Content-Type", "application/json")
 	if cookie != "" {
-		req.AddCookie(&http.Cookie{Name: middlewares.SessionCookieName, Value: cookie})
+		req.AddCookie(&http.Cookie{Name: middlewares.SessionCookieName, Value: cookie, HttpOnly: true, Secure: true})
 	}
 	if bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+bearer)

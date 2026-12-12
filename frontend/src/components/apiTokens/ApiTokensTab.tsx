@@ -26,7 +26,7 @@ export function ApiTokensTab() {
   }, [t]);
 
   useEffect(() => {
-    loadTokens();
+    void loadTokens();
   }, [loadTokens]);
 
   const handleRevoke = async (token: ApiToken) => {
@@ -52,7 +52,7 @@ export function ApiTokensTab() {
               <CardDescription>{t("profile.apiTokens.description")}</CardDescription>
             </div>
           </div>
-          <Button size="sm" onClick={() => setCreateOpen(true)}>
+          <Button size="sm" onClick={() => { setCreateOpen(true); }}>
             <Plus className="h-4 w-4 mr-2" />
             {t("profile.apiTokens.create")}
           </Button>
@@ -70,7 +70,7 @@ export function ApiTokensTab() {
       <CreateApiTokenModal
         open={createOpen}
         onOpenChange={setCreateOpen}
-        onCreated={(created) => setTokens((current) => [withoutSecret(created), ...current])}
+        onCreated={(created) => { setTokens((current) => [withoutSecret(created), ...current]); }}
       />
     </Card>
   );

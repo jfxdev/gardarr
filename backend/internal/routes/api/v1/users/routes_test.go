@@ -479,7 +479,7 @@ func TestDeleteUserRevokesTheirAPITokens(t *testing.T) {
 	require.Equal(t, http.StatusOK, ping(), "token works before the owner is deleted")
 
 	req := httptest.NewRequest(http.MethodDelete, "/v1/users/"+target.UUID.String(), nil)
-	req.AddCookie(&http.Cookie{Name: middlewares.SessionCookieName, Value: adminSession.Token})
+	req.AddCookie(&http.Cookie{Name: middlewares.SessionCookieName, Value: adminSession.Token, HttpOnly: true, Secure: true})
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())

@@ -1,16 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ApiTokenService, withoutSecret } from './apiTokens';
-import { api } from '../lib/api';
 import type { CreatedApiToken } from '../types/apiToken';
 
-vi.mock('../lib/api', () => ({
-  api: {
-    get: vi.fn(),
-    post: vi.fn(),
-    put: vi.fn(),
-    delete: vi.fn(),
-  },
+// Standalone mock functions (not ApiClient methods) so assertions never
+// reference unbound class methods.
+const apiMock = vi.hoisted(() => ({
+  get: vi.fn(),
+  post: vi.fn(),
+  put: vi.fn(),
+  delete: vi.fn(),
 }));
+
+vi.mock('../lib/api', () => ({ api: apiMock }));
 
 describe('ApiTokenService', () => {
   let service: ApiTokenService;
@@ -21,31 +22,31 @@ describe('ApiTokenService', () => {
   });
 
   it('lists the current user tokens', async () => {
-    vi.mocked(api.get).mockResolvedValue({ data: [] });
+    vi.mocked(apiMock.get).mockResolvedValue({ data: [] });
     await service.listTokens();
-    expect(api.get).toHaveBeenCalledWith('/api-tokens');
+    expect(apiMock.get).toHaveBeenCalledWith('/api-tokens');
   });
 
   it('creates a token with name, scope and expiration date', async () => {
-    vi.mocked(api.post).mockResolvedValue({ data: undefined });
+    vi.mocked(apiMock.post).mockResolvedValue({ data: undefined });
     const request = { name: 'ci', scope: 'read' as const, expires_on: '2027-01-01' };
     await service.createToken(request);
-    expect(api.post).toHaveBeenCalledWith('/api-tokens', request);
+    expect(apiMock.post).toHaveBeenCalledWith('/api-tokens', request);
   });
 
   it('revokes one of the user tokens', async () => {
-    vi.mocked(api.delete).mockResolvedValue({ data: null });
+    vi.mocked(apiMock.delete).mockResolvedValue({ data: null });
     await service.revokeToken('token-1');
-    expect(api.delete).toHaveBeenCalledWith('/api-tokens/token-1');
+    expect(apiMock.delete).toHaveBeenCalledWith('/api-tokens/token-1');
   });
 
   it('uses the admin endpoints to list and revoke any token', async () => {
-    vi.mocked(api.get).mockResolvedValue({ data: [] });
-    vi.mocked(api.delete).mockResolvedValue({ data: null });
+    vi.mocked(apiMock.get).mockResolvedValue({ data: [] });
+    vi.mocked(apiMock.delete).mockResolvedValue({ data: null });
     await service.listAllTokens();
     await service.revokeAnyToken('token-2');
-    expect(api.get).toHaveBeenCalledWith('/api-tokens/admin');
-    expect(api.delete).toHaveBeenCalledWith('/api-tokens/admin/token-2');
+    expect(apiMock.get).toHaveBeenCalledWith('/api-tokens/admin');
+    expect(apiMock.delete).toHaveBeenCalledWith('/api-tokens/admin/token-2');
   });
 });
 
