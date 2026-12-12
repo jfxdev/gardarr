@@ -7,11 +7,12 @@ import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { User, Monitor, Globe, Moon, Sun, LogOut, Lock, Eye, EyeOff, Settings, Palette, Check, Sparkles } from "lucide-react";
+import { User, Monitor, Globe, Moon, Sun, LogOut, Lock, Eye, EyeOff, Settings, Palette, Check, Sparkles, KeyRound } from "lucide-react";
 import { api } from "@/lib/api";
 import { preferencesService, type UserPreferences } from "@/services/preferences";
 import { toast } from "sonner";
 import { ColorPicker } from "@/components/ColorPicker";
+import { ApiTokensTab } from "@/components/apiTokens/ApiTokensTab";
 
 interface Session {
   id: string;
@@ -411,7 +412,7 @@ export default function ProfilePage() {
 
       {/* Tabs */}
       <Tabs defaultValue="general" className="w-full">
-        <TabsList className="grid w-full grid-cols-3">
+        <TabsList className="grid w-full grid-cols-4">
           <TabsTrigger value="general" className="gap-2">
             <Settings className="h-4 w-4" />
             {t("profile.tabs.general")}
@@ -423,6 +424,10 @@ export default function ProfilePage() {
           <TabsTrigger value="security" className="gap-2">
             <Lock className="h-4 w-4" />
             {t("profile.tabs.security")}
+          </TabsTrigger>
+          <TabsTrigger value="api" className="gap-2">
+            <KeyRound className="h-4 w-4" />
+            {t("profile.tabs.apiTokens")}
           </TabsTrigger>
         </TabsList>
 
@@ -924,6 +929,11 @@ export default function ProfilePage() {
               )}
             </CardContent>
           </Card>
+        </TabsContent>
+
+        {/* API Tokens Tab */}
+        <TabsContent value="api" className="space-y-6">
+          <ApiTokensTab />
         </TabsContent>
       </Tabs>
     </div>

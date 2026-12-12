@@ -3,7 +3,7 @@ import { AlertCircle, Check, Copy, Loader2, Pencil, type LucideIcon } from "luci
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { useCopyToClipboard } from "./useCopyToClipboard";
+import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 

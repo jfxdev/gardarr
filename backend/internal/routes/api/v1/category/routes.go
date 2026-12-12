@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jfxdev/gardarr/internal/entities"
 	"github.com/jfxdev/gardarr/internal/infra/database"
+	"github.com/jfxdev/gardarr/internal/mappers"
 	"github.com/jfxdev/gardarr/internal/middlewares"
 	"github.com/jfxdev/gardarr/internal/models"
 	"github.com/jfxdev/gardarr/internal/schemas"
@@ -57,8 +58,8 @@ func (m *Module) createCategory(c *gin.Context) {
 		DefaultTags:        body.DefaultTags,
 		DefaultDirectories: body.DefaultDirectories,
 		PreferredWorkerID:  body.PreferredWorkerID,
-		MetadataSource:     defaultMetadataSource(body.MetadataSource),
-		ReleaseType:        defaultReleaseType(body.ReleaseType),
+		MetadataSource:     mappers.DefaultMetadataSource(body.MetadataSource),
+		ReleaseType:        mappers.DefaultReleaseType(body.ReleaseType),
 		Color:              body.Color,
 		Icon:               body.Icon,
 	}
@@ -76,7 +77,7 @@ func (m *Module) createCategory(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusCreated, m.toResponse(created))
+	c.JSON(http.StatusCreated, mappers.ToCategoryResponse(created))
 }
 
 // listCategories retrieves all categories
@@ -89,7 +90,7 @@ func (m *Module) listCategories(c *gin.Context) {
 
 	response := make([]models.CategoryResponse, len(categories))
 	for i, cat := range categories {
-		response[i] = m.toResponse(cat)
+		response[i] = mappers.ToCategoryResponse(cat)
 	}
 
 	c.JSON(http.StatusOK, response)
@@ -113,7 +114,7 @@ func (m *Module) getCategoryByID(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, m.toResponse(category))
+	c.JSON(http.StatusOK, mappers.ToCategoryResponse(category))
 }
 
 // updateCategory updates an existing category
@@ -133,54 +134,16 @@ func (m *Module) updateCategory(c *gin.Context) {
 		return
 	}
 
-	// Get existing category to preserve unchanged fields
-	existing, err := m.service.GetCategoryByID(c.Request.Context(), id)
-	if err != nil {
-		statusCode := http.StatusInternalServerError
-		if err.Error() == "category not found" {
-			statusCode = http.StatusNotFound
-		}
-		c.JSON(statusCode, gin.H{"error": err.Error()})
-		return
-	}
-
-	// Update only mutable fields (name and ID are immutable)
-	updated := entities.Category{
-		ID:                 id,
-		Name:               existing.Name, // Name is immutable
-		DefaultTags:        existing.DefaultTags,
-		DefaultDirectories: existing.DefaultDirectories,
-		PreferredWorkerID:  existing.PreferredWorkerID,
-		MetadataSource:     existing.MetadataSource,
-		ReleaseType:        existing.ReleaseType,
-		Color:              existing.Color,
-		Icon:               existing.Icon,
-	}
-
-	// Update only provided fields
-	if body.PreferredWorkerID != nil {
-		updated.PreferredWorkerID = *body.PreferredWorkerID
-	}
-	if body.DefaultTags != nil {
-		updated.DefaultTags = body.DefaultTags
-	}
-	if body.DefaultDirectories != nil {
-		updated.DefaultDirectories = body.DefaultDirectories
-	}
-	if body.MetadataSource != "" {
-		updated.MetadataSource = body.MetadataSource
-	}
-	if body.ReleaseType != "" {
-		updated.ReleaseType = body.ReleaseType
-	}
-	if body.Color != "" {
-		updated.Color = body.Color
-	}
-	if body.Icon != "" {
-		updated.Icon = body.Icon
-	}
-
-	result, err := m.service.UpdateCategory(c.Request.Context(), updated)
+	// Only supplied fields are written (name and ID are immutable)
+	result, err := m.service.PatchCategory(c.Request.Context(), id, entities.CategoryPatch{
+		DefaultTags:        body.DefaultTags,
+		DefaultDirectories: body.DefaultDirectories,
+		PreferredWorkerID:  body.PreferredWorkerID,
+		MetadataSource:     body.MetadataSource,
+		ReleaseType:        body.ReleaseType,
+		Color:              body.Color,
+		Icon:               body.Icon,
+	})
 	if err != nil {
 		statusCode := http.StatusInternalServerError
 		if errors.Is(err, categoryservice.ErrInvalidPreferredWorker) {
@@ -193,7 +156,7 @@ func (m *Module) updateCategory(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, m.toResponse(result))
+	c.JSON(http.StatusOK, mappers.ToCategoryResponse(result))
 }
 
 // deleteCategory removes a category by ID
@@ -214,46 +177,4 @@ func (m *Module) deleteCategory(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusNoContent, nil)
-}
-
-// toResponse converts an entity to a response model
-func (m *Module) toResponse(cat *entities.Category) models.CategoryResponse {
-	return models.CategoryResponse{
-		ID:                 cat.ID,
-		Name:               cat.Name,
-		DefaultTags:        cat.DefaultTags,
-		DefaultDirectories: models.StringArray(cat.DefaultDirectories),
-		PreferredWorkerID:  cat.PreferredWorkerID,
-		MetadataSource:     defaultMetadataSource(cat.MetadataSource),
-		ReleaseType:        defaultReleaseType(cat.ReleaseType),
-		Color:              cat.Color,
-		Icon:               cat.Icon,
-		CreatedAt:          cat.CreatedAt,
-		UpdatedAt:          cat.UpdatedAt,
-	}
-}
-
-func defaultMetadataSource(value string) string {
-	if value == "" {
-		return "none"
-	}
-	return value
-}
-
-// validReleaseTypes mirrors the schema's oneof binding for release_type.
-var validReleaseTypes = map[string]bool{
-	"none": true, "movie": true, "series": true, "os": true, "game": true,
-	"book": true, "music": true, "software": true, "audiobook": true,
-	"comic": true, "course": true, "dataset": true, "rom": true,
-	"podcast": true, "anime": true,
-}
-
-// defaultReleaseType falls back to "none" for both an empty value and any
-// value outside the schema's allowed set, guarding responses against stale
-// release_type data left behind by a schema change or a direct DB edit.
-func defaultReleaseType(value string) string {
-	if !validReleaseTypes[value] {
-		return "none"
-	}
-	return value
 }

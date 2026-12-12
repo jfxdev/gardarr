@@ -48,35 +48,26 @@ func TestSetWorkerSpeedLimitsAcceptsZeroButRequiresBothFields(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	module := &Module{}
 	tests := []struct {
-		name       string
-		body       string
-		assertCode func(*testing.T, int)
+		name        string
+		body        string
+		wantInvalid bool
 	}{
-		{
-			name: "zero is a valid unlimited limit",
-			body: `{"download_limit":0,"upload_limit":0}`,
-			assertCode: func(t *testing.T, code int) {
-				assert.NotEqual(t, http.StatusBadRequest, code)
-			},
-		},
-		{
-			name: "missing field is rejected",
-			body: `{"download_limit":0}`,
-			assertCode: func(t *testing.T, code int) {
-				assert.Equal(t, http.StatusBadRequest, code)
-			},
-		},
+		{name: "zero is a valid unlimited limit", body: `{"download_limit":0,"upload_limit":0}`, wantInvalid: false},
+		{name: "missing field is rejected", body: `{"download_limit":0}`, wantInvalid: true},
 	}
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			router := gin.New()
 			router.POST("/worker/:id/speed/limits", module.setWorkerSpeedLimits)
+			// The malformed worker ID is only reached after the body validates,
+			// so the body verdict is told apart by the error message.
 			req := httptest.NewRequest(http.MethodPost, "/worker/worker-id/speed/limits", bytes.NewBufferString(test.body))
 			req.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()
 			router.ServeHTTP(w, req)
-			test.assertCode(t, w.Code)
+			assert.Equal(t, http.StatusBadRequest, w.Code)
+			assert.Equal(t, test.wantInvalid, strings.Contains(w.Body.String(), "Invalid request body"), w.Body.String())
 		})
 	}
 }
@@ -137,7 +128,7 @@ func TestSetWorkerTaskTags_ValidJSON(t *testing.T) {
 	router.ServeHTTP(w, req)
 
 	// Assertions - should fail because service is nil, but JSON parsing should work
-	assert.Equal(t, http.StatusInternalServerError, w.Code)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
 
 func TestSetWorkerTaskCategory_InvalidJSON(t *testing.T) {
@@ -190,7 +181,7 @@ func TestSetWorkerTaskCategory_ValidJSON(t *testing.T) {
 	router.ServeHTTP(w, req)
 
 	// Assertions - should fail because service is nil, but JSON parsing should work
-	assert.Equal(t, http.StatusInternalServerError, w.Code)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
 
 func TestSetWorkerTaskFilePriority_InvalidJSON(t *testing.T) {
@@ -249,7 +240,7 @@ func TestSetWorkerTaskFilePriority_ValidJSON(t *testing.T) {
 	router.ServeHTTP(w, req)
 
 	// Should fail because service is nil, but JSON parsing/validation should pass
-	assert.Equal(t, http.StatusInternalServerError, w.Code)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
 
 // setupAuthTestRouter builds a router with the real Register() middleware

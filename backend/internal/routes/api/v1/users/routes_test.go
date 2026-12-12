@@ -10,7 +10,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/jfxdev/gardarr/internal/infra/database"
+	"github.com/jfxdev/gardarr/internal/middlewares"
 	"github.com/jfxdev/gardarr/internal/models"
+	"github.com/jfxdev/gardarr/internal/services/apitoken"
+	"github.com/jfxdev/gardarr/internal/services/session"
 	"github.com/jfxdev/gardarr/internal/services/user"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -437,4 +440,53 @@ func TestRequestPasswordResetInvalidUUID(t *testing.T) {
 	err := json.Unmarshal(w.Body.Bytes(), &response)
 	require.NoError(t, err)
 	assert.Equal(t, "User not found", response["error"])
+}
+
+// TestDeleteUserRevokesTheirAPITokens deletes a user who owns API tokens and
+// active sessions through the real admin route, on a database that enforces
+// foreign keys like production, and checks their token stops authenticating.
+func TestDeleteUserRevokesTheirAPITokens(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db := database.SetupTestDBWithForeignKeys(t)
+	ctx := context.Background()
+
+	router := gin.New()
+	v1 := router.Group("/v1")
+	NewModule(v1, db).Register()
+	v1.GET("/workers/ping", middlewares.SessionMiddleware(db), func(c *gin.Context) { c.Status(http.StatusOK) })
+
+	users := user.NewService(db)
+	admin, err := users.CreateUserWithRole(ctx, "admin@example.com", "password123", "admin", false)
+	require.NoError(t, err)
+	adminSession, err := session.NewService(db).CreateSession(ctx, admin.UUID, "admin", "test-agent", "127.0.0.1")
+	require.NoError(t, err)
+
+	target, err := users.CreateUser(ctx, "target@example.com", "password123")
+	require.NoError(t, err)
+	_, err = session.NewService(db).CreateSession(ctx, target.UUID, "user", "test-agent", "127.0.0.1")
+	require.NoError(t, err)
+	token, _, err := apitoken.NewService(db).Create(ctx, target.UUID, "ci", "read", time.Now().UTC().AddDate(0, 0, 30).Format("2006-01-02"))
+	require.NoError(t, err)
+
+	ping := func() int {
+		req := httptest.NewRequest(http.MethodGet, "/v1/workers/ping", nil)
+		req.Header.Set("User-Agent", "cascade-test")
+		req.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w.Code
+	}
+	require.Equal(t, http.StatusOK, ping(), "token works before the owner is deleted")
+
+	req := httptest.NewRequest(http.MethodDelete, "/v1/users/"+target.UUID.String(), nil)
+	req.AddCookie(&http.Cookie{Name: middlewares.SessionCookieName, Value: adminSession.Token, HttpOnly: true, Secure: true})
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+	assert.Equal(t, http.StatusUnauthorized, ping(), "token of a deleted user must not authenticate")
+
+	var remaining int64
+	require.NoError(t, db.DB.Model(&models.APIToken{}).Where("user_uuid = ?", target.UUID).Count(&remaining).Error)
+	assert.Zero(t, remaining)
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jfxdev/gardarr/internal/entities"
 	"github.com/jfxdev/gardarr/internal/infra/database"
+	"github.com/jfxdev/gardarr/internal/mappers"
 	"github.com/jfxdev/gardarr/internal/middlewares"
 	"github.com/jfxdev/gardarr/internal/models"
 	tagrepository "github.com/jfxdev/gardarr/internal/repository/tag"
@@ -73,7 +74,7 @@ func (m *Module) createTag(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusCreated, m.toResponse(created, 0))
+	c.JSON(http.StatusCreated, mappers.ToTagResponse(created, 0))
 }
 
 // listTags retrieves the union of stored and live-observed tags
@@ -86,7 +87,7 @@ func (m *Module) listTags(c *gin.Context) {
 
 	response := make([]models.TagResponse, len(list))
 	for i, t := range list {
-		response[i] = m.toResponse(t, t.UsageCount)
+		response[i] = mappers.ToTagResponse(t, t.UsageCount)
 	}
 
 	c.JSON(http.StatusOK, response)
@@ -122,7 +123,7 @@ func (m *Module) updateTag(c *gin.Context) {
 		return
 	}
 
-	existing, err := m.service.GetTagByID(c.Request.Context(), id)
+	result, err := m.service.PatchTag(c.Request.Context(), id, entities.TagPatch{Color: body.Color, Icon: body.Icon})
 	if err != nil {
 		statusCode := http.StatusInternalServerError
 		if errors.Is(err, tagrepository.ErrTagNotFound) {
@@ -132,31 +133,7 @@ func (m *Module) updateTag(c *gin.Context) {
 		return
 	}
 
-	updated := entities.Tag{
-		ID:    id,
-		Name:  existing.Name,
-		Kind:  existing.Kind,
-		Color: existing.Color,
-		Icon:  existing.Icon,
-	}
-	if body.Color != nil {
-		updated.Color = *body.Color
-	}
-	if body.Icon != nil {
-		updated.Icon = *body.Icon
-	}
-
-	result, err := m.service.UpdateTag(c.Request.Context(), updated)
-	if err != nil {
-		statusCode := http.StatusInternalServerError
-		if errors.Is(err, tagrepository.ErrTagNotFound) {
-			statusCode = http.StatusNotFound
-		}
-		c.JSON(statusCode, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, m.toResponse(result, 0))
+	c.JSON(http.StatusOK, mappers.ToTagResponse(result, 0))
 }
 
 // deleteTag removes a tag from every worker (unless it's a scope row,
@@ -264,24 +241,10 @@ func (m *Module) deriveTags(c *gin.Context) {
 
 	response := make([]models.TagResponse, len(created))
 	for i, t := range created {
-		response[i] = m.toResponse(t, 0)
+		response[i] = mappers.ToTagResponse(t, 0)
 	}
 
 	c.JSON(http.StatusOK, gin.H{"created": response, "failed": failed})
-}
-
-// toResponse converts an entity to a response model
-func (m *Module) toResponse(t *entities.Tag, usageCount int) models.TagResponse {
-	return models.TagResponse{
-		ID:         t.ID,
-		Name:       t.Name,
-		Kind:       models.TagKind(t.Kind),
-		Color:      t.Color,
-		Icon:       t.Icon,
-		UsageCount: usageCount,
-		CreatedAt:  t.CreatedAt,
-		UpdatedAt:  t.UpdatedAt,
-	}
 }
 
 func defaultTagKind(value string) entities.TagKind {

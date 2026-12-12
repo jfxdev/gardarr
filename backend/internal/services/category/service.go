@@ -62,6 +62,20 @@ func (s *Service) UpdateCategory(ctx context.Context, cat entities.Category) (*e
 	return s.repository.UpdateCategory(ctx, cat)
 }
 
+// PatchCategory changes only the supplied fields of a category
+func (s *Service) PatchCategory(ctx context.Context, id string, patch entities.CategoryPatch) (*entities.Category, error) {
+	if patch.PreferredWorkerID != nil {
+		if err := s.validatePreferredWorker(ctx, *patch.PreferredWorkerID); err != nil {
+			return nil, err
+		}
+		if *patch.PreferredWorkerID != "" {
+			normalized := uuid.MustParse(*patch.PreferredWorkerID).String()
+			patch.PreferredWorkerID = &normalized
+		}
+	}
+	return s.repository.PatchCategory(ctx, id, patch)
+}
+
 // DeleteCategory removes a category by ID
 func (s *Service) DeleteCategory(ctx context.Context, id string) error {
 	return s.repository.DeleteCategory(ctx, id)

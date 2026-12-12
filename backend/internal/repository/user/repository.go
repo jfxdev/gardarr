@@ -149,14 +149,32 @@ func (r *Repository) UpdatePassword(ctx context.Context, email, passwordHash, sa
 	return nil
 }
 
-// DeleteUser deletes a user from the database by UUID
+// userDependents are the tables whose rows belong to a user. They are removed
+// before the user itself: sessions and API tokens reference users through a
+// foreign key, so deleting the user first fails when foreign keys are enforced
+// (Postgres, and SQLite with PRAGMA foreign_keys=ON as configured in production).
+var userDependents = []any{&models.APIToken{}, &models.Session{}, &models.UserPreferences{}}
+
+// DeleteUser deletes a user and everything that belongs to them (API tokens,
+// sessions and preferences) in a single transaction
 func (r *Repository) DeleteUser(ctx context.Context, uuid string) error {
-	result := r.db.DB.WithContext(ctx).Where("uuid = ?", uuid).Delete(&models.User{})
-	if result.Error != nil {
-		return result.Error
-	}
-	if result.RowsAffected == 0 {
-		return errors.New("user not found")
-	}
-	return nil
+	return r.db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, dependent := range userDependents {
+			if !tx.Migrator().HasTable(dependent) {
+				continue
+			}
+			if err := tx.Where("user_uuid = ?", uuid).Delete(dependent).Error; err != nil {
+				return err
+			}
+		}
+
+		result := tx.Where("uuid = ?", uuid).Delete(&models.User{})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return errors.New("user not found")
+		}
+		return nil
+	})
 }

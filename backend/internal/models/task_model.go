@@ -97,6 +97,13 @@ type TaskPeerResponse struct {
 	Relevance     float64 `json:"relevance"`
 }
 
+// TaskListResponse lists torrents across workers; Errors maps worker UUID to the
+// reason its torrents could not be listed.
+type TaskListResponse struct {
+	Tasks  []TaskResponseModel `json:"tasks"`
+	Errors map[string]string   `json:"errors"`
+}
+
 type TaskStatsResponse struct {
 	TotalDiskSize        int64          `json:"total_disk_size"`
 	CurrentUploadSpeed   int            `json:"current_upload_speed"`

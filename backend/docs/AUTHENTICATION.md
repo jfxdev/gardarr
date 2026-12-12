@@ -339,7 +339,15 @@ async function getProtectedData() {
 - **Secure**: Apenas HTTPS em produção
 - Duração: 7 dias
 
-### 4. **Middleware de Autenticação**
+### 4. **Tokens de API (acesso programático)**
+- Header `Authorization: Bearer gdr_…`, aceito pelo mesmo `SessionMiddleware`
+- Escopo `read` (só GET/HEAD) ou `write`; expiração obrigatória de até 365 dias
+- Armazenados apenas como hash SHA-256; o valor é exibido uma única vez
+- Usam o role **atual** do dono (rotas `RequireAdminRole` continuam valendo)
+- Allowlist deny-by-default: só rotas operacionais (workers, torrents, tags, categorias, eventos, MCP). Usuários, settings, integrações, perfil e gestão de tokens respondem 403
+- Detalhes em [API_TOKENS_AND_MCP.md](API_TOKENS_AND_MCP.md)
+
+### 5. **Middleware de Autenticação**
 ```go
 // Usar em rotas protegidas
 protected := router.Group("")

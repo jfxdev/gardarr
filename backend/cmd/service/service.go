@@ -19,7 +19,9 @@ import (
 	"github.com/go-playground/validator/v10"
 	"github.com/jfxdev/gardarr/internal/constants"
 	"github.com/jfxdev/gardarr/internal/infra/database"
+	"github.com/jfxdev/gardarr/internal/mcpserver"
 	"github.com/jfxdev/gardarr/internal/middlewares"
+	"github.com/jfxdev/gardarr/internal/routes/api/v1/apitokens"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/auth"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/category"
 	discordRoutes "github.com/jfxdev/gardarr/internal/routes/api/v1/discord"
@@ -40,6 +42,7 @@ import (
 	metricsRoutes "github.com/jfxdev/gardarr/internal/routes/metrics"
 	"github.com/jfxdev/gardarr/internal/schemas"
 	"github.com/jfxdev/gardarr/internal/services/bandwidthscheduler"
+	categoryService "github.com/jfxdev/gardarr/internal/services/category"
 	"github.com/jfxdev/gardarr/internal/services/crypto"
 	discordService "github.com/jfxdev/gardarr/internal/services/discord"
 	"github.com/jfxdev/gardarr/internal/services/eventpoller"
@@ -48,6 +51,7 @@ import (
 	tgdbintegration "github.com/jfxdev/gardarr/internal/services/integrations/tgdb"
 	tmdbintegration "github.com/jfxdev/gardarr/internal/services/integrations/tmdb"
 	settingsService "github.com/jfxdev/gardarr/internal/services/settings"
+	tagService "github.com/jfxdev/gardarr/internal/services/tag"
 	metadata "github.com/jfxdev/gardarr/internal/services/task_metadata"
 	transferreport "github.com/jfxdev/gardarr/internal/services/transferreport"
 	websocketSvc "github.com/jfxdev/gardarr/internal/services/websocket"
@@ -74,6 +78,7 @@ type routeDependencies struct {
 	transferReports   *transferreport.Service
 	discord           *discordService.Service
 	websocket         *websocketSvc.Hub
+	events            *eventsService.Service
 }
 
 // getBaseURL returns the base URL from APP_URL env var or constructs it from APP_PORT
@@ -229,6 +234,7 @@ func Run(cmd *cobra.Command, args []string) error {
 		transferReports:   transferReportSvc,
 		discord:           discordSvc,
 		websocket:         wsHub,
+		events:            eventSvc,
 	}, allowedOrigins); err != nil {
 		return err
 	}
@@ -534,6 +540,25 @@ func spaFallbackHandler(c *gin.Context) {
 	}
 }
 
+// registerMCPRoute mounts the operational MCP server (API tokens only) unless
+// MCP_DISABLED=true. It reports whether the endpoint was registered.
+func registerMCPRoute(v1 *gin.RouterGroup, dependencies routeDependencies) bool {
+	if env.Get(constants.MCPDisabledEnv).Default(false).ValueBool() {
+		log.Printf("MCP server disabled (%s=true)", constants.MCPDisabledEnv)
+		return false
+	}
+
+	mcpServer := mcpserver.New(mcpserver.Dependencies{
+		Workers:    dependencies.workers,
+		Scheduler:  dependencies.bandwidthSchedule,
+		Tags:       tagService.NewService(dependencies.db, dependencies.workers),
+		Categories: categoryService.NewService(dependencies.db),
+		Events:     dependencies.events,
+	})
+	v1.Any("/mcp", middlewares.SessionMiddleware(dependencies.db), middlewares.RequireAPIToken(), mcpServer.GinHandler())
+	return true
+}
+
 func setRoutes(dependencies routeDependencies, allowedOrigins []string) error {
 	// Get current working directory
 	wd, _ := os.Getwd()
@@ -575,6 +600,9 @@ func setRoutes(dependencies routeDependencies, allowedOrigins []string) error {
 	wsRoutes.NewModule(v1, dependencies.db, dependencies.websocket, allowedOrigins).Register()
 	task_metadata.NewModule(v1, dependencies.db, dependencies.metadata).Register()
 	integrations.NewModule(v1, dependencies.db, dependencies.integrations, dependencies.providerConfig).Register()
+	apitokens.NewModule(v1, dependencies.db).Register()
+
+	registerMCPRoute(v1, dependencies)
 
 	// Serve the main index.html for all non-API routes (SPA fallback)
 	router.NoRoute(spaFallbackHandler)

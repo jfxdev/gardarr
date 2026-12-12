@@ -90,6 +90,31 @@ func (r *Repository) GetTagByName(ctx context.Context, kind entities.TagKind, na
 	return toTag(model), nil
 }
 
+// PatchTag writes only the fields set in patch, so a concurrent update of
+// another field is never overwritten with a stale value.
+func (r *Repository) PatchTag(ctx context.Context, id string, patch entities.TagPatch) (*entities.Tag, error) {
+	updates := map[string]interface{}{}
+	if patch.Color != nil {
+		updates["color"] = *patch.Color
+	}
+	if patch.Icon != nil {
+		updates["icon"] = *patch.Icon
+	}
+	if len(updates) == 0 {
+		return r.GetTagByID(ctx, id)
+	}
+
+	result := r.db.DB.WithContext(ctx).Model(&models.Tag{}).Where("id = ?", id).Updates(updates)
+	if result.Error != nil {
+		return nil, result.Error
+	}
+	if result.RowsAffected == 0 {
+		return nil, ErrTagNotFound
+	}
+
+	return r.GetTagByID(ctx, id)
+}
+
 // UpdateTag updates an existing tag's color/icon.
 // Note: Name, Kind and ID are immutable and will not be updated.
 func (r *Repository) UpdateTag(ctx context.Context, tag entities.Tag) (*entities.Tag, error) {

@@ -77,7 +77,8 @@
     "tabs": {
       "general": "Geral",
       "display": "Exibição",
-      "security": "Segurança"
+      "security": "Segurança",
+      "apiTokens": "API"
     },
     "personalInfo": {
       "title": "Informações Pessoais",
@@ -157,7 +158,51 @@
       "signedIn": "Entrou em",
       "expires": "Expira em"
     },
-    "confirmLogoutAll": "Tem certeza que deseja sair de todos os dispositivos? Você será desconectado."
+    "confirmLogoutAll": "Tem certeza que deseja sair de todos os dispositivos? Você será desconectado.",
+    "apiTokens": {
+      "title": "Tokens de API",
+      "description": "Tokens pessoais para scripts, integrações e o servidor MCP. Eles só operam torrents, workers, tags, categorias e recursos relacionados.",
+      "create": "Novo token",
+      "empty": "Você ainda não tem tokens de API",
+      "name": "Nome",
+      "namePlaceholder": "ex.: Automação residencial",
+      "scope": "Escopo",
+      "scopes": {
+        "read": "Somente leitura",
+        "write": "Leitura e escrita"
+      },
+      "scopeHelp": {
+        "read": "Pode listar e consultar torrents, workers, tags, categorias e eventos.",
+        "write": "Também pode adicionar, alterar e excluir torrents, tags, categorias, regras RSS e agendamentos. Gerenciar workers exige ainda uma conta de administrador."
+      },
+      "expiresOn": "Expira em",
+      "expirationHelp": "Tokens duram no máximo um ano.",
+      "pickDate": "Escolha uma data",
+      "created": "Criado",
+      "lastUsed": "Último uso",
+      "neverUsed": "Nunca usado",
+      "expires": "Expira",
+      "expired": "Expirado",
+      "revoke": "Revogar",
+      "creating": "Criando…",
+      "createTitle": "Criar token de API",
+      "createDescription": "O token age em seu nome com o escopo selecionado.",
+      "createdTitle": "Token criado",
+      "createdDescription": "Copie o token agora. Por segurança, ele não será exibido novamente.",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "copyError": "Não foi possível copiar. Selecione o texto e copie manualmente.",
+      "mcpTitle": "Conectar um cliente MCP",
+      "mcpDescription": "Exemplo para o Claude Code:",
+      "done": "Concluir",
+      "confirmRevokeTitle": "Revogar token?",
+      "confirmRevokeDescription": "Aplicações que usam \"{{name}}\" perderão o acesso imediatamente. Isso não pode ser desfeito.",
+      "createSuccess": "Token de API criado",
+      "createError": "Falha ao criar token de API",
+      "loadError": "Falha ao carregar tokens de API",
+      "revokeSuccess": "Token de API revogado",
+      "revokeError": "Falha ao revogar token de API"
+    }
   },
   "theme": {
     "toggle": "Alternar tema"
@@ -277,6 +322,12 @@
       "title": "Outras Configurações",
       "description": "Configurações adicionais estarão disponíveis em breve",
       "comingSoon": "Futuras configurações como preferências de notificação, limites de download, e configurações de privacidade serão adicionadas aqui."
+    },
+    "apiTokens": {
+      "title": "Tokens de API",
+      "description": "Todos os tokens de API ativos, de todos os usuários. Revogue um token para cortar o acesso imediatamente.",
+      "empty": "Nenhum token de API ativo",
+      "owner": "Dono"
     },
     "imageStorage": {
       "title": "Armazenamento de Imagens",

@@ -1,0 +1,107 @@
+# API Tokens and MCP Server
+
+Gardarr supports programmatic access through **personal API tokens** and ships an embedded **MCP server** so LLM agents (Claude Code, Claude Desktop, other MCP clients) can operate your torrents.
+
+Both are **operational only**: they can manage torrents, workers, tags, categories, RSS, bandwidth schedules and read events. They can never manage users, system settings, integrations/webhooks, profiles, sessions or API tokens themselves.
+
+## API Tokens
+
+### Creating a token
+
+Open **Profile → API**, click **New token** and choose:
+
+| Field | Description |
+|---|---|
+| Name | Free text that identifies the token (e.g. `home-assistant`). |
+| Scope | `read` (list and inspect) or `write` (read plus add, change and delete). |
+| Expires on | Required. Any date from tomorrow up to one year ahead (default: one year from today). The token stops working at the end of that day in the application timezone. |
+
+The token value (`gdr_…`) is shown **once**. Gardarr only stores its SHA-256 hash and a short prefix for display. Each user can hold up to 25 active tokens.
+
+Administrators can see and revoke every user's tokens in **Settings → API Tokens**. Deleting a user deletes their tokens.
+
+### Using a token
+
+Send it as a bearer token:
+
+```bash
+curl -H "Authorization: Bearer gdr_xxxxxxxx" https://gardarr.example.com/v1/workers/tasks
+```
+
+A token acts as its owner with the owner's **current** role:
+
+- Endpoints restricted to admins (create/update/delete worker, global speed and active limits, peer bans) require an admin owner, exactly like in the UI. Demoting a user immediately applies to their tokens.
+- `read` tokens can only send `GET`/`HEAD` requests.
+
+### Endpoints reachable with a token
+
+Token access is deny-by-default. Only these route prefixes accept tokens:
+
+| Prefix | Notes |
+|---|---|
+| `/v1/workers`, `/v1/worker` | Workers, torrents (tasks), RSS, bandwidth schedules, logs |
+| `/v1/tags`, `/v1/categories` | Tag and category management |
+| `/v1/events` | Event history (read) |
+| `/v1/tasks/metadata` | Torrent metadata |
+| `/v1/reports/transfer` | Read only |
+| `/v1/version`, `GET /v1/auth/me` | Read only |
+| `/media/*` | Read only |
+| `/v1/mcp` | MCP server (each tool checks the scope itself) |
+
+Anything else (users, settings, signup, profile, integrations, Discord, API tokens, WebSocket, the rest of `/v1/auth`) answers `403 Not available for API tokens`. Invalid, expired or revoked tokens answer `401` and count towards the authentication rate limit.
+
+Useful endpoints added for programmatic access:
+
+- `GET /v1/workers/tasks`: torrents of every worker (`{ "tasks": [...], "errors": { "<worker_id>": "reason" } }`)
+- `GET /v1/worker/:id/tasks`: torrents of one worker
+- `GET /v1/worker/:id/stats`: aggregate statistics of one worker
+
+### Token management API (cookie session only)
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/v1/api-tokens` | List your active tokens |
+| `POST` | `/v1/api-tokens` | Create a token: `{ "name": "...", "scope": "read" \| "write", "expires_on": "YYYY-MM-DD" }` |
+| `DELETE` | `/v1/api-tokens/:id` | Revoke one of your tokens |
+| `GET` | `/v1/api-tokens/admin` | Admin: list every active token with its owner |
+| `DELETE` | `/v1/api-tokens/admin/:id` | Admin: revoke any token |
+
+## MCP Server
+
+The MCP server is served by Gardarr itself over **Streamable HTTP** (stateless) at `/v1/mcp`. It only accepts API tokens; browser sessions are rejected.
+
+It is **enabled by default**. To opt out, set `MCP_DISABLED=true`; `/v1/mcp` then returns 404 while API tokens keep working for the REST API.
+
+### Connecting
+
+Claude Code:
+
+```bash
+claude mcp add --transport http gardarr https://gardarr.example.com/v1/mcp \
+  --header "Authorization: Bearer gdr_xxxxxxxx"
+```
+
+Any MCP client that supports Streamable HTTP with custom headers works the same way. To explore the tools interactively:
+
+```bash
+npx @modelcontextprotocol/inspector
+# Transport: Streamable HTTP, URL: http://localhost:3200/v1/mcp
+# Header: Authorization: Bearer gdr_xxxxxxxx
+```
+
+### Tools
+
+The tool list depends on the token: `read` tokens only see read tools, and worker lifecycle tools are only listed when the owner is an administrator. Read tools are annotated `readOnlyHint`; deleting tools are annotated `destructiveHint`.
+
+| Access | Tools |
+|---|---|
+| read | `list_workers`, `get_worker`, `get_worker_stats`, `get_worker_logs`, `list_torrents`, `get_torrent`, `list_torrent_files`, `list_torrent_trackers`, `list_torrent_peers`, `list_tags`, `list_categories`, `list_events`, `get_event`, `list_rss_feeds`, `list_rss_rules`, `list_schedules` |
+| write | `add_torrent`, `torrent_action`, `delete_torrents`, `set_torrent_location`, `rename_torrent`, `set_torrent_tags`, `set_torrent_limits`, `set_file_priority`, `create_tag`, `update_tag`, `rename_tag`, `merge_tags`, `delete_tag`, `create_category`, `update_category`, `delete_category`, `add_rss_feed`, `remove_rss_feed`, `refresh_rss_feed`, `set_rss_rule`, `delete_rss_rule`, `create_schedule`, `update_schedule`, `delete_schedule` |
+| write + admin owner | `create_worker`, `update_worker`, `delete_worker`, `set_worker_speed_limits`, `set_worker_active_limits`, `ban_peer` |
+
+Notes:
+
+- Torrents are identified by `worker_id` (UUID) plus `hash`. `list_torrents` returns a compact summary with filters (`worker_id`, `state`, `category`, `tag`, `search`) and pagination (`limit` up to 500, `offset`).
+- `torrent_action` applies one action to up to 500 torrents across workers: `stop`, `start`, `force_resume`, `force_recheck`, `force_reannounce`, `set_category`, `add_tags`, `add_tracker`, `remove_tracker`, `queue_top`, `queue_up`, `queue_down`, `queue_bottom`. Deletion is only available through `delete_torrents`, which needs an explicit `delete_files` flag to remove data from disk.
+- `add_torrent` accepts a magnet link or a base64-encoded `.torrent` file (max 5 MB).
+- Every write tool call is logged with the tool name, the user and the token prefix.

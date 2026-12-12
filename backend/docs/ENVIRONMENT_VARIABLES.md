@@ -232,6 +232,16 @@ This document lists all environment variables used by Gardarr backend.
 
 ---
 
+## MCP Server
+
+### `MCP_DISABLED`
+- **Description**: Opts out of the embedded MCP server at `/v1/mcp`. The server is enabled by default and only accepts API tokens.
+- **Default**: `false`
+- **Example**: `MCP_DISABLED=true`
+- **Note**: When disabled, `/v1/mcp` returns 404. API tokens keep working for the REST API. See [API Tokens and MCP Server](API_TOKENS_AND_MCP.md).
+
+---
+
 ## Events
 
 ### `EVENT_POLL_INTERVAL`

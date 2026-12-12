@@ -164,6 +164,11 @@ func (s *Service) UpdateTag(ctx context.Context, tag entities.Tag) (*entities.Ta
 	return s.repository.UpdateTag(ctx, tag)
 }
 
+// PatchTag changes only the supplied color/icon of a tag.
+func (s *Service) PatchTag(ctx context.Context, id string, patch entities.TagPatch) (*entities.Tag, error) {
+	return s.repository.PatchTag(ctx, id, patch)
+}
+
 // RenameTag is a merge with a single source (see MergeTags).
 func (s *Service) RenameTag(ctx context.Context, from, to string) (map[string]string, error) {
 	return s.MergeTags(ctx, []string{from}, to)
