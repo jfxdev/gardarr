@@ -540,6 +540,25 @@ func spaFallbackHandler(c *gin.Context) {
 	}
 }
 
+// registerMCPRoute mounts the operational MCP server (API tokens only) unless
+// MCP_DISABLED=true. It reports whether the endpoint was registered.
+func registerMCPRoute(v1 *gin.RouterGroup, dependencies routeDependencies) bool {
+	if env.Get(constants.MCPDisabledEnv).Default(false).ValueBool() {
+		log.Printf("MCP server disabled (%s=true)", constants.MCPDisabledEnv)
+		return false
+	}
+
+	mcpServer := mcpserver.New(mcpserver.Dependencies{
+		Workers:    dependencies.workers,
+		Scheduler:  dependencies.bandwidthSchedule,
+		Tags:       tagService.NewService(dependencies.db, dependencies.workers),
+		Categories: categoryService.NewService(dependencies.db),
+		Events:     dependencies.events,
+	})
+	v1.Any("/mcp", middlewares.SessionMiddleware(dependencies.db), middlewares.RequireAPIToken(), mcpServer.GinHandler())
+	return true
+}
+
 func setRoutes(dependencies routeDependencies, allowedOrigins []string) error {
 	// Get current working directory
 	wd, _ := os.Getwd()
@@ -583,15 +602,7 @@ func setRoutes(dependencies routeDependencies, allowedOrigins []string) error {
 	integrations.NewModule(v1, dependencies.db, dependencies.integrations, dependencies.providerConfig).Register()
 	apitokens.NewModule(v1, dependencies.db).Register()
 
-	// Operational MCP server (API tokens only)
-	mcpServer := mcpserver.New(mcpserver.Dependencies{
-		Workers:    dependencies.workers,
-		Scheduler:  dependencies.bandwidthSchedule,
-		Tags:       tagService.NewService(dependencies.db, dependencies.workers),
-		Categories: categoryService.NewService(dependencies.db),
-		Events:     dependencies.events,
-	})
-	v1.Any("/mcp", middlewares.SessionMiddleware(dependencies.db), middlewares.RequireAPIToken(), mcpServer.GinHandler())
+	registerMCPRoute(v1, dependencies)
 
 	// Serve the main index.html for all non-API routes (SPA fallback)
 	router.NoRoute(spaFallbackHandler)

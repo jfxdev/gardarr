@@ -256,7 +256,7 @@ claude mcp add --transport http gardarr https://gardarr.example.com/v1/mcp \
   --header "Authorization: Bearer gdr_xxxxxxxx"
 ```
 
-See [API Tokens and MCP Server](backend/docs/API_TOKENS_AND_MCP.md) for scopes, the endpoint allowlist and the full tool list.
+The MCP server is enabled by default; set `MCP_DISABLED=true` to turn it off. See [API Tokens and MCP Server](backend/docs/API_TOKENS_AND_MCP.md) for scopes, the endpoint allowlist and the full tool list.
 
 ## 📊 Metrics & Monitoring
 
@@ -389,6 +389,12 @@ Gardarr is configured via environment variables. Create a `.env` file beside you
 | `METRICS_DISABLE_AUTH` | Exposes `/metrics` without Basic Auth | `false` |
 | `METRICS_USERNAME` | Username for /metrics Basic Auth | (not set) |
 | `METRICS_PASSWORD` | Password for /metrics Basic Auth | (not set) |
+
+### MCP Server
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `MCP_DISABLED` | Set to `true` to turn off the embedded MCP server at `/v1/mcp` | `false` |
 
 ### Events
 

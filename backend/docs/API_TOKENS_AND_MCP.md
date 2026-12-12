@@ -70,6 +70,8 @@ Useful endpoints added for programmatic access:
 
 The MCP server is served by Gardarr itself over **Streamable HTTP** (stateless) at `/v1/mcp`. It only accepts API tokens; browser sessions are rejected.
 
+It is **enabled by default**. To opt out, set `MCP_DISABLED=true`; `/v1/mcp` then returns 404 while API tokens keep working for the REST API.
+
 ### Connecting
 
 Claude Code:
