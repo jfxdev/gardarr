@@ -29,29 +29,18 @@ Every PR is analysed by Codacy, and new issues block the merge. The project `npm
   expect(serviceMock.listTokens).toHaveBeenCalled();
   ```
 
-To check your files against these rules before pushing, run them type-aware with a throwaway config. The temporary tsconfig includes tests, which `tsconfig.app.json` excludes:
+Before pushing frontend changes, run:
 
 ```bash
 cd frontend
-echo '{ "extends": "./tsconfig.app.json", "include": ["src"], "exclude": [] }' > tsconfig.check.json
-cat > eslint.check.config.js <<'EOF'
-import tseslint from 'typescript-eslint'
-export default tseslint.config({
-  files: ['**/*.{ts,tsx}'],
-  extends: [tseslint.configs.base],
-  languageOptions: { parserOptions: { project: './tsconfig.check.json', tsconfigRootDir: import.meta.dirname } },
-  rules: {
-    '@typescript-eslint/no-confusing-void-expression': 'error',
-    '@typescript-eslint/no-floating-promises': 'error',
-    '@typescript-eslint/no-misused-promises': 'error',
-    '@typescript-eslint/unbound-method': 'error',
-  },
-})
-EOF
-npx eslint -c eslint.check.config.js <files you changed>; rm eslint.check.config.js tsconfig.check.json
+npm run lint:strict                    # changed lines vs origin/main, like Codacy (set LINT_BASE for another base)
+npm run lint:strict -- <files...>      # every line of specific files
+npm run lint:strict -- --fix <files>   # apply automatic fixes (explicit files or --all only)
 ```
 
-Older files (for example `Profile.tsx` and `Settings.tsx`) still have pre-existing findings. Codacy only reports lines a PR adds or changes, so fix the lines you touch rather than reformatting whole files.
+It runs these rules with type information, tests included (`eslint.strict.config.js`, `tsconfig.lint-strict.json`, `scripts/lint-strict.mjs`).
+
+Older files (for example `Profile.tsx` and `Settings.tsx`) still have pre-existing findings. Codacy only reports lines a PR adds or changes, and so does the default `lint:strict` run, so fix the lines you touch rather than reformatting whole files.
 
 ### Backend (Go)
 

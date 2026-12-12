@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
+    "lint:strict": "node scripts/lint-strict.mjs",
     "preview": "vite preview",
     "postinstall": "patch-package",
     "test:unit": "vitest run",

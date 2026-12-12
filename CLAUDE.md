@@ -25,6 +25,7 @@ cd backend && go test ./internal/services/auth/... -run TestName   # single test
 cd frontend && npm test           # vitest
 cd frontend && npx vitest run     # same, non-watch (also `npm run test:unit`)
 cd frontend && npm run lint       # eslint
+cd frontend && npm run lint:strict  # type-aware Codacy rules on changed lines (see AGENTS.md)
 cd frontend && npm run build      # tsc -b && vite build
 
 make build-full       # full production build (frontend build -> copied into backend/web -> go build)
