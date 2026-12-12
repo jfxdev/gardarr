@@ -77,7 +77,8 @@
     "tabs": {
       "general": "General",
       "display": "Display",
-      "security": "Security"
+      "security": "Security",
+      "apiTokens": "API"
     },
     "personalInfo": {
       "title": "Personal Information",
@@ -157,7 +158,50 @@
       "signedIn": "Signed in",
       "expires": "Expires"
     },
-    "confirmLogoutAll": "Are you sure you want to logout from all devices? You will be disconnected."
+    "confirmLogoutAll": "Are you sure you want to logout from all devices? You will be disconnected.",
+    "apiTokens": {
+      "title": "API Tokens",
+      "description": "Personal tokens for scripts, integrations and the MCP server. They can only operate torrents, workers, tags, categories and related resources.",
+      "create": "New token",
+      "empty": "You have no API tokens yet",
+      "name": "Name",
+      "namePlaceholder": "e.g. Home automation",
+      "scope": "Scope",
+      "scopes": {
+        "read": "Read only",
+        "write": "Read and write"
+      },
+      "scopeHelp": {
+        "read": "Can list and inspect torrents, workers, tags, categories and events.",
+        "write": "Can also add, change and delete torrents, tags, categories, RSS rules and schedules. Worker management additionally requires an administrator account."
+      },
+      "expiresOn": "Expires on",
+      "expirationHelp": "Tokens last at most one year.",
+      "pickDate": "Pick a date",
+      "created": "Created",
+      "lastUsed": "Last used",
+      "neverUsed": "Never used",
+      "expires": "Expires",
+      "expired": "Expired",
+      "revoke": "Revoke",
+      "creating": "Creating…",
+      "createTitle": "Create API token",
+      "createDescription": "The token acts on your behalf with the selected scope.",
+      "createdTitle": "Token created",
+      "createdDescription": "Copy the token now. For your security it will not be shown again.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "mcpTitle": "Connect an MCP client",
+      "mcpDescription": "Example for Claude Code:",
+      "done": "Done",
+      "confirmRevokeTitle": "Revoke token?",
+      "confirmRevokeDescription": "Applications using \"{{name}}\" will lose access immediately. This cannot be undone.",
+      "createSuccess": "API token created",
+      "createError": "Failed to create API token",
+      "loadError": "Failed to load API tokens",
+      "revokeSuccess": "API token revoked",
+      "revokeError": "Failed to revoke API token"
+    }
   },
   "theme": {
     "toggle": "Toggle theme"
@@ -277,6 +321,12 @@
       "title": "Other Settings",
       "description": "Additional settings will be available soon",
       "comingSoon": "Future settings such as notification preferences, download limits, and privacy settings will be added here."
+    },
+    "apiTokens": {
+      "title": "API Tokens",
+      "description": "Every active API token, across all users. Revoke a token to cut its access immediately.",
+      "empty": "No active API tokens",
+      "owner": "Owner"
     },
     "imageStorage": {
       "title": "Image Storage",

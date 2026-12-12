@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { settingsService, type TimezoneInfo, type ImageStorageStatsResponse } from "@/services/settings";
 import { formatBytes } from "@/utils/bytes";
 import { toast } from "sonner";
+import { AdminApiTokensCard } from "@/components/apiTokens/AdminApiTokensCard";
 
 const TIMEZONES = [
   "America/New_York",
@@ -544,6 +545,9 @@ export default function SettingsPage() {
           {renderImageStorageContent()}
         </CardContent>
       </Card>
+
+      {/* API Tokens (all users) */}
+      <AdminApiTokensCard />
 
       {/* Delete Confirmation Dialog */}
       <Dialog open={deleteDialogOpen} onOpenChange={(open) => { if (!deleting) setDeleteDialogOpen(open); }}>

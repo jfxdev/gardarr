@@ -20,7 +20,7 @@ import { formatBytes } from "@/utils/bytes";
 import type { Task, TaskTracker } from "@/types/torrent";
 import { torrentService } from "@/services/torrents";
 import { DetailCard } from "./DetailCard";
-import { useCopyToClipboard } from "./useCopyToClipboard";
+import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 
 interface TrackersTabProps {
   torrent: Task;
