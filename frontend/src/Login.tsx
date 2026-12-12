@@ -65,8 +65,6 @@ export default function LoginPage() {
       
       if (result.error) {
         setError(result.error);
-      } else {
-        await navigate(returnPath, { replace: true });
       }
     } catch {
       setError(t("common.error"));
