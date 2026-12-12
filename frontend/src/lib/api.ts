@@ -21,6 +21,7 @@ export interface RequestConfig {
   // Lets callers cancel in-flight requests (e.g. on unmount/navigation) so a
   // stale response can't land and overwrite newer state.
   signal?: AbortSignal;
+  cache?: RequestCache;
 }
 
 class ApiClient {
@@ -63,6 +64,7 @@ class ApiClient {
       const response = await fetch(url, {
         ...options,
         headers,
+        ...(config.cache ? { cache: config.cache } : {}),
         credentials: 'include', // Include cookies in requests
         signal,
       });
@@ -155,6 +157,10 @@ class ApiClient {
       method: 'PUT',
       body: data ? JSON.stringify(data) : undefined,
     }, config);
+  }
+
+  async patch<T>(endpoint: string, data: unknown, config?: RequestConfig): Promise<ApiResponse<T>> {
+    return this.request<T>(endpoint, { method: 'PATCH', body: JSON.stringify(data) }, config);
   }
 
   // DELETE request

@@ -11,6 +11,7 @@ type EventFilterType string
 
 const (
 	EventFilterTypeWebhook EventFilterType = "webhook"
+	EventFilterTypePush    EventFilterType = "push"
 	// Future types: EventFilterTypeDiscord, EventFilterTypeSlack, etc.
 )
 

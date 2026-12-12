@@ -497,3 +497,38 @@ func TestDetectRemovedTasks_MetadataIncludesName(t *testing.T) {
 		})
 	}
 }
+
+func TestTrackTasksCompletesAtOneHundredPercentDespiteEarlierFalseEvent(t *testing.T) {
+	db := database.SetupTestDBWithMigrations(t)
+	svc, err := NewService(db)
+	require.NoError(t, err)
+	worker := uuid.New()
+	task := &entities.Task{Hash: "download", Name: "Download", State: constants.TaskStatusDownloading, Progress: 0.5}
+	track := func() {
+		t.Helper()
+		require.NoError(t, svc.TrackTasks(t.Context(), []*entities.Task{task}, worker, time.Now()))
+	}
+	track()
+	ch := svc.Subscribe(0)
+	task.Progress = 2
+	track()
+	require.Empty(t, ch, "2% complete should not emit a completion event")
+
+	require.NoError(t, svc.Record(t.Context(), &entities.Event{
+		WorkerID: worker, TaskHash: task.Hash, Type: constants.EventTypeTorrentCompleted,
+		Metadata: map[string]any{"progress": 2.0},
+	}))
+	<-ch // Discard the historical notification fixture.
+	task.Progress = 100
+	track()
+	require.Len(t, ch, 1)
+	completion := <-ch
+	require.Equal(t, constants.EventTypeTorrentCompleted, completion.Type)
+	require.Equal(t, 100.0, completion.Metadata["progress"])
+
+	task.Progress = 99
+	track()
+	task.Progress = 100
+	track()
+	require.Empty(t, ch, "a genuine historic completion still prevents duplicates")
+}

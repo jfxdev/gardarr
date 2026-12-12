@@ -927,6 +927,25 @@ func Register(m *migration.Migrator) {
 				return nil
 			},
 		},
+		{
+			Version:     "050_web_push",
+			Description: "Adiciona assinaturas Web Push e chaves VAPID",
+			Up: func(db *gorm.DB) error {
+				return db.AutoMigrate(&models.Settings{}, &models.PushSubscription{})
+			},
+			Down: func(db *gorm.DB) error {
+				if err := db.Where("integration_type = ?", "push").Delete(&models.EventFilter{}).Error; err != nil {
+					return err
+				}
+				if err := db.Migrator().DropTable(&models.PushSubscription{}); err != nil {
+					return err
+				}
+				if err := db.Migrator().DropColumn(&models.Settings{}, "VAPIDPrivateKey"); err != nil {
+					return err
+				}
+				return db.Migrator().DropColumn(&models.Settings{}, "VAPIDPublicKey")
+			},
+		},
 	})
 }
 

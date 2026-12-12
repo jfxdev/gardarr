@@ -31,11 +31,11 @@ class AuthService {
   /**
    * Logs out the current user
    */
-  async logout(): Promise<{ error?: string }> {
+  async logout(): Promise<{ error?: string; status?: number }> {
     const response = await api.post("/auth/logout");
     
     if (response.error) {
-      return { error: response.error };
+      return { error: response.error, status: response.status };
     }
     
     return {};
@@ -45,7 +45,7 @@ class AuthService {
    * Gets the current authenticated user
    */
   async getCurrentUser(): Promise<{ user?: User; error?: string }> {
-    const response = await api.get<AuthResponse>("/auth/me");
+    const response = await api.get<AuthResponse>("/auth/me", { cache: "no-store" });
     
     if (response.error) {
       return { error: response.error };
@@ -57,11 +57,11 @@ class AuthService {
   /**
    * Logs out from all devices
    */
-  async logoutAll(): Promise<{ error?: string }> {
+  async logoutAll(): Promise<{ error?: string; status?: number }> {
     const response = await api.post("/auth/logout-all");
     
     if (response.error) {
-      return { error: response.error };
+      return { error: response.error, status: response.status };
     }
     
     return {};

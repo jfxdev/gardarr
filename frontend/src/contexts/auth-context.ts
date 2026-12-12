@@ -6,7 +6,7 @@ export interface AuthContextType {
   loading: boolean;
   login: (email: string, password: string) => Promise<{ error?: string }>;
   register: (email: string, password: string) => Promise<{ error?: string }>;
-  logout: () => Promise<void>;
+  logout: (all?: boolean) => Promise<void>;
   checkAuth: () => Promise<void>;
 }
 

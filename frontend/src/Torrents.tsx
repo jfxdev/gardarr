@@ -5,7 +5,7 @@ import { LoadingBar } from "@/components/ui/LoadingBar";
 import { Plus, Download, Server, Activity, Folder, Tag, AlertTriangle, Star, Search } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { torrentService, type BulkTaskAction, type BulkTaskItem, type QueuePriorityAction } from "./services/torrents";
 import { BulkActionBar } from "@/components/torrents/BulkActionBar";
 import { workerService } from "./services/workers";
@@ -45,6 +45,8 @@ import { LazyLoadingSentinel } from "@/components/LazyLoadingSentinel";
 import { toast } from "sonner";
 import { normalizeTaskStatus } from "@/utils/statusUtils";
 import { getRatioGrade } from "@/utils/ratioUtils";
+import { useAuth } from "@/contexts/auth-hooks";
+import { pushService } from "@/services/push";
 import { useLazyLoadingObserver } from "@/hooks/useLazyLoadingObserver";
 
 
@@ -120,6 +122,9 @@ function reattachTaskWorker(task: Task, workers: Worker[]): Task {
 export default function TorrentsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { checkAuth } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const notificationEvent = searchParams.get("event");
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [itemsPerPage, setItemsPerPage] = useState(10);
@@ -449,6 +454,39 @@ export default function TorrentsPage() {
       : row?.querySelector<HTMLElement>("[data-torrent-opener]") ?? row;
     setSelectedTorrentId(torrentId);
   }, []);
+
+  useEffect(() => {
+    if (notificationEvent === null) return;
+
+    const abort = new AbortController();
+    const openNotification = async () => {
+      const result = await pushService.resolveTorrent(notificationEvent, abort.signal);
+      if (abort.signal.aborted) return;
+      if (result.status === "unauthorized") {
+        await checkAuth();
+        return;
+      }
+
+      if (result.status === "found") {
+        const torrent = reattachTaskWorker(result.task, workersRef.current);
+        const key = getTaskTorrentKey(torrent);
+        setOriginalTasks((tasks) => tasks.some((task) => getTaskTorrentKey(task) === key)
+          ? tasks : [...tasks, torrent]);
+        handleShowDetails(key);
+      } else if (result.status === "missing") {
+        toast.warning(t("profile.push.torrentUnavailable"));
+      } else {
+        toast.error(t("profile.push.openError"));
+      }
+      setSearchParams((params) => {
+        const next = new URLSearchParams(params);
+        next.delete("event");
+        return next;
+      }, { replace: true });
+    };
+    void openNotification();
+    return () => { abort.abort(); };
+  }, [notificationEvent, checkAuth, handleShowDetails, setSearchParams, t]);
 
   // Fechar modal
   const handleCloseModal = useCallback(() => {

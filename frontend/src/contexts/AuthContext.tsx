@@ -1,5 +1,8 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
+import { useTranslation } from "react-i18next";
+import { unsubscribeCurrentPush } from "@/services/push";
 import { authService } from "@/services/auth";
 import type { User } from "@/types/auth";
 import { AuthContext } from "./auth-context";
@@ -10,6 +13,7 @@ import { preferencesService, type UserPreferences } from "@/services/preferences
 export { AuthContext };
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const { t } = useTranslation();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -80,12 +84,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return {};
   }, [loadPreferences]);
 
-  const logout = useCallback(async () => {
-    await authService.logout();
+  const logout = useCallback(async (all = false) => {
+    const result = all ? await authService.logoutAll() : await authService.logout();
+    if (result.error && result.status !== 401) {
+      toast.error(t("profile.push.logoutError"));
+      return;
+    }
+    void unsubscribeCurrentPush().catch(() => {});
     setUser(null);
     // Clear preferences from localStorage on logout
     preferencesService.clear();
-  }, []);
+  }, [t]);
 
   // AuthProvider wraps the whole authenticated app, so a fresh value object
   // here would re-render every consumer of useAuth() on every AuthProvider

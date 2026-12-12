@@ -147,7 +147,7 @@ export default function InitialSetupPage() {
               <img 
                 src={logoImage} 
                 alt="Gardarr Logo" 
-                className="h-full w-full object-contain"
+                className="h-full w-full object-contain [image-rendering:pixelated]"
               />
             </div>
           </div>

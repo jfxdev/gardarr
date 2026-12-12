@@ -1,3 +1,4 @@
+import { PushNotifications } from "@/components/pwa/PushNotifications";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/auth-hooks";
@@ -313,8 +314,7 @@ export default function ProfilePage() {
 
   const handleLogoutAll = async () => {
     if (confirm(t("profile.confirmLogoutAll"))) {
-      await api.post("/auth/logout-all");
-      await logout();
+      await logout(true);
     }
   };
 
@@ -497,6 +497,7 @@ export default function ProfilePage() {
 
             </CardContent>
           </Card>
+          <PushNotifications />
         </TabsContent>
 
         {/* Display Tab */}

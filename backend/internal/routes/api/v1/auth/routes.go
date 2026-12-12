@@ -5,17 +5,22 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/jfxdev/gardarr/internal/entities"
 	"github.com/jfxdev/gardarr/internal/infra/database"
 	"github.com/jfxdev/gardarr/internal/mappers"
 	"github.com/jfxdev/gardarr/internal/middlewares"
 	"github.com/jfxdev/gardarr/internal/models"
+	pushRepo "github.com/jfxdev/gardarr/internal/repository/push"
+	pushRoutes "github.com/jfxdev/gardarr/internal/routes/api/v1/push"
 	"github.com/jfxdev/gardarr/internal/schemas"
 	"github.com/jfxdev/gardarr/internal/services/auth"
 	"github.com/jfxdev/gardarr/internal/services/ratelimit"
 	"github.com/jfxdev/gardarr/internal/services/session"
 	"github.com/jfxdev/gardarr/internal/services/user"
 	websocketSvc "github.com/jfxdev/gardarr/internal/services/websocket"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const (
@@ -120,6 +125,17 @@ func (m *Module) login(c *gin.Context) {
 	// Successful login - reset rate limit
 	m.rateLimiter.Reset(identifier)
 
+	// A browser reused by another account must stop receiving the old account's notifications.
+	if device := pushRoutes.CurrentDevice(c); device != uuid.Nil {
+		err := m.db.DB.WithContext(c.Request.Context()).Transaction(func(tx *gorm.DB) error {
+			return pushRepo.DeleteDevices(tx, "browser_id = ? AND user_uuid <> ?", device, authenticatedUser.UUID)
+		})
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to change browser account"})
+			return
+		}
+	}
+
 	// Create session
 	sessionEntity, err := m.sessionService.CreateSession(c.Request.Context(), authenticatedUser.UUID, authenticatedUser.Role, userAgent, ip)
 	if err != nil {
@@ -151,13 +167,26 @@ func (m *Module) getCurrentUser(c *gin.Context) {
 
 // logout invalidates the current session
 func (m *Module) logout(c *gin.Context) {
-	token, err := c.Cookie(sessionCookieName)
-	if err == nil && token != "" {
-		_ = m.sessionService.DeleteSession(c.Request.Context(), token)
-		if m.wsHub != nil {
-			m.wsHub.DropSession(token)
+	session := c.MustGet(middlewares.SessionContextKey).(*entities.Session)
+	device := pushRoutes.CurrentDevice(c)
+	err := m.db.DB.WithContext(c.Request.Context()).Transaction(func(tx *gorm.DB) error {
+		// Delete the session first to serialize against push registration.
+		if err := tx.Where("id = ?", session.ID).Delete(&models.Session{}).Error; err != nil {
+			return err
 		}
+		if device == uuid.Nil {
+			return nil
+		}
+		return pushRepo.DeleteDevices(tx, "user_uuid = ? AND browser_id = ?", session.UserUUID, device)
+	})
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to logout"})
+		return
 	}
+	if m.wsHub != nil {
+		m.wsHub.DropSession(session.Token)
+	}
+	pushRoutes.ClearDevice(c)
 
 	// Clear cookie
 	c.SetCookie(sessionCookieName, "", -1, "/", "", middlewares.IsSecureCookie(), true)
@@ -174,11 +203,18 @@ func (m *Module) logoutAll(c *gin.Context) {
 
 	currentUser := user.(*entities.User)
 
-	// Fetch sessions before deleting so we still have their tokens to drop
-	// the corresponding WS connections afterward.
-	sessions, _ := m.sessionService.GetUserSessions(c.Request.Context(), currentUser.UUID)
-
-	if err := m.sessionService.DeleteUserSessions(c.Request.Context(), currentUser.UUID); err != nil {
+	var sessions []models.Session
+	err := m.db.DB.WithContext(c.Request.Context()).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Select("id", "token").Where("user_uuid = ?", currentUser.UUID).Find(&sessions).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("user_uuid = ?", currentUser.UUID).Delete(&models.Session{}).Error; err != nil {
+			return err
+		}
+		return pushRepo.DeleteDevices(tx, "user_uuid = ?", currentUser.UUID)
+	})
+	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to logout from all devices"})
 		return
 	}
@@ -188,6 +224,7 @@ func (m *Module) logoutAll(c *gin.Context) {
 			m.wsHub.DropSession(s.Token)
 		}
 	}
+	pushRoutes.ClearDevice(c)
 
 	// Clear cookie
 	c.SetCookie(sessionCookieName, "", -1, "/", "", middlewares.IsSecureCookie(), true)

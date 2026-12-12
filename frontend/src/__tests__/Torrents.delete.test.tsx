@@ -6,13 +6,15 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import type { Task } from "@/types/torrent";
 import TorrentsPage from "@/Torrents";
 
-const { deleteTask, listWorkers, toastError, toastWarning, translate, pendingTorrents } = vi.hoisted(() => ({
+const { deleteTask, listWorkers, toastError, toastWarning, translate, pendingTorrents, resolveTorrent, checkAuth } = vi.hoisted(() => ({
   deleteTask: vi.fn(),
   listWorkers: vi.fn(),
   toastError: vi.fn(),
   toastWarning: vi.fn(),
   translate: (key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? key,
   pendingTorrents: [],
+  resolveTorrent: vi.fn(),
+  checkAuth: vi.fn(),
 }));
 
 const hash = "faacec1234567890faacec1234567890faacec12";
@@ -46,6 +48,8 @@ vi.mock(import("react-i18next"), async (importOriginal) => ({
 vi.mock("sonner", () => ({
   toast: { error: toastError, warning: toastWarning, success: vi.fn() },
 }));
+vi.mock("@/services/push", () => ({ pushService: { resolveTorrent } }));
+vi.mock("@/contexts/auth-hooks", () => ({ useAuth: () => ({ checkAuth }) }));
 vi.mock("@/services/torrents", () => ({ torrentService: { deleteTask } }));
 vi.mock("@/services/workers", () => ({ workerService: { listWorkers } }));
 vi.mock("@/services/categories", () => ({
@@ -65,9 +69,9 @@ vi.mock("@/hooks/useTorrentsWS", async () => {
   };
 });
 
-function renderTorrents() {
+function renderTorrents(path = "/torrents") {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <TooltipProvider>
         <TorrentsPage />
       </TooltipProvider>
@@ -185,5 +189,40 @@ describe("removing copies of the same torrent on different nodes", () => {
     expect(screen.queryByText("torrents.noWorkers")).not.toBeInTheDocument();
     await user.click(retry);
     expect(await screen.findByText("torrents.noWorkers")).toBeInTheDocument();
+  });
+});
+
+describe("opening a torrent notification", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    listWorkers.mockResolvedValue({ data: [workerA, workerB] });
+    snapshot = tasks;
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    vi.stubGlobal("CSS", { escape: (value: string) => value });
+    localStorage.clear();
+  });
+
+  const event = "e56e6adc-2f83-4e57-8ec5-ded24831c4f6";
+
+  it("opens the matching copy rather than the first torrent with the same hash", async () => {
+    resolveTorrent.mockResolvedValue({ status: "found", task: tasks[1] });
+    renderTorrents(`/torrents?event=${event}`);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Shared torrent");
+    await waitFor(() => { expect(dialog).toHaveTextContent(workerB.name); });
+    expect(dialog).not.toHaveTextContent(workerA.name);
+    expect(resolveTorrent).toHaveBeenCalledWith(event, expect.any(AbortSignal));
+  });
+
+  it("warns and leaves the list usable if the event or torrent disappeared", async () => {
+    resolveTorrent.mockResolvedValue({ status: "missing" });
+    renderTorrents(`/torrents?event=${event}`);
+
+    await waitFor(() => {
+      expect(toastWarning).toHaveBeenCalledWith("profile.push.torrentUnavailable");
+    });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect((await torrentRows()).first).toBeInTheDocument();
   });
 });

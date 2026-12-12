@@ -49,7 +49,7 @@ export function AppSidebar({ className, ...props }: ComponentProps<typeof Sideba
             <SidebarMenuButton asChild className="data-[slot=sidebar-menu-button]:p-1.5!">
               <Link to="/" onClick={closeMobile}>
                 <span className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md">
-                  <img src={logoImage} alt="" className="size-full object-contain" />
+                  <img src={logoImage} alt="" className="size-full object-contain [image-rendering:pixelated]" />
                 </span>
                 <span className="text-base font-semibold">Gardarr</span>
               </Link>

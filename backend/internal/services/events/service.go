@@ -281,11 +281,17 @@ func (s *Service) TrackTasks(ctx context.Context, tasks []*entities.Task, worker
 				return
 			}
 
+			// Task and persisted progress are percentages, including when a
+			// state transition is too minor to publish its own event.
+			if lastState.Progress < constants.TaskCompletedProgress &&
+				t.Progress >= constants.TaskCompletedProgress && !isErrorState(t.State) {
+				completionChecksChan <- s.buildCompletionCheck(workerID, t, timestamp)
+			}
+
 			// State change detected
 			if lastState.State != t.State {
 				oldState := lastState.State
 				oldProgress := lastState.Progress
-				wasCompleted := lastState.Progress >= 1.0
 
 				// Update state in memory
 				lastState.State = t.State
@@ -337,16 +343,7 @@ func (s *Service) TrackTasks(ctx context.Context, tasks []*entities.Task, worker
 					Metadata:  s.buildStateChangeMetadata(t, oldProgress),
 					CreatedAt: timestamp,
 				}
-
-				// Check if task just completed - queue for verification to prevent duplicates on restart
-				if t.Progress >= 1.0 && !wasCompleted && !isErrorState(t.State) {
-					completionChecksChan <- s.buildCompletionCheck(workerID, t, timestamp)
-				}
 			} else if lastState.Progress != t.Progress {
-				// Progress changed but state didn't
-				oldProgress := lastState.Progress
-				wasCompleted := oldProgress >= 1.0
-
 				lastState.Progress = t.Progress
 				lastState.Name = t.Name
 				lastState.Category = t.Category
@@ -362,11 +359,6 @@ func (s *Service) TrackTasks(ctx context.Context, tasks []*entities.Task, worker
 					state:     t.State,
 					progress:  t.Progress,
 					timestamp: timestamp,
-				}
-
-				// Check if task just reached 100% - queue for verification to prevent duplicates on restart
-				if t.Progress >= 1.0 && !wasCompleted && !isErrorState(t.State) {
-					completionChecksChan <- s.buildCompletionCheck(workerID, t, timestamp)
 				}
 			} else if lastState.Name != t.Name || lastState.Category != t.Category || lastState.Size != int64(t.Size) {
 				// Keep the durable snapshot complete even when qBittorrent changes

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/contexts/auth-hooks";
 import { Button } from "@/components/ui/button";
@@ -7,12 +7,16 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { LogIn } from "lucide-react";
-import bannerImage from "@/assets/img/banner.png";
+import { isNotificationEventID } from "@/services/push";
+import { BrandWordmark } from "@/components/BrandWordmark";
 import { signupService } from "@/services/signup";
 
 export default function LoginPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
+  const event = new URLSearchParams(location.search).get("event");
+  const returnPath = isNotificationEventID(event) ? `/torrents?event=${event}` : "/";
   const { login, user } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -54,9 +58,9 @@ export default function LoginPage() {
   // Redirect if already logged in
   useEffect(() => {
     if (user) {
-      navigate("/");
+      void navigate(returnPath, { replace: true });
     }
-  }, [user, navigate]);
+  }, [user, navigate, returnPath]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,7 +73,7 @@ export default function LoginPage() {
       if (result.error) {
         setError(result.error);
       } else {
-        navigate("/");
+        void navigate(returnPath, { replace: true });
       }
     } catch {
       setError(t("common.error"));
@@ -85,11 +89,7 @@ export default function LoginPage() {
         <div className="w-full max-w-md space-y-6">
           <div className="flex flex-col items-center space-y-3">
             <div className="w-full flex items-center justify-center">
-              <img 
-                src={bannerImage} 
-                alt="Gardarr Banner" 
-                className="w-[70%] h-auto object-contain"
-              />
+              <BrandWordmark />
             </div>
             <p className="text-muted-foreground">{t("common.loading")}</p>
           </div>
@@ -104,11 +104,7 @@ export default function LoginPage() {
         {/* Logo and title */}
         <div className="flex flex-col items-center space-y-3">
           <div className="w-full flex items-center justify-center">
-            <img 
-              src={bannerImage}
-              alt="Gardarr Banner" 
-              className="w-[70%] h-auto object-contain"
-            />
+            <BrandWordmark />
           </div>
         </div>
 

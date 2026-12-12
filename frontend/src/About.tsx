@@ -4,7 +4,7 @@ import { Card } from "@/components/ui/card";
 import { ExternalLink, Github, Loader2, Heart, Book } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { versionService } from "@/services/version";
-import bannerImage from "@/assets/img/banner.png";
+import { BrandWordmark } from "@/components/BrandWordmark";
 
 export default function AboutPage() {
   const { t, ready } = useTranslation();
@@ -51,13 +51,7 @@ export default function AboutPage() {
       <Card className="p-8">
         <div className="flex flex-col items-center text-center space-y-6">
           <div className="w-full rounded-2xl overflow-hidden flex items-center justify-center">
-            <img 
-              src={bannerImage} 
-              alt={t("about.bannerAlt")} 
-              className="max-w-full h-auto"
-              loading="eager"
-              decoding="async"
-            />
+            <BrandWordmark />
           </div>
 
           <p className="text-sm text-muted-foreground max-w-2xl">

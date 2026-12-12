@@ -1,5 +1,5 @@
 import i18n from "@/i18n";
-import gardarrBannerUrl from "@/assets/img/banner.png";
+import gardarrLogoUrl from "@/assets/img/logo/logo.png";
 import type { Task } from "@/types/torrent";
 import { formatBytes } from "@/utils/bytes";
 import {
@@ -44,7 +44,7 @@ interface RatioPanelOptions {
   palette: CardPalette;
   accent: string;
   grade: string;
-  banner: HTMLImageElement | null;
+  logo: HTMLImageElement | null;
   x: number;
   y: number;
   width: number;
@@ -340,7 +340,7 @@ async function loadCardImage(url?: string): Promise<HTMLImageElement | null> {
   return request;
 }
 
-function drawRatioPanel({ context, torrent, palette, accent, grade, banner, x, y, width, height, layout }: RatioPanelOptions) {
+function drawRatioPanel({ context, torrent, palette, accent, grade, logo, x, y, width, height, layout }: RatioPanelOptions) {
   context.save();
   roundedRect(context, x, y, width, height, 42);
   context.fillStyle = palette.surface;
@@ -355,24 +355,19 @@ function drawRatioPanel({ context, torrent, palette, accent, grade, banner, x, y
   const dividerX = x + width - gradeColumnWidth;
 
   context.save();
-  if (banner) {
-    const { bannerWidth } = layout;
-    const bannerHeight = bannerWidth * (banner.naturalHeight / banner.naturalWidth);
-    const logoAreaCenterX = dividerX - 190;
-    const bannerX = logoAreaCenterX - bannerWidth / 2;
-    const bannerY = y - bannerHeight / 2;
-    context.shadowColor = "rgba(0,0,0,0.3)";
-    context.shadowBlur = 14;
-    context.shadowOffsetY = 6;
-    context.drawImage(banner, bannerX, bannerY, bannerWidth, bannerHeight);
-  } else {
-    context.fillStyle = palette.muted;
-    context.font = "800 24px system-ui, -apple-system, sans-serif";
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.fillText("GARDARR", dividerX - 190, y);
-    context.textAlign = "left";
+  context.fillStyle = palette.muted;
+  context.font = "800 32px system-ui, -apple-system, sans-serif";
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  const wordmark = "Gardarr";
+  const markSize = logo ? Math.round(layout.bannerWidth / 4) : 0;
+  const gap = logo ? 6 : 0;
+  const brandX = dividerX - 190 - (markSize + gap + context.measureText(wordmark).width) / 2;
+  if (logo) {
+    context.imageSmoothingEnabled = false;
+    context.drawImage(logo, brandX, y - markSize / 2, markSize, markSize);
   }
+  context.fillText(wordmark, brandX + markSize + gap, y);
   context.restore();
 
   context.fillStyle = palette.muted;
@@ -446,9 +441,9 @@ export async function renderShareCard(
   options: ShareCardOptions,
 ): Promise<void> {
   const dimensions = SHARE_CARD_FORMATS[options.format];
-  const [image, gardarrBanner] = await Promise.all([
+  const [image, gardarrLogo] = await Promise.all([
     loadCardImage(getShareCardImageSource(torrent)),
-    loadCardImage(gardarrBannerUrl),
+    loadCardImage(gardarrLogoUrl),
   ]);
   if (options.signal?.aborted) return;
   canvas.width = dimensions.width;
@@ -549,7 +544,7 @@ export async function renderShareCard(
     palette,
     accent,
     grade,
-    banner: gardarrBanner,
+    logo: gardarrLogo,
     x: margin,
     y: panelY,
     width: width - margin * 2,

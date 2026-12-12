@@ -72,6 +72,41 @@
     "rss": "RSS"
   },
   "profile": {
+    "push": {
+      "title": "Notificações",
+      "description": "Receba atualizações de torrents neste dispositivo mesmo com o Gardarr fechado.",
+      "activate": "Ativar neste dispositivo",
+      "reconnect": "Reconectar este dispositivo",
+      "current": "Este dispositivo",
+      "defaultLabel": "Navegador",
+      "lastSeen": "Última conexão em {{date}}",
+      "label": "Nome do dispositivo",
+      "showNames": "Mostrar nomes de torrents nas notificações",
+      "privacy": "As notificações criptografadas passam pelo provedor do navegador. Se você habilitar os nomes dos torrents, eles poderão aparecer na tela bloqueada.",
+      "save": "Salvar preferências",
+      "revoke": "Revogar dispositivo",
+      "retry": "Recarregar",
+      "empty": "Nenhum dispositivo cadastrado.",
+      "error": "Não foi possível atualizar as notificações. Confira a conexão e tente de novo.",
+      "logoutError": "Não foi possível sair e revogar as notificações. Tente de novo.",
+      "torrentUnavailable": "Este torrent ou o evento da notificação não está mais disponível.",
+      "openError": "Não foi possível abrir o torrent. Tente abrir a notificação de novo.",
+      "capability": {
+        "insecure": "As notificações exigem HTTPS, exceto em localhost.",
+        "install": "No iPhone ou iPad, adicione o Gardarr à Tela de Início e abra o app por lá.",
+        "unsupported": "Este navegador não oferece suporte a Web Push.",
+        "denied": "As notificações estão bloqueadas. Libere-as nas configurações do navegador ou do dispositivo.",
+        "pending": "As notificações ficarão disponíveis quando a atualização do Gardarr estiver ativa."
+      },
+      "events": {
+        "title": "Eventos para notificar",
+        "completed": "Download concluído",
+        "error": "Erro ou arquivos ausentes",
+        "added": "Torrent adicionado",
+        "removed": "Torrent removido",
+        "state": "Outras mudanças de estado"
+      }
+    },
     "title": "Perfil",
     "subtitle": "Gerencie sua conta e preferências",
     "tabs": {

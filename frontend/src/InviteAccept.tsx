@@ -167,7 +167,7 @@ function InviteAccept() {
             <img 
               src={logoImage} 
               alt="Gardarr Logo" 
-              className="h-16 w-16"
+              className="h-16 w-16 [image-rendering:pixelated]"
             />
           </div>
           <div className="text-center">
