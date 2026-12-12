@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -24,24 +25,26 @@ const (
 
 // Service handles event tracking and state change detection
 type Service struct {
-	repo             *event.Repository
-	taskStates       map[uuid.UUID]map[string]*entities.TaskState // workerID -> taskHash -> state
-	mu               sync.RWMutex
-	retentionDays    int
-	subscribers      []chan *entities.Event
-	subscriberBuffer int
-	droppedEvents    atomic.Int64
+	repo               *event.Repository
+	taskStates         map[uuid.UUID]map[string]*entities.TaskState // workerID -> taskHash -> state
+	pendingCompletions map[uuid.UUID]map[string]*entities.Event
+	mu                 sync.RWMutex
+	retentionDays      int
+	subscribers        []chan *entities.Event
+	subscriberBuffer   int
+	droppedEvents      atomic.Int64
 }
 
 // NewService creates a new event service and loads existing state from database
 // Returns error if state loading fails to ensure consistent initialization
 func NewService(db *database.Database) (*Service, error) {
 	s := &Service{
-		repo:             event.NewRepository(db),
-		taskStates:       make(map[uuid.UUID]map[string]*entities.TaskState),
-		retentionDays:    env.Get("EVENT_RETENTION_DAYS").Default(7).ValueInt(),
-		subscribers:      make([]chan *entities.Event, 0),
-		subscriberBuffer: env.Get("EVENT_SUBSCRIBER_BUFFER").Default(256).ValueInt(),
+		repo:               event.NewRepository(db),
+		taskStates:         make(map[uuid.UUID]map[string]*entities.TaskState),
+		pendingCompletions: make(map[uuid.UUID]map[string]*entities.Event),
+		retentionDays:      env.Get("EVENT_RETENTION_DAYS").Default(7).ValueInt(),
+		subscribers:        make([]chan *entities.Event, 0),
+		subscriberBuffer:   env.Get("EVENT_SUBSCRIBER_BUFFER").Default(256).ValueInt(),
 	}
 
 	// Load existing task states from database - fail fast if this fails
@@ -203,21 +206,16 @@ type stateUpdate struct {
 	target *entities.TaskState
 }
 
-// completionCheck represents a pending completion event that needs database verification
-type completionCheck struct {
-	event *entities.Event
-}
-
 // TrackTasks processes current tasks and detects state changes
 func (s *Service) TrackTasks(ctx context.Context, tasks []*entities.Task, workerID uuid.UUID, timestamp time.Time) error {
 	if len(tasks) == 0 {
+		s.processCompletionEvents(ctx, workerID)
 		return nil
 	}
 
 	// Channels for collecting updates and events
 	eventsChan := make(chan *entities.Event, len(tasks)*2)
 	updatesChan := make(chan stateUpdate, len(tasks))
-	completionChecksChan := make(chan completionCheck, len(tasks))
 
 	// First pass: update in-memory state and collect changes (minimal lock time)
 	for _, task := range tasks {
@@ -285,7 +283,12 @@ func (s *Service) TrackTasks(ctx context.Context, tasks []*entities.Task, worker
 			// state transition is too minor to publish its own event.
 			if lastState.Progress < constants.TaskCompletedProgress &&
 				t.Progress >= constants.TaskCompletedProgress && !isErrorState(t.State) {
-				completionChecksChan <- s.buildCompletionCheck(workerID, t, timestamp)
+				if s.pendingCompletions[workerID] == nil {
+					s.pendingCompletions[workerID] = make(map[string]*entities.Event)
+				}
+				if s.pendingCompletions[workerID][t.Hash] == nil {
+					s.pendingCompletions[workerID][t.Hash] = s.buildCompletionEvent(workerID, t, timestamp)
+				}
 			}
 
 			// State change detected
@@ -383,7 +386,6 @@ func (s *Service) TrackTasks(ctx context.Context, tasks []*entities.Task, worker
 
 	close(updatesChan)
 	close(eventsChan)
-	close(completionChecksChan)
 
 	// Second pass: persist all updates to database in a single batched upsert
 	// instead of one round trip per task (the dominant DB cost per poll cycle
@@ -430,51 +432,47 @@ func (s *Service) TrackTasks(ctx context.Context, tasks []*entities.Task, worker
 	// Process completion events with deduplication check
 	// This prevents false "completed" events after app restart when the persisted
 	// progress was less than 100% but the torrent was already completed
-	s.processCompletionEvents(ctx, completionChecksChan, workerID)
+	s.processCompletionEvents(ctx, workerID)
 
 	return nil
 }
 
-// processCompletionEvents handles completion events with deduplication
-// It checks if a completion event already exists in the database before creating a new one
-func (s *Service) processCompletionEvents(ctx context.Context, checksChan <-chan completionCheck, workerID uuid.UUID) {
-	for check := range checksChan {
-		// Verify if this torrent already has a completion event
-		hasExisting, err := s.repo.HasCompletedEvent(ctx, workerID, check.event.TaskHash)
+// processCompletionEvents retries pending checks until history confirms the
+// completion. Use the same event ID on retries to keep delivery idempotent.
+func (s *Service) processCompletionEvents(ctx context.Context, workerID uuid.UUID) {
+	s.mu.RLock()
+	pending := maps.Clone(s.pendingCompletions[workerID])
+	s.mu.RUnlock()
+
+	for hash, event := range pending {
+		hasExisting, err := s.repo.HasCompletedEvent(ctx, workerID, hash)
 		if err != nil {
-			slog.Error("failed to check for existing completion event",
-				"error", err,
-				"worker_id", workerID.String(),
-				"task_hash", check.event.TaskHash,
-			)
+			slog.Error("failed to check for existing completion event", "error", err,
+				"worker_id", workerID, "task_hash", hash)
 			continue
 		}
 
-		if hasExisting {
-			slog.Debug("skipping duplicate completion event",
-				"task_hash", check.event.TaskHash,
-				"worker_id", workerID.String(),
-			)
-			continue
+		if !hasExisting {
+			inserted, err := s.repo.CreateEventIfAbsent(ctx, event)
+			if err != nil {
+				slog.Error("failed to create completion event", "error", err, "worker_id", workerID, "task_hash", hash)
+				continue
+			}
+			if inserted {
+				slog.Info("torrent completed", "task_hash", hash, "task_name", event.Metadata["name"])
+				s.broadcastEvent(event)
+			}
 		}
 
-		// No existing completion event, create new one
-		if err := s.repo.CreateEvent(ctx, check.event); err != nil {
-			slog.Error("failed to create completion event",
-				"error", err,
-				"worker_id", workerID.String(),
-				"task_hash", check.event.TaskHash,
-			)
-			continue
+		s.mu.Lock()
+		checks := s.pendingCompletions[workerID]
+		if checks[hash] == event {
+			delete(checks, hash)
 		}
-
-		slog.Info("torrent completed",
-			"task_hash", check.event.TaskHash,
-			"task_name", check.event.Metadata["name"],
-		)
-
-		// Emit to real-time subscribers
-		s.broadcastEvent(check.event)
+		if len(checks) == 0 {
+			delete(s.pendingCompletions, workerID)
+		}
+		s.mu.Unlock()
 	}
 }
 
@@ -500,18 +498,15 @@ func (s *Service) buildBaseMetadata(t *entities.Task) map[string]interface{} {
 	}
 }
 
-// buildCompletionCheck creates a completion check for a completed task
-func (s *Service) buildCompletionCheck(workerID uuid.UUID, t *entities.Task, timestamp time.Time) completionCheck {
-	return completionCheck{
-		event: &entities.Event{
-			UUID:      uuid.New(),
-			WorkerID:  workerID,
-			Type:      constants.EventTypeTorrentCompleted,
-			TaskHash:  t.Hash,
-			NewValue:  t.State,
-			Metadata:  s.buildBaseMetadata(t),
-			CreatedAt: timestamp,
-		},
+func (s *Service) buildCompletionEvent(workerID uuid.UUID, t *entities.Task, timestamp time.Time) *entities.Event {
+	return &entities.Event{
+		UUID:      uuid.New(),
+		WorkerID:  workerID,
+		Type:      constants.EventTypeTorrentCompleted,
+		TaskHash:  t.Hash,
+		NewValue:  t.State,
+		Metadata:  s.buildBaseMetadata(t),
+		CreatedAt: timestamp,
 	}
 }
 

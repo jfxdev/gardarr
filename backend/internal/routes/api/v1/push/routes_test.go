@@ -122,6 +122,8 @@ func TestPushProfileAndLogout(t *testing.T) {
 	cfg := list(sa.Token, laptop, 2)
 	require.NotEmpty(t, cfg.PublicKey)
 	require.Equal(t, http.StatusConflict,
+		call(http.MethodPut, profile+"/devices/current", requestBody("phone"), sa.Token, laptop).Code)
+	require.Equal(t, http.StatusConflict,
 		call(http.MethodPut, profile+"/devices/current", requestBody("laptop"), sb.Token, nil).Code)
 	var laptopID uuid.UUID
 	for _, row := range cfg.Devices {
@@ -158,12 +160,21 @@ func TestPushProfileAndLogout(t *testing.T) {
 	require.Equal(t, http.StatusInternalServerError, call(http.MethodDelete, laptopURL, "", sa.Token, laptop).Code)
 	require.NoError(t, db.DB.Exec("DROP TRIGGER block_push_delete").Error)
 
+	owners := func(user uuid.UUID) int64 {
+		t.Helper()
+		var count int64
+		require.NoError(t, db.DB.Model(&models.PushBrowser{}).Where("user_uuid = ?", user).Count(&count).Error)
+		return count
+	}
+	require.Equal(t, int64(2), owners(a.UUID))
 	require.Equal(t, http.StatusOK, call(http.MethodPost, "/auth/logout", "", sa.Token, laptop).Code)
+	require.Equal(t, int64(1), owners(a.UUID))
 	cfg = list(home.Token, phone, 1)
 	require.True(t, cfg.Devices[0].Current)
 	require.Equal(t, "phone", cfg.Devices[0].Label)
 	_ = device("tablet", home.Token)
 	require.Equal(t, http.StatusOK, call(http.MethodPost, "/auth/logout-all", "", home.Token, phone).Code)
+	require.Zero(t, owners(a.UUID))
 	aAfterLogout := makeSession(a.UUID)
 	list(aAfterLogout.Token, nil, 0)
 	cfg = list(sb.Token, other, 1)
@@ -173,17 +184,29 @@ func TestPushProfileAndLogout(t *testing.T) {
 	list(sb.Token, other, 0)
 	shared := device("shared-browser", aAfterLogout.Token)
 	replacement := device("replacement", sb.Token)
-	login := func(account *entities.User, cookie *http.Cookie) int {
+	login := func(account *entities.User, previousToken string, cookie *http.Cookie) int {
 		t.Helper()
 		body, err := json.Marshal(map[string]string{"email": account.Email, "password": testPassword})
 		require.NoError(t, err)
-		return call(http.MethodPost, "/auth/login", string(body), "", cookie).Code
+		return call(http.MethodPost, "/auth/login", string(body), previousToken, cookie).Code
 	}
-	require.Equal(t, http.StatusOK, login(a, shared))
+	require.Equal(t, http.StatusOK, login(a, "", shared))
 	list(aAfterLogout.Token, shared, 1)
-	require.Equal(t, http.StatusOK, login(b, shared))
+	require.Equal(t, http.StatusOK, login(b, "", shared))
+	list(aAfterLogout.Token, shared, 0)
+	// A still has an active session elsewhere. Its stale browser registration
+	// cannot claim the browser even after the old push row has been deleted.
+	require.Equal(t, http.StatusConflict,
+		call(http.MethodPut, profile+"/devices/current", requestBody("shared-browser"), aAfterLogout.Token, shared).Code)
 	list(aAfterLogout.Token, shared, 0)
 	list(sb.Token, replacement, 1)
+
+	// A browser switching accounts before its first activation has no push
+	// cookie yet, so a stale request is stopped by revoking its old session.
+	noDevice := makeSession(a.UUID)
+	require.Equal(t, http.StatusOK, login(b, noDevice.Token, nil))
+	require.Equal(t, http.StatusUnauthorized,
+		call(http.MethodPut, profile+"/devices/current", requestBody("first-activation"), noDevice.Token, nil).Code)
 
 	require.NoError(t, userRepo.NewRepository(db).DeleteUser(t.Context(), b.UUID.String()))
 	var count int64

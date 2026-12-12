@@ -39,6 +39,15 @@ func TestWebPushMigrationRollbackPreservesSettingsAndWebhookFilters(t *testing.T
 	}).Error)
 
 	require.NoError(t, migrator.Down())
+	require.False(t, db.Migrator().HasTable(&models.PushBrowser{}))
+	require.True(t, db.Migrator().HasTable(&models.PushSubscription{}))
+	require.NoError(t, migrator.Up())
+	var owner models.PushBrowser
+	require.NoError(t, db.Where("uuid = ?", device.BrowserID).Take(&owner).Error)
+	require.Equal(t, account.UUID, owner.UserUUID)
+
+	require.NoError(t, migrator.Down())
+	require.NoError(t, migrator.Down())
 	require.False(t, db.Migrator().HasTable(&models.PushSubscription{}))
 	require.False(t, db.Migrator().HasColumn(&models.Settings{}, "VAPIDPublicKey"))
 	require.False(t, db.Migrator().HasColumn(&models.Settings{}, "VAPIDPrivateKey"))

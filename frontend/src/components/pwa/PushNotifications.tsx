@@ -6,6 +6,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { applicationServerKey, pushCapability, pushEvents, pushService, unsubscribeCurrentPush, type PushDevice } from "@/services/push";
 
+const pendingRegistrationKey = "gardarr.push.registrationPending";
+
 type Config = NonNullable<Awaited<ReturnType<typeof pushService.config>>["data"]>;
 
 export function PushNotifications() {
@@ -14,6 +16,9 @@ export function PushNotifications() {
   const [config, setConfig] = useState<Config | null>(null);
   const [registration, setRegistration] = useState<ServiceWorkerRegistration>();
   const [localSubscription, setLocalSubscription] = useState<PushSubscription | null>();
+  const [registrationPending, setRegistrationPending] = useState(
+    () => sessionStorage.getItem(pendingRegistrationKey) === "1",
+  );
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -75,10 +80,13 @@ export function PushNotifications() {
     setError(false);
     let timeout: ReturnType<typeof setTimeout> | undefined;
     try {
-      if (localSubscription && !current) await localSubscription.unsubscribe();
+      let subscription = registrationPending ? localSubscription : null;
+      if (!registrationPending && localSubscription && !current) {
+        await localSubscription.unsubscribe();
+      }
 
       // subscribe() can prompt for permission during this button's click.
-      const subscription = await Promise.race([
+      subscription ??= await Promise.race([
         registration.pushManager.subscribe({
           userVisibleOnly: true,
           applicationServerKey: applicationServerKey(config.public_key),
@@ -87,12 +95,17 @@ export function PushNotifications() {
           timeout = setTimeout(() => { reject(new Error("Push subscription timed out")); }, 15_000);
         }),
       ]);
+      // Keep reconnect available until the server acknowledges this subscription.
+      sessionStorage.setItem(pendingRegistrationKey, "1");
+      setRegistrationPending(true);
+      setLocalSubscription(subscription);
       const result = await pushService.register(subscription, i18n.language, t("profile.push.defaultLabel"));
       if (result.error) {
         setError(true);
         return;
       }
-      setLocalSubscription(subscription);
+      sessionStorage.removeItem(pendingRegistrationKey);
+      setRegistrationPending(false);
       setRevision((value) => value + 1);
     } catch {
       if (Notification.permission !== "denied") setError(true);
@@ -141,6 +154,8 @@ export function PushNotifications() {
         // The server has already revoked delivery even if the browser cleanup fails.
         await unsubscribeCurrentPush().catch(() => {});
         setLocalSubscription(null);
+        sessionStorage.removeItem(pendingRegistrationKey);
+        setRegistrationPending(false);
       }
       setRevision((value) => value + 1);
     } finally {
@@ -148,7 +163,7 @@ export function PushNotifications() {
     }
   };
 
-  const canActivate = capability === "ready" && (!current || localSubscription === null);
+  const canActivate = capability === "ready" && (!current || localSubscription === null || registrationPending);
   const disabled = busy || loading;
   return (
     <Card>

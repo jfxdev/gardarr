@@ -2,6 +2,7 @@ package events
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/infra/database"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 func TestSubscribe(t *testing.T) {
@@ -531,4 +533,49 @@ func TestTrackTasksCompletesAtOneHundredPercentDespiteEarlierFalseEvent(t *testi
 	task.Progress = 100
 	track()
 	require.Empty(t, ch, "a genuine historic completion still prevents duplicates")
+}
+
+func TestTrackTasksRetriesCompletionAfterStorageFailure(t *testing.T) {
+	for _, failure := range []string{"history lookup", "event insert"} {
+		t.Run(failure, func(t *testing.T) {
+			db := database.SetupTestDBWithMigrations(t)
+			svc, err := NewService(db)
+			require.NoError(t, err)
+			worker := uuid.New()
+			task := &entities.Task{Hash: "retry-download", Name: "Retry download",
+				State: constants.TaskStatusDownloading, Progress: 99}
+			now := time.Now().UTC().Truncate(time.Second)
+			require.NoError(t, svc.TrackTasks(t.Context(), []*entities.Task{task}, worker, now))
+			ch := svc.Subscribe(0)
+
+			if failure == "history lookup" {
+				require.NoError(t, db.DB.Callback().Query().Before("gorm:query").Register("reject_history", func(tx *gorm.DB) {
+					if tx.Statement.Table == "events" {
+						_ = tx.AddError(errors.New("temporary read failure"))
+					}
+				}))
+			} else {
+				require.NoError(t, db.DB.Exec(`CREATE TRIGGER reject_completion BEFORE INSERT ON events
+					WHEN NEW.type = 'torrent.completed' BEGIN SELECT RAISE(ABORT, 'temporary write failure'); END`).Error)
+			}
+
+			task.Progress = 100
+			require.NoError(t, svc.TrackTasks(t.Context(), []*entities.Task{task}, worker, now))
+			require.Empty(t, ch)
+
+			if failure == "history lookup" {
+				require.NoError(t, db.DB.Callback().Query().Remove("reject_history"))
+			} else {
+				require.NoError(t, db.DB.Exec("DROP TRIGGER reject_completion").Error)
+			}
+
+			require.NoError(t, svc.TrackTasks(t.Context(), []*entities.Task{task}, worker, now.Add(time.Minute)))
+			require.Len(t, ch, 1)
+			completion := <-ch
+			require.Equal(t, constants.EventTypeTorrentCompleted, completion.Type)
+			require.Equal(t, now, completion.CreatedAt)
+			require.NoError(t, svc.TrackTasks(t.Context(), []*entities.Task{task}, worker, now.Add(2*time.Minute)))
+			require.Empty(t, ch)
+		})
+	}
 }

@@ -154,7 +154,7 @@ func (r *Repository) UpdatePassword(ctx context.Context, email, passwordHash, sa
 // before the user itself: sessions and API tokens reference users through a
 // foreign key, so deleting the user first fails when foreign keys are enforced
 // (Postgres, and SQLite with PRAGMA foreign_keys=ON as configured in production).
-var userDependents = []any{&models.APIToken{}, &models.Session{}, &models.UserPreferences{}, &models.PushSubscription{}}
+var userDependents = []any{&models.APIToken{}, &models.Session{}, &models.UserPreferences{}, &models.PushBrowser{}, &models.PushSubscription{}}
 
 // DeleteUser deletes a user and everything that belongs to them (API tokens,
 // sessions and preferences) in a single transaction

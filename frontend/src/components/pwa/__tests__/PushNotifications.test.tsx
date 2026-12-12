@@ -32,7 +32,10 @@ const current = {
 };
 
 const subscription = {
-  toJSON: () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/test" }),
+  toJSON: () => ({
+    endpoint: "https://fcm.googleapis.com/fcm/send/test",
+    keys: { p256dh: "browser-public-key", auth: "browser-auth-key" },
+  }),
   unsubscribe: mock.unsubscribe,
 };
 
@@ -41,6 +44,7 @@ describe("push preferences", () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    sessionStorage.clear();
     vi.stubGlobal("isSecureContext", true);
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
     vi.stubGlobal("PushManager", class {});
@@ -216,6 +220,28 @@ describe("push preferences", () => {
     });
 
     expect(mock.getSubscription).not.toHaveBeenCalled();
+  });
+
+  it("retries a new subscription after reconnect fails, including after reloading the profile", async () => {
+    mock.config.mockResolvedValue({ data: { public_key: "AQID", devices: [current] } });
+    mock.register.mockResolvedValueOnce({ error: "Network unavailable" });
+    const view = render(<PushNotifications />);
+    const reconnect = await screen.findByRole("button", { name: "profile.push.reconnect" });
+    await waitFor(() => { expect(reconnect).toBeEnabled(); });
+    fireEvent.click(reconnect);
+    await screen.findByRole("alert");
+    view.unmount();
+
+    mock.getSubscription.mockResolvedValue(subscription);
+    render(<PushNotifications />);
+    const retry = await screen.findByRole("button", { name: "profile.push.reconnect" });
+    await waitFor(() => { expect(retry).toBeEnabled(); });
+    await waitFor(() => { expect(mock.getSubscription).toHaveBeenCalledTimes(2); });
+    fireEvent.click(retry);
+    await waitFor(() => { expect(mock.register).toHaveBeenCalledTimes(2); });
+    expect(mock.subscribe).toHaveBeenCalledOnce();
+    expect(mock.remove).not.toHaveBeenCalled();
+    expect(screen.getByRole("form", { name: "Laptop" })).toBeInTheDocument();
   });
 
 });

@@ -6,9 +6,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jfxdev/gardarr/internal/entities"
 	"github.com/jfxdev/gardarr/internal/infra/database"
 	"github.com/jfxdev/gardarr/internal/models"
+	"github.com/mattn/go-sqlite3"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -63,9 +65,24 @@ func (r *Repository) Device(ctx context.Context, id uuid.UUID) (models.PushSubsc
 func (r *Repository) Register(ctx context.Context, device *models.PushSubscription, sessionID uuid.UUID, filters []models.EventFilter) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var session models.Session
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "expires_at").
 			Where("id = ? AND user_uuid = ?", sessionID, device.UserUUID).Take(&session).Error; err != nil {
 			return err
+		}
+		if session.IsExpired() {
+			return gorm.ErrRecordNotFound
+		}
+		newBrowser := device.BrowserID == uuid.Nil
+		if newBrowser {
+			device.BrowserID = uuid.New()
+		} else {
+			browser, err := lockBrowser(tx, device.BrowserID, device.UserUUID)
+			if err != nil {
+				return err
+			}
+			if browser.UserUUID != device.UserUUID {
+				return ErrEndpointInUse
+			}
 		}
 
 		// Refresh an existing browser without changing its saved preferences.
@@ -75,6 +92,9 @@ func (r *Repository) Register(ctx context.Context, device *models.PushSubscripti
 			Updates(map[string]any{"endpoint_hash": device.EndpointHash, "credentials": device.Credentials,
 				"locale": device.Locale, "last_seen_at": device.LastSeenAt})
 		if result.Error != nil {
+			if isEndpointConflict(result.Error) {
+				return ErrEndpointInUse
+			}
 			return result.Error
 		}
 		if result.RowsAffected > 0 {
@@ -86,6 +106,12 @@ func (r *Repository) Register(ctx context.Context, device *models.PushSubscripti
 			return insert.Error
 		}
 		if insert.RowsAffected != 0 {
+			if newBrowser {
+				browser := models.PushBrowser{UUID: device.BrowserID, UserUUID: device.UserUUID}
+				if err := tx.Create(&browser).Error; err != nil {
+					return err
+				}
+			}
 			return replaceFilters(tx, device.UUID, filters)
 		}
 
@@ -98,9 +124,52 @@ func (r *Repository) Register(ctx context.Context, device *models.PushSubscripti
 			return err
 		}
 		device.BrowserID = existing.BrowserID
-		return tx.Model(&existing).Updates(map[string]any{"credentials": device.Credentials,
-			"locale": device.Locale, "last_seen_at": device.LastSeenAt}).Error
+		refresh := tx.Model(&existing).Where("user_uuid = ?", device.UserUUID).
+			Updates(map[string]any{"credentials": device.Credentials, "locale": device.Locale, "last_seen_at": device.LastSeenAt})
+		if refresh.Error != nil {
+			return refresh.Error
+		}
+		if refresh.RowsAffected == 0 {
+			return ErrEndpointInUse
+		}
+		return nil
 	})
+}
+
+func isEndpointConflict(err error) bool {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) {
+		return pg.Code == "23505" && pg.ConstraintName == "idx_push_subscriptions_endpoint_hash"
+	}
+	var sqlite sqlite3.Error
+	// endpoint_hash is the only unique column updated by a refresh.
+	return errors.Is(err, gorm.ErrDuplicatedKey) ||
+		(errors.As(err, &sqlite) && sqlite.ExtendedCode == sqlite3.ErrConstraintUnique)
+}
+
+func lockBrowser(tx *gorm.DB, id, user uuid.UUID) (models.PushBrowser, error) {
+	browser := models.PushBrowser{UUID: id, UserUUID: user}
+	if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&browser).Error; err != nil {
+		return models.PushBrowser{}, err
+	}
+	err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("uuid = ?", id).Take(&browser).Error
+	return browser, err
+}
+
+// SwitchBrowserAccount serializes account switches against registrations from
+// the old account. The ownership row survives removal of the old subscription.
+func SwitchBrowserAccount(tx *gorm.DB, id, user uuid.UUID) error {
+	browser, err := lockBrowser(tx, id, user)
+	if err != nil {
+		return err
+	}
+	if browser.UserUUID == user {
+		return nil
+	}
+	if err := DeleteDevices(tx, "browser_id = ? AND user_uuid <> ?", id, user); err != nil {
+		return err
+	}
+	return tx.Model(&browser).Update("user_uuid", user).Error
 }
 
 func (r *Repository) Update(ctx context.Context, user, id uuid.UUID, updates map[string]any, filters []models.EventFilter) error {

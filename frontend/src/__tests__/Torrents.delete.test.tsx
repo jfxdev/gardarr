@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { Task } from "@/types/torrent";
+import type { UseTorrentsWSOptions } from "@/hooks/useTorrentsWS";
 import TorrentsPage from "@/Torrents";
 
 const { deleteTask, listWorkers, toastError, toastWarning, translate, pendingTorrents, resolveTorrent, checkAuth } = vi.hoisted(() => ({
@@ -40,6 +41,8 @@ const tasks = [workerA, workerB].map((worker): Task => ({
   network: { download: { amount: 2048, speed: 0 }, upload: { amount: 2048, speed: 0 } },
 }));
 let snapshot = tasks;
+let receiveSnapshot: UseTorrentsWSOptions["onInitialState"];
+let receiveRemoval: UseTorrentsWSOptions["onTaskRemoved"];
 
 vi.mock(import("react-i18next"), async (importOriginal) => ({
   ...await importOriginal(),
@@ -62,8 +65,12 @@ vi.mock("@/hooks/useTorrentsWS", async () => {
   const { useEffect } = await import("react");
   const requestSync = vi.fn();
   return {
-    useTorrentsWS: ({ onInitialState }: { onInitialState: (tasks: Task[]) => void }) => {
-      useEffect(() => { onInitialState(snapshot); }, [onInitialState]);
+    useTorrentsWS: ({ onInitialState, onTaskRemoved }: UseTorrentsWSOptions) => {
+      useEffect(() => {
+        receiveSnapshot = onInitialState;
+        receiveRemoval = onTaskRemoved;
+        onInitialState?.(snapshot);
+      }, [onInitialState, onTaskRemoved]);
       return { isConnected: true, requestSync };
     },
   };
@@ -225,4 +232,19 @@ describe("opening a torrent notification", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect((await torrentRows()).first).toBeInTheDocument();
   });
+  it("keeps notification details open through a failed worker snapshot until removal", async () => {
+    snapshot = [tasks[0]];
+    resolveTorrent.mockResolvedValue({ status: "found", task: tasks[1] });
+    renderTorrents(`/torrents?event=${event}`);
+    const dialog = await screen.findByRole("dialog");
+
+    act(() => { receiveSnapshot?.([tasks[0]], { [workerB.uuid]: "Unavailable" }); });
+    expect(dialog).toBeInTheDocument();
+
+    act(() => { receiveRemoval?.(hash, workerB.uuid); });
+    await waitFor(() => { expect(screen.queryByRole("dialog")).not.toBeInTheDocument(); });
+    act(() => { receiveSnapshot?.(tasks); });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
 });

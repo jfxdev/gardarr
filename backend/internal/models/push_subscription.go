@@ -19,3 +19,11 @@ type PushSubscription struct {
 	UpdatedAt    time.Time
 	User         User `gorm:"foreignKey:UserUUID;references:UUID"`
 }
+
+// PushBrowser records the account currently using a browser even when its
+// push subscription has been revoked or has not been registered yet.
+type PushBrowser struct {
+	UUID     uuid.UUID `gorm:"type:uuid;primaryKey"`
+	UserUUID uuid.UUID `gorm:"type:uuid;not null;index"`
+	User     User      `gorm:"foreignKey:UserUUID;references:UUID"`
+}

@@ -946,6 +946,19 @@ func Register(m *migration.Migrator) {
 				return db.Migrator().DropColumn(&models.Settings{}, "VAPIDPublicKey")
 			},
 		},
+		{
+			Version:     "051_push_browser_ownership",
+			Description: "Vincula o navegador à conta atual independentemente da assinatura Web Push",
+			Up: func(db *gorm.DB) error {
+				if err := db.AutoMigrate(&models.PushBrowser{}); err != nil {
+					return err
+				}
+				return db.Exec("INSERT INTO push_browsers (uuid, user_uuid) SELECT browser_id, user_uuid FROM push_subscriptions").Error
+			},
+			Down: func(db *gorm.DB) error {
+				return db.Migrator().DropTable(&models.PushBrowser{})
+			},
+		},
 	})
 }
 

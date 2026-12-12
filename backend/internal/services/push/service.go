@@ -140,9 +140,6 @@ func (s *Service) Register(ctx context.Context, user, browser, session uuid.UUID
 		!validSubscription(input.Subscription) {
 		return uuid.Nil, ErrInvalidInput
 	}
-	if browser == uuid.Nil {
-		browser = uuid.New()
-	}
 	encoded, err := json.Marshal(input.Subscription)
 	if err != nil {
 		return uuid.Nil, err

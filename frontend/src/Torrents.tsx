@@ -141,6 +141,7 @@ export default function TorrentsPage() {
   const [refreshIntervalSec, setRefreshIntervalSec] = useState<number>(5);
   const [isRefreshPaused, setIsRefreshPaused] = useState(false);
   const [selectedTorrentId, setSelectedTorrentId] = useState<string | null>(null);
+  const selectedTorrentIdRef = useRef<string | null>(null);
   const detailsReturnFocus = useRef<HTMLElement | null>(null);
   const [originalTasks, setOriginalTasks] = useState<Task[]>([]);
   const selectedTorrent = selectedTorrentId ? originalTasks.find((task) => getTaskTorrentKey(task) === selectedTorrentId) ?? null : null;
@@ -270,7 +271,11 @@ export default function TorrentsPage() {
     const removed = new Set(keys);
     setOriginalTasks((prev) => prev.filter((task) => !removed.has(getTaskTorrentKey(task))));
     setSelectedIds((prev) => new Set([...prev].filter((key) => !removed.has(key))));
-    setSelectedTorrentId((current) => current && removed.has(current) ? null : current);
+    const selected = selectedTorrentIdRef.current;
+    if (selected && removed.has(selected)) {
+      selectedTorrentIdRef.current = null;
+      setSelectedTorrentId(null);
+    }
   }, []);
 
   // Hook WebSocket updating all REST polling
@@ -280,7 +285,16 @@ export default function TorrentsPage() {
         ...task,
         worker: task.worker ?? workersRef.current.find((w) => w.uuid === task.worker_id),
       }));
-      setOriginalTasks(joinedTasks);
+      const selected = selectedTorrentIdRef.current;
+      setOriginalTasks((previous) => {
+        if (!selected || !errors || joinedTasks.some((task) => getTaskTorrentKey(task) === selected)) {
+          return joinedTasks;
+        }
+        const task = previous.find((entry) => getTaskTorrentKey(entry) === selected);
+        const target = task && getTaskTarget(task);
+        if (task && target && Object.hasOwn(errors, target.worker_id)) return [...joinedTasks, task];
+        return joinedTasks;
+      });
       setInitialLoadComplete(true);
       if (errors && Object.keys(errors).length > 0) {
         toast.error(t('torrents.notifications.someWorkersFailed'));
@@ -452,6 +466,7 @@ export default function TorrentsPage() {
     detailsReturnFocus.current = active instanceof HTMLElement && row?.contains(active)
       ? active
       : row?.querySelector<HTMLElement>("[data-torrent-opener]") ?? row;
+    selectedTorrentIdRef.current = torrentId;
     setSelectedTorrentId(torrentId);
   }, []);
 
@@ -490,6 +505,7 @@ export default function TorrentsPage() {
 
   // Fechar modal
   const handleCloseModal = useCallback(() => {
+    selectedTorrentIdRef.current = null;
     setSelectedTorrentId(null);
   }, []);
 
