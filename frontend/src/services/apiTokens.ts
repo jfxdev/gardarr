@@ -1,6 +1,6 @@
 import { api } from '../lib/api';
 import type { ApiResponse } from '../lib/api';
-import type { ApiToken, CreateApiTokenRequest, CreatedApiToken } from '../types/apiToken';
+import type { ApiToken, ApiTokenExpirationBounds, CreateApiTokenRequest, CreatedApiToken } from '../types/apiToken';
 
 /**
  * Service for communication with the API v1/api-tokens from the backend
@@ -13,6 +13,13 @@ export class ApiTokenService {
    */
   async listTokens(): Promise<ApiResponse<ApiToken[]>> {
     return api.get<ApiToken[]>(this.baseEndpoint);
+  }
+
+  /**
+   * Returns the accepted expiration dates, computed in the application timezone
+   */
+  async getExpirationBounds(): Promise<ApiResponse<ApiTokenExpirationBounds>> {
+    return api.get<ApiTokenExpirationBounds>(`${this.baseEndpoint}/expiration`);
   }
 
   /**

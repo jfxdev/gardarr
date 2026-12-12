@@ -11,9 +11,14 @@ import (
 	"github.com/jfxdev/gardarr/internal/mappers"
 	"github.com/jfxdev/gardarr/internal/models"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
-var ErrTokenNotFound = errors.New("api token not found")
+var (
+	ErrTokenNotFound = errors.New("api token not found")
+	// ErrTokenLimitReached is returned when a user already holds the maximum number of active tokens
+	ErrTokenLimitReached = errors.New("maximum number of active API tokens reached")
+)
 
 type Repository struct {
 	db *database.Database
@@ -25,18 +30,45 @@ func NewRepository(db *database.Database) *Repository {
 	}
 }
 
-// CreateToken inserts a new API token
-func (r *Repository) CreateToken(ctx context.Context, userUUID uuid.UUID, name, prefix, tokenHash, scope string, expiresAt time.Time) (*entities.APIToken, error) {
+// CreateTokenWithinLimit inserts a new API token unless the user already holds
+// limit active tokens. The count and the insert run in one transaction that
+// locks the owner's row on Postgres (and is serialized by the single SQLite
+// connection), so concurrent requests cannot push a user past the limit.
+// Timestamps are stored in UTC so SQLite's text comparison stays correct.
+func (r *Repository) CreateTokenWithinLimit(ctx context.Context, userUUID uuid.UUID, name, prefix, tokenHash, scope string, expiresAt, now time.Time, limit int) (*entities.APIToken, error) {
 	model := &models.APIToken{
 		UserUUID:  userUUID,
 		Name:      name,
 		Prefix:    prefix,
 		TokenHash: tokenHash,
 		Scope:     scope,
-		ExpiresAt: expiresAt,
+		ExpiresAt: expiresAt.UTC(),
 	}
 
-	if err := r.db.DB.WithContext(ctx).Create(model).Error; err != nil {
+	err := r.db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		owner := tx
+		if tx.Dialector.Name() == "postgres" {
+			owner = tx.Clauses(clause.Locking{Strength: "UPDATE"})
+		}
+		if err := owner.Select("uuid").Where("uuid = ?", userUUID).First(&models.User{}).Error; err != nil {
+			return err
+		}
+
+		var active int64
+		if err := tx.Model(&models.APIToken{}).
+			Where("user_uuid = ?", userUUID).
+			Where("revoked_at IS NULL").
+			Where("expires_at > ?", now.UTC()).
+			Count(&active).Error; err != nil {
+			return err
+		}
+		if active >= int64(limit) {
+			return ErrTokenLimitReached
+		}
+
+		return tx.Create(model).Error
+	})
+	if err != nil {
 		return nil, err
 	}
 
@@ -87,18 +119,6 @@ func (r *Repository) ListAllTokens(ctx context.Context) ([]*entities.APIToken, e
 	return toEntities(items), nil
 }
 
-// CountActiveUserTokens counts tokens of a user that are neither revoked nor expired
-func (r *Repository) CountActiveUserTokens(ctx context.Context, userUUID uuid.UUID, now time.Time) (int64, error) {
-	var count int64
-	err := r.db.DB.WithContext(ctx).
-		Model(&models.APIToken{}).
-		Where("user_uuid = ?", userUUID).
-		Where("revoked_at IS NULL").
-		Where("expires_at > ?", now).
-		Count(&count).Error
-	return count, err
-}
-
 // RevokeToken marks a token as revoked. When userUUID is set, only that user's token is revoked.
 func (r *Repository) RevokeToken(ctx context.Context, tokenUUID uuid.UUID, userUUID *uuid.UUID, now time.Time) error {
 	query := r.db.DB.WithContext(ctx).
@@ -109,7 +129,7 @@ func (r *Repository) RevokeToken(ctx context.Context, tokenUUID uuid.UUID, userU
 		query = query.Where("user_uuid = ?", *userUUID)
 	}
 
-	result := query.Update("revoked_at", now)
+	result := query.Update("revoked_at", now.UTC())
 	if result.Error != nil {
 		return result.Error
 	}
@@ -125,7 +145,7 @@ func (r *Repository) TouchLastUsed(ctx context.Context, tokenUUID uuid.UUID, at 
 		Model(&models.APIToken{}).
 		Where("uuid = ?", tokenUUID).
 		Updates(map[string]interface{}{
-			"last_used_at": at,
+			"last_used_at": at.UTC(),
 			"last_used_ip": ip,
 		}).Error
 }

@@ -315,6 +315,25 @@ func registerTorrentTools(r *registry) {
 		Description: "Set a torrent's speed limits and/or share limits. Only provided fields change; omitted share limits fall back to the global setting.",
 		Annotations: nonDestructive(),
 	}, func(ctx context.Context, in setTorrentLimitsInput) (any, error) {
+		// Validate everything first so an invalid field never leaves the
+		// torrent half updated.
+		for _, limit := range []*int{in.DownloadLimit, in.UploadLimit} {
+			if limit != nil && *limit < -2 {
+				return nil, errors.New("download_limit and upload_limit must be -2 or greater")
+			}
+		}
+		updateShare := in.RatioLimit != nil || in.SeedingTimeLimit != nil || in.InactiveSeedingTimeLimit != nil
+		share := schemas.TaskSetShareLimitSchema{
+			RatioLimit:               valueOr(in.RatioLimit, -2),
+			SeedingTimeLimit:         valueOr(in.SeedingTimeLimit, -2),
+			InactiveSeedingTimeLimit: valueOr(in.InactiveSeedingTimeLimit, -2),
+		}
+		if updateShare {
+			if err := validate(share); err != nil {
+				return nil, err
+			}
+		}
+
 		if in.DownloadLimit != nil {
 			if err := workers.SetWorkerTaskDownloadLimit(ctx, in.WorkerID, in.Hash, schemas.TaskSetDownloadLimitSchema{Limit: *in.DownloadLimit}); err != nil {
 				return nil, err
@@ -325,16 +344,8 @@ func registerTorrentTools(r *registry) {
 				return nil, err
 			}
 		}
-		if in.RatioLimit != nil || in.SeedingTimeLimit != nil || in.InactiveSeedingTimeLimit != nil {
-			schema := schemas.TaskSetShareLimitSchema{
-				RatioLimit:               valueOr(in.RatioLimit, -2),
-				SeedingTimeLimit:         valueOr(in.SeedingTimeLimit, -2),
-				InactiveSeedingTimeLimit: valueOr(in.InactiveSeedingTimeLimit, -2),
-			}
-			if err := validate(schema); err != nil {
-				return nil, err
-			}
-			if err := workers.SetWorkerTaskShareLimit(ctx, in.WorkerID, in.Hash, schema); err != nil {
+		if updateShare {
+			if err := workers.SetWorkerTaskShareLimit(ctx, in.WorkerID, in.Hash, share); err != nil {
 				return nil, err
 			}
 		}

@@ -122,18 +122,7 @@ func registerTagTools(r *registry) {
 		if err := validate(schemas.TagUpdateRequest{Color: in.Color, Icon: in.Icon}); err != nil {
 			return nil, err
 		}
-		existing, err := tags.GetTagByID(ctx, in.ID)
-		if err != nil {
-			return nil, err
-		}
-		updated := *existing
-		if in.Color != nil {
-			updated.Color = *in.Color
-		}
-		if in.Icon != nil {
-			updated.Icon = *in.Icon
-		}
-		result, err := tags.UpdateTag(ctx, updated)
+		result, err := tags.PatchTag(ctx, in.ID, entities.TagPatch{Color: in.Color, Icon: in.Icon})
 		if err != nil {
 			return nil, err
 		}
@@ -257,33 +246,15 @@ func registerCategoryTools(r *registry) {
 		}); err != nil {
 			return nil, err
 		}
-		existing, err := categories.GetCategoryByID(ctx, in.ID)
-		if err != nil {
-			return nil, err
-		}
-		updated := *existing
-		if in.PreferredWorkerID != nil {
-			updated.PreferredWorkerID = *in.PreferredWorkerID
-		}
-		if in.DefaultTags != nil {
-			updated.DefaultTags = in.DefaultTags
-		}
-		if in.DefaultDirectories != nil {
-			updated.DefaultDirectories = in.DefaultDirectories
-		}
-		if in.MetadataSource != "" {
-			updated.MetadataSource = in.MetadataSource
-		}
-		if in.ReleaseType != "" {
-			updated.ReleaseType = in.ReleaseType
-		}
-		if in.Color != "" {
-			updated.Color = in.Color
-		}
-		if in.Icon != "" {
-			updated.Icon = in.Icon
-		}
-		result, err := categories.UpdateCategory(ctx, updated)
+		result, err := categories.PatchCategory(ctx, in.ID, entities.CategoryPatch{
+			DefaultTags:        in.DefaultTags,
+			DefaultDirectories: in.DefaultDirectories,
+			PreferredWorkerID:  in.PreferredWorkerID,
+			MetadataSource:     in.MetadataSource,
+			ReleaseType:        in.ReleaseType,
+			Color:              in.Color,
+			Icon:               in.Icon,
+		})
 		if err != nil {
 			return nil, err
 		}

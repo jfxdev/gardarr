@@ -126,11 +126,18 @@ func TestTaskListingAndStatsErrors(t *testing.T) {
 	}
 
 	unknown := "00000000-0000-0000-0000-000000000099"
-	if code := get("/v1/worker/" + unknown + "/tasks"); code < 400 {
-		t.Fatalf("unknown worker tasks: expected error status, got %d", code)
-	}
-	if code := get("/v1/worker/" + unknown + "/stats"); code < 400 {
-		t.Fatalf("unknown worker stats: expected error status, got %d", code)
+	for _, tt := range []struct {
+		path string
+		want int
+	}{
+		{path: "/v1/worker/" + unknown + "/tasks", want: http.StatusNotFound},
+		{path: "/v1/worker/" + unknown + "/stats", want: http.StatusNotFound},
+		{path: "/v1/worker/not-a-uuid/tasks", want: http.StatusBadRequest},
+		{path: "/v1/worker/not-a-uuid/stats", want: http.StatusBadRequest},
+	} {
+		if code := get(tt.path); code != tt.want {
+			t.Fatalf("GET %s: expected %d, got %d", tt.path, tt.want, code)
+		}
 	}
 
 	if err := db.DB.Migrator().DropTable(&models.Worker{}); err != nil {

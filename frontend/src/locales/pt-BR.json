@@ -191,6 +191,7 @@
       "createdDescription": "Copie o token agora. Por segurança, ele não será exibido novamente.",
       "copy": "Copiar",
       "copied": "Copiado",
+      "copyError": "Não foi possível copiar. Selecione o texto e copie manualmente.",
       "mcpTitle": "Conectar um cliente MCP",
       "mcpDescription": "Exemplo para o Claude Code:",
       "done": "Concluir",

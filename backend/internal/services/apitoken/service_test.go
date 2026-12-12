@@ -2,14 +2,17 @@ package apitoken
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jfxdev/gardarr/internal/infra/database"
 	"github.com/jfxdev/gardarr/internal/models"
 	repository "github.com/jfxdev/gardarr/internal/repository/api_token"
+	userrepository "github.com/jfxdev/gardarr/internal/repository/user"
 	"github.com/jfxdev/gardarr/internal/services/settings"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -252,14 +255,65 @@ func TestCreateFailsWhenInsertFails(t *testing.T) {
 	assert.ErrorContains(t, err, "read only")
 }
 
-func TestValidateRejectsTokensOfDeletedUsers(t *testing.T) {
-	ctx := context.Background()
+func TestCreateCountsNameCharactersNotBytes(t *testing.T) {
 	service, db := newTestService(t)
 	userUUID := createUser(t, db, "user")
+
+	_, token, err := service.Create(context.Background(), userUUID, strings.Repeat("é", 100), "read", "2026-07-01")
+	require.NoError(t, err)
+	assert.Equal(t, 100, utf8.RuneCountInString(token.Name))
+
+	_, _, err = service.Create(context.Background(), userUUID, strings.Repeat("é", 101), "read", "2026-07-01")
+	assert.ErrorIs(t, err, ErrInvalidName)
+}
+
+func TestExpirationBounds(t *testing.T) {
+	t.Run("UTC", func(t *testing.T) {
+		service, db := newTestService(t)
+		minDate, maxDate := service.ExpirationBounds(context.Background())
+		assert.Equal(t, "2026-06-16", minDate)
+		assert.Equal(t, "2027-06-15", maxDate)
+
+		_, _, err := service.Create(context.Background(), createUser(t, db, "user"), "ci", "read", maxDate)
+		assert.NoError(t, err, "the advertised max date must be accepted")
+	})
+
+	t.Run("application timezone ahead of UTC", func(t *testing.T) {
+		db := database.SetupTestDB(t, &models.User{}, &models.APIToken{}, &models.Settings{})
+		settingsSvc := settings.NewService(db)
+		require.NoError(t, settingsSvc.Initialize(context.Background()))
+		require.NoError(t, db.DB.Model(&models.Settings{}).Where("id = ?", "system").Update("timezone", "Asia/Tokyo").Error)
+
+		// 20:00 UTC on June 15 is already June 16 in Tokyo
+		service := &Service{repository: repository.NewRepository(db), settings: settingsSvc, now: func() time.Time { return time.Date(2026, 6, 15, 20, 0, 0, 0, time.UTC) }}
+		minDate, maxDate := service.ExpirationBounds(context.Background())
+		assert.Equal(t, "2026-06-17", minDate)
+		assert.Equal(t, "2027-06-16", maxDate)
+
+		_, token, err := service.Create(context.Background(), createUser(t, db, "user"), "ci", "read", maxDate)
+		require.NoError(t, err)
+		assert.Equal(t, time.UTC, token.ExpiresAt.Location(), "expiry is stored in UTC")
+	})
+}
+
+func TestValidateRejectsTokensOfUsersDeletedThroughTheRepository(t *testing.T) {
+	ctx := context.Background()
+	db := database.SetupTestDBWithForeignKeys(t)
+	service := &Service{repository: repository.NewRepository(db), now: func() time.Time { return fixedNow }}
+	userUUID := createUser(t, db, "user")
+
 	plaintext, _, err := service.Create(ctx, userUUID, "ci", "read", "2026-07-01")
 	require.NoError(t, err)
-	require.NoError(t, db.DB.Where("uuid = ?", userUUID).Delete(&models.User{}).Error)
+	require.NoError(t, userrepository.NewRepository(db).DeleteUser(ctx, userUUID.String()))
 
 	_, _, err = service.Validate(ctx, plaintext, "10.0.0.1")
 	assert.ErrorIs(t, err, ErrInvalidToken)
+	assert.True(t, IsCredentialError(err))
+}
+
+func TestIsCredentialError(t *testing.T) {
+	assert.True(t, IsCredentialError(ErrInvalidToken))
+	assert.True(t, IsCredentialError(ErrExpiredToken))
+	assert.True(t, IsCredentialError(ErrRevokedToken))
+	assert.False(t, IsCredentialError(errors.New("database is locked")))
 }

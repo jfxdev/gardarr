@@ -52,7 +52,8 @@ export function ApiTokensTab() {
               <CardDescription>{t("profile.apiTokens.description")}</CardDescription>
             </div>
           </div>
-          <Button size="sm" onClick={() => { setCreateOpen(true); }}>
+          {/* Creating while the initial list is loading could be overwritten by the older response */}
+          <Button size="sm" onClick={() => { setCreateOpen(true); }} disabled={isLoading}>
             <Plus className="h-4 w-4 mr-2" />
             {t("profile.apiTokens.create")}
           </Button>
@@ -70,7 +71,10 @@ export function ApiTokensTab() {
       <CreateApiTokenModal
         open={createOpen}
         onOpenChange={setCreateOpen}
-        onCreated={(created) => { setTokens((current) => [withoutSecret(created), ...current]); }}
+        onCreated={(created) => {
+          const token = withoutSecret(created);
+          setTokens((current) => [token, ...current.filter((item) => item.id !== token.id)]);
+        }}
       />
     </Card>
   );

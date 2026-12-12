@@ -16,8 +16,6 @@ import (
 
 	"github.com/jfxdev/gardarr/internal/entities"
 	"github.com/jfxdev/gardarr/internal/infra/database"
-	"github.com/jfxdev/gardarr/internal/infra/database/migrations"
-	"github.com/jfxdev/gardarr/internal/infra/migration"
 	"github.com/jfxdev/gardarr/internal/schemas"
 	"github.com/jfxdev/gardarr/internal/services/bandwidthscheduler"
 	"github.com/jfxdev/gardarr/internal/services/category"
@@ -138,10 +136,8 @@ func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	t.Setenv("ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
 
-	db := database.SetupTestDBWithCache(t)
-	migrator := migration.NewMigrator(db.DB)
-	migrations.Register(migrator)
-	require.NoError(t, migrator.Up())
+	// Foreign keys on, like production, so deletion tools hit real constraints
+	db := database.SetupTestDBWithForeignKeys(t)
 
 	cryptoSvc, err := crypto.NewCryptoService()
 	require.NoError(t, err)

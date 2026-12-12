@@ -27,6 +27,12 @@ describe('ApiTokenService', () => {
     expect(apiMock.get).toHaveBeenCalledWith('/api-tokens');
   });
 
+  it('reads the accepted expiration dates', async () => {
+    vi.mocked(apiMock.get).mockResolvedValue({ data: undefined });
+    await service.getExpirationBounds();
+    expect(apiMock.get).toHaveBeenCalledWith('/api-tokens/expiration');
+  });
+
   it('creates a token with name, scope and expiration date', async () => {
     vi.mocked(apiMock.post).mockResolvedValue({ data: undefined });
     const request = { name: 'ci', scope: 'read' as const, expires_on: '2027-01-01' };

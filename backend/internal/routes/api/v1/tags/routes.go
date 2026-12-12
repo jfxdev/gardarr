@@ -123,31 +123,7 @@ func (m *Module) updateTag(c *gin.Context) {
 		return
 	}
 
-	existing, err := m.service.GetTagByID(c.Request.Context(), id)
-	if err != nil {
-		statusCode := http.StatusInternalServerError
-		if errors.Is(err, tagrepository.ErrTagNotFound) {
-			statusCode = http.StatusNotFound
-		}
-		c.JSON(statusCode, gin.H{"error": err.Error()})
-		return
-	}
-
-	updated := entities.Tag{
-		ID:    id,
-		Name:  existing.Name,
-		Kind:  existing.Kind,
-		Color: existing.Color,
-		Icon:  existing.Icon,
-	}
-	if body.Color != nil {
-		updated.Color = *body.Color
-	}
-	if body.Icon != nil {
-		updated.Icon = *body.Icon
-	}
-
-	result, err := m.service.UpdateTag(c.Request.Context(), updated)
+	result, err := m.service.PatchTag(c.Request.Context(), id, entities.TagPatch{Color: body.Color, Icon: body.Icon})
 	if err != nil {
 		statusCode := http.StatusInternalServerError
 		if errors.Is(err, tagrepository.ErrTagNotFound) {

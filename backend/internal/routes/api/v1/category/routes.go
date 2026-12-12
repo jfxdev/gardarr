@@ -134,54 +134,16 @@ func (m *Module) updateCategory(c *gin.Context) {
 		return
 	}
 
-	// Get existing category to preserve unchanged fields
-	existing, err := m.service.GetCategoryByID(c.Request.Context(), id)
-	if err != nil {
-		statusCode := http.StatusInternalServerError
-		if err.Error() == "category not found" {
-			statusCode = http.StatusNotFound
-		}
-		c.JSON(statusCode, gin.H{"error": err.Error()})
-		return
-	}
-
-	// Update only mutable fields (name and ID are immutable)
-	updated := entities.Category{
-		ID:                 id,
-		Name:               existing.Name, // Name is immutable
-		DefaultTags:        existing.DefaultTags,
-		DefaultDirectories: existing.DefaultDirectories,
-		PreferredWorkerID:  existing.PreferredWorkerID,
-		MetadataSource:     existing.MetadataSource,
-		ReleaseType:        existing.ReleaseType,
-		Color:              existing.Color,
-		Icon:               existing.Icon,
-	}
-
-	// Update only provided fields
-	if body.PreferredWorkerID != nil {
-		updated.PreferredWorkerID = *body.PreferredWorkerID
-	}
-	if body.DefaultTags != nil {
-		updated.DefaultTags = body.DefaultTags
-	}
-	if body.DefaultDirectories != nil {
-		updated.DefaultDirectories = body.DefaultDirectories
-	}
-	if body.MetadataSource != "" {
-		updated.MetadataSource = body.MetadataSource
-	}
-	if body.ReleaseType != "" {
-		updated.ReleaseType = body.ReleaseType
-	}
-	if body.Color != "" {
-		updated.Color = body.Color
-	}
-	if body.Icon != "" {
-		updated.Icon = body.Icon
-	}
-
-	result, err := m.service.UpdateCategory(c.Request.Context(), updated)
+	// Only supplied fields are written (name and ID are immutable)
+	result, err := m.service.PatchCategory(c.Request.Context(), id, entities.CategoryPatch{
+		DefaultTags:        body.DefaultTags,
+		DefaultDirectories: body.DefaultDirectories,
+		PreferredWorkerID:  body.PreferredWorkerID,
+		MetadataSource:     body.MetadataSource,
+		ReleaseType:        body.ReleaseType,
+		Color:              body.Color,
+		Icon:               body.Icon,
+	})
 	if err != nil {
 		statusCode := http.StatusInternalServerError
 		if errors.Is(err, categoryservice.ErrInvalidPreferredWorker) {

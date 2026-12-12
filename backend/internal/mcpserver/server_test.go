@@ -246,3 +246,35 @@ func TestEmbeddedInputFieldsAreFlattened(t *testing.T) {
 		assert.Contains(t, schema.Required, "worker_id", tool.Name)
 	}
 }
+
+func TestHTTPEndpointAcceptsTorrentSizedPayloads(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db := database.SetupTestDB(t, &models.User{}, &models.Session{}, &models.APIToken{})
+	userUUID := uuid.New()
+	require.NoError(t, db.DB.Create(&models.User{
+		UUID: userUUID, Username: "big", Email: "big@example.com", PasswordHash: "hash", Salt: "salt", Role: "user",
+	}).Error)
+	token, _, err := apitoken.NewService(db).Create(context.Background(), userUUID, "mcp", "write", time.Now().UTC().AddDate(0, 0, 7).Format("2006-01-02"))
+	require.NoError(t, err)
+
+	router := gin.New()
+	router.Any(middlewares.MCPPath, middlewares.SessionMiddleware(db), middlewares.RequireAPIToken(), New(Dependencies{}).GinHandler())
+
+	post := func(payloadBytes int) int {
+		// A base64 .torrent of this size inside an otherwise ordinary tools/call
+		body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"unknown_tool","arguments":{"torrent_file_base64":"` +
+			strings.Repeat("A", payloadBytes) + `"}}}`
+		req := httptest.NewRequest(http.MethodPost, middlewares.MCPPath, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		req.Header.Set("Mcp-Protocol-Version", "2025-06-18")
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		return w.Code
+	}
+
+	fiveMiBAsBase64 := (5 << 20) * 4 / 3
+	assert.NotEqual(t, http.StatusRequestEntityTooLarge, post(fiveMiBAsBase64), "a 5 MiB .torrent must reach the tool")
+	assert.Equal(t, http.StatusRequestEntityTooLarge, post(maxRequestBodyBytes+1))
+}

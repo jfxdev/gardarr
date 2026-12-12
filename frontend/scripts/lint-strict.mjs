@@ -6,7 +6,7 @@
 //
 //   npm run lint:strict                 changed lines vs origin/main (or LINT_BASE)
 //   npm run lint:strict -- <files...>   every line of the given files
-//   npm run lint:strict -- --all        every file under src/
+//   npm run lint:strict -- --all        every file under src/ plus vite.config.ts
 //   add --fix to apply automatic fixes (only with explicit files or --all, so
 //   untouched lines of changed files are never rewritten)
 import { execFileSync } from 'node:child_process'
@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url'
 import { ESLint } from 'eslint'
 
 const frontendDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const lintable = /^src\/.*\.(ts|tsx)$/
+const lintable = /^(src\/.*\.(ts|tsx)|vite\.config\.ts)$/
 
 function git(...args) {
   return execFileSync('git', args, { cwd: frontendDir, encoding: 'utf8' }).trim()
@@ -38,8 +38,8 @@ function resolveBase() {
 // numbers, or to null when every line counts (untracked files).
 function changedLines(base) {
   const changes = new Map()
-  const diffFiles = git('diff', '--name-only', '--relative', '--diff-filter=ACMR', base, '--', 'src')
-  const untracked = git('ls-files', '--others', '--exclude-standard', '--', 'src')
+  const diffFiles = git('diff', '--name-only', '--relative', '--diff-filter=ACMR', base, '--', 'src', 'vite.config.ts')
+  const untracked = git('ls-files', '--others', '--exclude-standard', '--', 'src', 'vite.config.ts')
 
   for (const file of untracked.split('\n').filter((f) => lintable.test(f))) {
     changes.set(file, null)
@@ -70,7 +70,7 @@ async function main() {
   }
 
   if (flags.has('--all')) {
-    files = ['src']
+    files = ['src', 'vite.config.ts']
   } else if (args.length > 0) {
     files = args
   } else {
@@ -78,7 +78,7 @@ async function main() {
     files = [...changes.keys()].filter((file) => existsSync(path.join(frontendDir, file)))
     lineFilter = changes
     if (files.length === 0) {
-      console.log('lint:strict: no changed TypeScript files under src/')
+      console.log('lint:strict: no changed TypeScript files')
       return
     }
   }

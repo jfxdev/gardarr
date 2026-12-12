@@ -155,3 +155,24 @@ func TestIsSecureCookie(t *testing.T) {
 	t.Setenv("APP_URL", "http://localhost:3200")
 	assert.False(t, IsSecureCookie())
 }
+
+func TestAPITokenStorageFailuresDoNotCountAsFailedLogins(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db, _ := setupSessionDB(t)
+	require.NoError(t, db.DB.Migrator().DropTable(&models.APIToken{}))
+
+	router := gin.New()
+	router.GET("/protected", SessionMiddleware(db), func(c *gin.Context) { c.Status(http.StatusOK) })
+
+	agent := "token-storage-outage"
+	identifier := ratelimit.GetIdentifier("127.0.0.1", agent)
+	defer rateLimiter.Reset(identifier)
+
+	for i := 0; i < 6; i++ {
+		w := serve(router, agent, "", apitoken.TokenPrefix+"anything")
+		assert.Equal(t, http.StatusInternalServerError, w.Code)
+	}
+	assert.Zero(t, rateLimiter.GetAttemptCount(identifier))
+	blocked, _ := rateLimiter.IsBlocked(identifier)
+	assert.False(t, blocked)
+}

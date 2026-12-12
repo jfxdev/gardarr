@@ -28,6 +28,11 @@ Torrents are identified by worker_id (UUID) plus hash (info-hash). Use list_work
 worker IDs and list_torrents to find torrents. Write tools are only listed when the API token
 has the write scope; worker lifecycle tools additionally require an admin token owner.`
 
+// maxRequestBodyBytes lets add_torrent receive a 5 MiB .torrent file: base64
+// grows it by 4/3 (~6.7 MiB) and JSON-RPC adds a little more. The SDK default
+// (4 MiB) would reject files above ~3 MiB before the tool's own size check.
+const maxRequestBodyBytes = 8 << 20
+
 var (
 	errWriteScopeRequired = errors.New("this tool requires an API token with the write scope")
 	errAdminRequired      = errors.New("this tool requires an API token owned by an administrator")
@@ -85,7 +90,7 @@ func New(deps Dependencies) *Server {
 			return nil
 		}
 		return s.Build(identity)
-	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})
+	}, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, MaxRequestBodyBytes: maxRequestBodyBytes})
 	return s
 }
 

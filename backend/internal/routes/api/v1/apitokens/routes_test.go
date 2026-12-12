@@ -187,3 +187,21 @@ func TestHandlersRequireAuthenticatedUser(t *testing.T) {
 		})
 	}
 }
+
+func TestExpirationBoundsRoute(t *testing.T) {
+	router, db := setupRouter(t)
+	cookie := loginAs(t, db, "user")
+
+	w := do(router, http.MethodGet, "/v1/api-tokens/expiration", cookie, "", nil)
+	require.Equal(t, http.StatusOK, w.Code)
+
+	var bounds models.APITokenExpirationBoundsResponse
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &bounds))
+	today := time.Now().UTC()
+	assert.Equal(t, today.AddDate(0, 0, 1).Format("2006-01-02"), bounds.MinDate)
+	assert.Equal(t, today.AddDate(0, 0, 365).Format("2006-01-02"), bounds.MaxDate)
+	assert.Equal(t, bounds.MaxDate, bounds.DefaultDate)
+
+	created := do(router, http.MethodPost, "/v1/api-tokens", cookie, "", gin.H{"name": "ci", "scope": "read", "expires_on": bounds.DefaultDate})
+	assert.Equal(t, http.StatusCreated, created.Code, "the advertised default date must be accepted")
+}

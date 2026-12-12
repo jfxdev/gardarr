@@ -36,6 +36,7 @@ func NewModule(router *gin.RouterGroup, db *database.Database) *Module {
 func (m *Module) Register() {
 	m.group.Use(middlewares.SessionMiddleware(m.db))
 	m.group.GET("", m.listTokens)
+	m.group.GET("/expiration", m.expirationBounds)
 	m.group.POST("", m.createToken)
 	m.group.DELETE("/:id", m.revokeToken)
 
@@ -58,6 +59,17 @@ func (m *Module) listTokens(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, toResponses(tokens, false))
+}
+
+// expirationBounds tells the UI which expiration dates are accepted, in the
+// application timezone rather than the browser's
+func (m *Module) expirationBounds(c *gin.Context) {
+	minDate, maxDate := m.service.ExpirationBounds(c.Request.Context())
+	c.JSON(http.StatusOK, models.APITokenExpirationBoundsResponse{
+		MinDate:     minDate,
+		MaxDate:     maxDate,
+		DefaultDate: maxDate,
+	})
 }
 
 func (m *Module) createToken(c *gin.Context) {

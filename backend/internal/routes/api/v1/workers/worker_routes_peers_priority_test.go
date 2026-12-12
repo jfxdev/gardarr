@@ -46,7 +46,7 @@ func TestSetWorkerTaskQueuePriority_ValidJSON(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	// Nil service is safe here: workerID "test-worker-id" fails uuid.Parse
-	// inside fetchWorker before the nil *Service is ever dereferenced.
+	// inside fetchWorker (400) before the nil *Service is ever dereferenced.
 	module := &Module{service: nil}
 	router.PUT("/worker/:id/task/:task_id/priority", module.setWorkerTaskQueuePriority)
 
@@ -56,7 +56,7 @@ func TestSetWorkerTaskQueuePriority_ValidJSON(t *testing.T) {
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
-	assert.Equal(t, http.StatusInternalServerError, w.Code)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
 
 func TestListWorkerTaskPeers_ServiceError(t *testing.T) {
@@ -69,7 +69,7 @@ func TestListWorkerTaskPeers_ServiceError(t *testing.T) {
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
-	assert.Equal(t, http.StatusInternalServerError, w.Code)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
 }
 
 func TestBanWorkerPeer_InvalidJSON(t *testing.T) {
@@ -114,5 +114,5 @@ func TestBanWorkerPeer_ValidJSON(t *testing.T) {
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 
-	assert.Equal(t, http.StatusInternalServerError, w.Code)
+	assert.Equal(t, http.StatusBadRequest, w.Code)
 }

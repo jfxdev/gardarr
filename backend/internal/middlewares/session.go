@@ -117,6 +117,13 @@ func bearerToken(c *gin.Context) (string, bool) {
 func authenticateAPIToken(c *gin.Context, service *apitoken.Service, rawToken, identifier string) {
 	user, token, err := service.Validate(c.Request.Context(), rawToken, c.ClientIP())
 	if err != nil {
+		// Storage failures are not failed credentials: counting them would keep
+		// clients blocked for the whole lockout after the database recovers.
+		if !apitoken.IsCredentialError(err) {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to validate API token"})
+			c.Abort()
+			return
+		}
 		rateLimiter.RecordAttempt(identifier)
 		if attemptCount := rateLimiter.GetAttemptCount(identifier); attemptCount > 3 {
 			fmt.Printf("[SECURITY] Multiple failed API token attempts from %s (count: %d)\n", c.ClientIP(), attemptCount)

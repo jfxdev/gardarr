@@ -75,3 +75,11 @@ type CreateAPITokenResponse struct {
 	Token string `json:"token"`
 	APITokenResponse
 }
+
+// APITokenExpirationBoundsResponse lists the dates (YYYY-MM-DD, application
+// timezone) a new token may expire on
+type APITokenExpirationBoundsResponse struct {
+	MinDate     string `json:"min_date"`
+	MaxDate     string `json:"max_date"`
+	DefaultDate string `json:"default_date"`
+}

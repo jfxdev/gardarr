@@ -111,6 +111,46 @@ func (r *Repository) UpdateCategory(ctx context.Context, category entities.Categ
 	return r.GetCategoryByID(ctx, category.ID)
 }
 
+// PatchCategory writes only the fields set in patch, so a concurrent update of
+// another field is never overwritten with a stale value.
+func (r *Repository) PatchCategory(ctx context.Context, id string, patch entities.CategoryPatch) (*entities.Category, error) {
+	updates := map[string]interface{}{}
+	if patch.DefaultTags != nil {
+		updates["default_tags"] = models.StringArray(patch.DefaultTags)
+	}
+	if patch.DefaultDirectories != nil {
+		updates["default_directories"] = models.StringArray(patch.DefaultDirectories)
+	}
+	if patch.PreferredWorkerID != nil {
+		updates["preferred_worker_id"] = *patch.PreferredWorkerID
+	}
+	if patch.MetadataSource != "" {
+		updates["metadata_source"] = patch.MetadataSource
+	}
+	if patch.ReleaseType != "" {
+		updates["release_type"] = patch.ReleaseType
+	}
+	if patch.Color != "" {
+		updates["color"] = patch.Color
+	}
+	if patch.Icon != "" {
+		updates["icon"] = patch.Icon
+	}
+	if len(updates) == 0 {
+		return r.GetCategoryByID(ctx, id)
+	}
+
+	result := r.db.DB.WithContext(ctx).Model(&models.Category{}).Where("id = ?", id).Updates(updates)
+	if result.Error != nil {
+		return nil, result.Error
+	}
+	if result.RowsAffected == 0 {
+		return nil, errors.New("category not found")
+	}
+
+	return r.GetCategoryByID(ctx, id)
+}
+
 // DeleteCategory removes a category from the database by ID
 func (r *Repository) DeleteCategory(ctx context.Context, id string) error {
 	result := r.db.DB.WithContext(ctx).Where("id = ?", id).Delete(&models.Category{})

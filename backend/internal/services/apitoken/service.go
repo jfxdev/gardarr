@@ -9,6 +9,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jfxdev/gardarr/internal/entities"
@@ -29,13 +30,14 @@ const (
 	displayPrefixLen   = 12
 	lastUsedResolution = time.Minute
 	expiresOnLayout    = "2006-01-02"
+	maxNameLength      = 100
 )
 
 var (
 	ErrInvalidName       = errors.New("token name is required")
 	ErrInvalidScope      = errors.New("scope must be 'read' or 'write'")
 	ErrInvalidExpiration = errors.New("expiration must be a date between tomorrow and 365 days from today")
-	ErrTooManyTokens     = errors.New("maximum number of active API tokens reached")
+	ErrTooManyTokens     = repository.ErrTokenLimitReached
 	ErrInvalidToken      = errors.New("invalid API token")
 	ErrExpiredToken      = errors.New("API token expired")
 	ErrRevokedToken      = errors.New("API token revoked")
@@ -58,6 +60,12 @@ func NewService(db *database.Database) *Service {
 	}
 }
 
+// IsCredentialError reports whether err means the presented token is not
+// usable (unknown, expired or revoked), as opposed to a storage failure.
+func IsCredentialError(err error) bool {
+	return errors.Is(err, ErrInvalidToken) || errors.Is(err, ErrExpiredToken) || errors.Is(err, ErrRevokedToken)
+}
+
 // IsAPIToken reports whether a raw credential looks like a Gardarr API token
 func IsAPIToken(raw string) bool {
 	return strings.HasPrefix(raw, TokenPrefix)
@@ -68,7 +76,7 @@ func IsAPIToken(raw string) bool {
 // in the application timezone.
 func (s *Service) Create(ctx context.Context, userUUID uuid.UUID, name, scope, expiresOn string) (string, *entities.APIToken, error) {
 	name = strings.TrimSpace(name)
-	if name == "" || len(name) > 100 {
+	if name == "" || utf8.RuneCountInString(name) > maxNameLength {
 		return "", nil, ErrInvalidName
 	}
 	if scope != entities.APITokenScopeRead && scope != entities.APITokenScopeWrite {
@@ -80,20 +88,12 @@ func (s *Service) Create(ctx context.Context, userUUID uuid.UUID, name, scope, e
 		return "", nil, err
 	}
 
-	active, err := s.repository.CountActiveUserTokens(ctx, userUUID, s.now())
-	if err != nil {
-		return "", nil, err
-	}
-	if active >= MaxActiveTokensPerUser {
-		return "", nil, ErrTooManyTokens
-	}
-
 	plaintext, err := generateToken()
 	if err != nil {
 		return "", nil, err
 	}
 
-	token, err := s.repository.CreateToken(ctx, userUUID, name, plaintext[:displayPrefixLen], hashToken(plaintext), scope, expiresAt)
+	token, err := s.repository.CreateTokenWithinLimit(ctx, userUUID, name, plaintext[:displayPrefixLen], hashToken(plaintext), scope, expiresAt, s.now(), MaxActiveTokensPerUser)
 	if err != nil {
 		return "", nil, err
 	}
@@ -157,23 +157,36 @@ func (s *Service) Validate(ctx context.Context, raw, clientIP string) (*entities
 	return token.Owner, token, nil
 }
 
-// resolveExpiration converts a YYYY-MM-DD date into the instant the token expires
-// (start of the following day in the application timezone).
-func (s *Service) resolveExpiration(ctx context.Context, expiresOn string) (time.Time, error) {
-	loc := s.location(ctx)
+// ExpirationBounds returns the first and last dates (YYYY-MM-DD) a new token may
+// expire on, computed in the application timezone. Clients use them so a
+// browser in another timezone never proposes a date the server rejects.
+func (s *Service) ExpirationBounds(ctx context.Context) (minDate, maxDate string) {
+	today := s.today(ctx)
+	return today.AddDate(0, 0, 1).Format(expiresOnLayout), today.AddDate(0, 0, MaxLifetimeDays).Format(expiresOnLayout)
+}
 
-	day, err := time.ParseInLocation(expiresOnLayout, strings.TrimSpace(expiresOn), loc)
+// resolveExpiration converts a YYYY-MM-DD date into the instant the token expires
+// (start of the following day in the application timezone), expressed in UTC.
+func (s *Service) resolveExpiration(ctx context.Context, expiresOn string) (time.Time, error) {
+	today := s.today(ctx)
+
+	day, err := time.ParseInLocation(expiresOnLayout, strings.TrimSpace(expiresOn), today.Location())
 	if err != nil {
 		return time.Time{}, ErrInvalidExpiration
 	}
 
-	now := s.now().In(loc)
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
 	if !day.After(today) || day.After(today.AddDate(0, 0, MaxLifetimeDays)) {
 		return time.Time{}, ErrInvalidExpiration
 	}
 
-	return day.AddDate(0, 0, 1), nil
+	return day.AddDate(0, 0, 1).UTC(), nil
+}
+
+// today returns midnight of the current day in the application timezone
+func (s *Service) today(ctx context.Context) time.Time {
+	loc := s.location(ctx)
+	now := s.now().In(loc)
+	return time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
 }
 
 func (s *Service) location(ctx context.Context) *time.Location {

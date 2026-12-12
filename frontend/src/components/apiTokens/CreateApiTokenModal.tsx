@@ -18,7 +18,7 @@ import {
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { apiTokenService } from "@/services/apiTokens";
 import type { ApiTokenScope, CreatedApiToken } from "@/types/apiToken";
-import { expirationBounds, toExpiresOn } from "./expiration";
+import { boundsFromServer, expirationBounds, toExpiresOn } from "./expiration";
 
 interface CreateApiTokenModalProps {
   open: boolean;
@@ -39,16 +39,43 @@ export function CreateApiTokenModal({ open, onOpenChange, onCreated }: CreateApi
   const [created, setCreated] = useState<CreatedApiToken | null>(null);
   const { copiedField, copyToClipboard } = useCopyToClipboard();
 
+  const [boundsReady, setBoundsReady] = useState(false);
+
   useEffect(() => {
-    if (open) {
-      const next = expirationBounds();
-      setBounds(next);
-      setName("");
-      setScope("read");
-      setExpiresOn(next.defaultDate);
-      setCreated(null);
-    }
+    if (!open) return;
+    const fallback = expirationBounds();
+    setBounds(fallback);
+    setExpiresOn(fallback.defaultDate);
+    setBoundsReady(false);
+    setName("");
+    setScope("read");
+    setCreated(null);
+
+    // Prefer the server's dates: the browser may be in another timezone than
+    // the application and propose a day the API rejects.
+    let cancelled = false;
+    void apiTokenService.getExpirationBounds().then((response) => {
+      if (cancelled) return;
+      if (response.data) {
+        const server = boundsFromServer(response.data);
+        setBounds(server);
+        setExpiresOn(server.defaultDate);
+      }
+      setBoundsReady(true);
+    });
+    return () => { cancelled = true; };
   }, [open]);
+
+  // Closing while the request is in flight would lose the token secret
+  const handleOpenChange = (next: boolean) => {
+    if (!submitting) onOpenChange(next);
+  };
+
+  const handleCopy = async (text: string, field: string) => {
+    if (!(await copyToClipboard(text, field))) {
+      toast.error(t("profile.apiTokens.copyError"));
+    }
+  };
 
   const mcpCommand = created
     ? `claude mcp add --transport http gardarr ${window.location.origin}/v1/mcp --header "Authorization: Bearer ${created.token}"`
@@ -76,7 +103,7 @@ export function CreateApiTokenModal({ open, onOpenChange, onCreated }: CreateApi
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="w-[calc(100%-2rem)] sm:w-full max-w-lg">
         <DialogHeader>
           <div className="flex items-center gap-3">
@@ -98,7 +125,7 @@ export function CreateApiTokenModal({ open, onOpenChange, onCreated }: CreateApi
           <div className="space-y-5">
             <div className="flex items-center gap-2">
               <Input readOnly value={created.token} className="font-mono text-xs" aria-label={t("profile.apiTokens.title")} />
-              <Button type="button" variant="outline" size="sm" onClick={() => { void copyToClipboard(created.token, "token"); }}>
+              <Button type="button" variant="outline" size="sm" onClick={() => { void handleCopy(created.token, "token"); }}>
                 {copiedField === "token" ? <Check className="h-4 w-4 mr-1" /> : <Copy className="h-4 w-4 mr-1" />}
                 {copiedField === "token" ? t("profile.apiTokens.copied") : t("profile.apiTokens.copy")}
               </Button>
@@ -113,7 +140,7 @@ export function CreateApiTokenModal({ open, onOpenChange, onCreated }: CreateApi
                   variant="ghost"
                   size="icon"
                   className="absolute top-1 right-1 h-7 w-7"
-                  onClick={() => { void copyToClipboard(mcpCommand, "mcp"); }}
+                  onClick={() => { void handleCopy(mcpCommand, "mcp"); }}
                   aria-label={t("profile.apiTokens.copy")}
                 >
                   {copiedField === "mcp" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
@@ -157,7 +184,7 @@ export function CreateApiTokenModal({ open, onOpenChange, onCreated }: CreateApi
               <Label className="text-sm">{t("profile.apiTokens.expiresOn")}</Label>
               <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
                 <PopoverTrigger asChild>
-                  <Button type="button" variant="outline" className="w-full justify-start font-normal">
+                  <Button type="button" variant="outline" className="w-full justify-start font-normal" disabled={!boundsReady}>
                     <CalendarIcon className="h-4 w-4 mr-2" />
                     {expiresOn.toLocaleDateString(i18n.language, { year: "numeric", month: "long", day: "numeric" })}
                   </Button>
@@ -191,10 +218,10 @@ export function CreateApiTokenModal({ open, onOpenChange, onCreated }: CreateApi
             <Button onClick={() => { onOpenChange(false); }}>{t("profile.apiTokens.done")}</Button>
           ) : (
             <>
-              <Button type="button" variant="outline" onClick={() => { onOpenChange(false); }}>
+              <Button type="button" variant="outline" onClick={() => { onOpenChange(false); }} disabled={submitting}>
                 {t("common.cancel")}
               </Button>
-              <Button onClick={() => { void handleSubmit(); }} disabled={submitting || !name.trim()}>
+              <Button onClick={() => { void handleSubmit(); }} disabled={submitting || !boundsReady || !name.trim()}>
                 <KeyRound className="h-4 w-4 mr-2" />
                 {submitting ? t("profile.apiTokens.creating") : t("profile.apiTokens.create")}
               </Button>

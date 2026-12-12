@@ -24,27 +24,37 @@ vi.mock("@/components/ui/dialog", () => ({
   DialogFooter: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
+const createdBase = {
+  prefix: "gdr_zzzzzzzz",
+  scope: "write",
+  expires_at: "2027-12-13T00:00:00Z",
+  expired: false,
+  created_at: "2026-12-12T00:00:00Z",
+  token: "gdr_secret",
+};
+
 vi.mock("../CreateApiTokenModal", () => ({
   CreateApiTokenModal: ({ open, onCreated }: { open: boolean; onCreated: (token: unknown) => void }) =>
     open ? (
-      <button
-        onClick={() => {
-          onCreated({
-            id: "token-2",
-            name: "new-token",
-            prefix: "gdr_zzzzzzzz",
-            scope: "write",
-            expires_at: "2027-12-13T00:00:00Z",
-            expired: false,
-            created_at: "2026-12-12T00:00:00Z",
-            token: "gdr_secret",
-          });
-        }}
-      >
-        submit-create
-      </button>
+      <div>
+        <button onClick={() => { onCreated({ ...createdBase, id: "token-2", name: "new-token" }); }}>submit-create</button>
+        <button onClick={() => { onCreated({ ...createdBase, id: "token-1", name: "home-assistant" }); }}>submit-existing</button>
+      </div>
     ) : null,
 }));
+
+// Records every token list handed to ApiTokenList, to inspect parent state
+const listProps = vi.hoisted(() => ({ tokens: [] as Record<string, unknown>[][] }));
+
+vi.mock("../ApiTokenList", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../ApiTokenList")>();
+  return {
+    ApiTokenList: (props: Parameters<typeof actual.ApiTokenList>[0]) => {
+      listProps.tokens.push(props.tokens as unknown as Record<string, unknown>[]);
+      return <actual.ApiTokenList {...props} />;
+    },
+  };
+});
 
 const serviceMock = vi.hoisted(() => ({ listTokens: vi.fn(), revokeToken: vi.fn() }));
 
@@ -66,6 +76,7 @@ const token: ApiToken = {
 describe("ApiTokensTab", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    listProps.tokens = [];
   });
 
   it("lists tokens and revokes one after confirmation", async () => {
@@ -105,7 +116,33 @@ describe("ApiTokensTab", () => {
     fireEvent.click(screen.getByRole("button", { name: "submit-create" }));
 
     expect(await screen.findByText("new-token")).toBeInTheDocument();
-    expect(screen.queryByText("gdr_secret")).not.toBeInTheDocument();
+    const latest = listProps.tokens[listProps.tokens.length - 1];
+    expect(latest).toHaveLength(1);
+    expect(latest[0]).not.toHaveProperty("token");
+  });
+
+  it("does not duplicate a token that is already listed", async () => {
+    vi.mocked(serviceMock.listTokens).mockResolvedValue({ data: [token] });
+
+    render(<ApiTokensTab />);
+    await screen.findByText("home-assistant");
+
+    fireEvent.click(screen.getByRole("button", { name: "profile.apiTokens.create" }));
+    fireEvent.click(screen.getByRole("button", { name: "submit-existing" }));
+
+    await waitFor(() => { expect(screen.getAllByText("home-assistant")).toHaveLength(1); });
+  });
+
+  it("only allows creating once the list has loaded", async () => {
+    let resolveList: (value: { data: ApiToken[] }) => void = () => undefined;
+    vi.mocked(serviceMock.listTokens).mockReturnValue(new Promise((resolve) => { resolveList = resolve; }));
+
+    render(<ApiTokensTab />);
+    const create = screen.getByRole("button", { name: "profile.apiTokens.create" });
+    expect(create).toBeDisabled();
+
+    resolveList({ data: [] });
+    await waitFor(() => { expect(create).toBeEnabled(); });
   });
 
   it("reports load and revoke failures", async () => {

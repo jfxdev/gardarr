@@ -303,3 +303,31 @@ func TestDecodeTorrentFileRejectsOversizedPayloads(t *testing.T) {
 	_, err := decodeTorrentFile(strings.Repeat("A", (maxTorrentFileSize+16)*4/3))
 	assert.ErrorContains(t, err, "too large")
 }
+
+func TestSetTorrentLimitsValidatesBeforeChangingAnything(t *testing.T) {
+	f := newFixture(t)
+	session := connect(t, f.server, identity("user", entities.APITokenScopeWrite))
+	args := func(extra map[string]any) map[string]any {
+		out := map[string]any{"worker_id": f.workerID, "hash": fixtureHash}
+		for k, v := range extra {
+			out[k] = v
+		}
+		return out
+	}
+
+	runCalls(t, session, []toolCall{
+		{name: "set_torrent_limits", args: args(map[string]any{"download_limit": -3}), wantErr: "-2 or greater"},
+		{name: "set_torrent_limits", args: args(map[string]any{"upload_limit": -3}), wantErr: "-2 or greater"},
+		{name: "set_torrent_limits", args: args(map[string]any{"download_limit": 1024, "ratio_limit": -3}), wantErr: "RatioLimit"},
+	})
+	assert.Zero(t, f.qbt.called("/api/v2/torrents/setDownloadLimit"), "no limit may change when the request is invalid")
+	assert.Zero(t, f.qbt.called("/api/v2/torrents/setUploadLimit"))
+	assert.Zero(t, f.qbt.called("/api/v2/torrents/setShareLimits"))
+
+	runCalls(t, session, []toolCall{
+		{name: "set_torrent_limits", args: args(map[string]any{"download_limit": 0, "upload_limit": -1, "seeding_time_limit": 60})},
+	})
+	assert.Equal(t, 1, f.qbt.called("/api/v2/torrents/setDownloadLimit"))
+	assert.Equal(t, 1, f.qbt.called("/api/v2/torrents/setUploadLimit"))
+	assert.Equal(t, 1, f.qbt.called("/api/v2/torrents/setShareLimits"))
+}

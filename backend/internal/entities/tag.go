@@ -45,3 +45,10 @@ type TagConflictReport struct {
 	// differently, so it's worth a look before relying on it.
 	GroupedTags []string `json:"grouped_tags"`
 }
+
+// TagPatch lists the tag fields to change; nil means "leave as is". An empty
+// string clears the value. Name, Kind and ID are immutable.
+type TagPatch struct {
+	Color *string
+	Icon  *string
+}

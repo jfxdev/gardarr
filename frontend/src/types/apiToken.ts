@@ -32,3 +32,10 @@ export interface CreatedApiToken extends ApiToken {
   /** Plaintext token, only returned once at creation */
   token: string;
 }
+
+/** Accepted expiration dates (YYYY-MM-DD) in the application timezone */
+export interface ApiTokenExpirationBounds {
+  min_date: string;
+  max_date: string;
+  default_date: string;
+}
