@@ -68,3 +68,31 @@ func SetupTestDBWithMigrations(t *testing.T) *Database {
 
 	return database
 }
+
+// SetupTestDBWithForeignKeys mirrors production SQLite for tests that depend on
+// referential integrity: a single in-memory connection with PRAGMA
+// foreign_keys=ON and every registered migration applied.
+func SetupTestDBWithForeignKeys(t *testing.T) *Database {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf(failedToCreateTestDatabase, err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatalf(failedToCreateTestDatabase, err)
+	}
+	sqlDB.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+
+	if err := db.Exec("PRAGMA foreign_keys=ON").Error; err != nil {
+		t.Fatalf(failedToCreateTestDatabase, err)
+	}
+
+	m := migration.NewMigrator(db)
+	migrations.Register(m)
+	if err := m.Up(); err != nil {
+		t.Fatalf(failedToMigrateTestDatabase, err)
+	}
+
+	return &Database{DB: db, driver: constants.DatabaseDriverSQLite}
+}
