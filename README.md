@@ -95,6 +95,7 @@ Code quality and coverage are monitored with Codacy. The CI workflow publishes G
 - [⏱️ Bandwidth Schedules](#bandwidth-schedules)
 - [🏆 Ratio Grading System](#-ratio-grading-system)
 - [🔌 Integrations & Events](#-integrations--events)
+- [🤖 API Tokens & MCP](#-api-tokens--mcp)
 - [📊 Metrics & Monitoring](#-metrics--monitoring)
 - [🎨 Customization](#-customization)
   - [Themes](#themes)
@@ -120,6 +121,7 @@ Code quality and coverage are monitored with Codacy. The CI workflow publishes G
   - Argon2id password hashing.
   - HTTP-only secure cookies for session management.
   - Role-based access control (RBAC).
+- **🤖 API Tokens & MCP**: Personal read or read/write API tokens (up to one year) for scripts, plus an embedded MCP server so AI agents can operate torrents, workers, tags and categories, never users or system settings.
 - **🏷️ Organization**: Category management plus a colorable tag system with GitLab-style scoped tags (`quality::4k`) and grouped tags (`genre:action`), rename/merge, and a backward-compatibility check for existing data.
 - **📱 Mobile-First**: Responsive UI designed for seamless usage on smartphones and tablets.
 - **🐳 Docker Native**: Built for containerized environments, with support for Docker secrets through `_FILE` variables.
@@ -238,6 +240,23 @@ A comprehensive interface to monitor all torrent activity with event types: `sta
 ### Webhooks
 
 Connect webhook-compatible services such as Discord, Slack, n8n, and Home Assistant with multiple endpoints, event filtering, retries, and delivery logging.
+
+## 🤖 API Tokens & MCP
+
+Create personal API tokens in **Profile → API**. Each token has a `read` or `write` scope, expires within one year, and acts with its owner's current role. Tokens only reach operational endpoints (workers, torrents, tags, categories, events, RSS, schedules); users, settings, integrations and token management stay cookie-session only.
+
+```bash
+curl -H "Authorization: Bearer gdr_xxxxxxxx" https://gardarr.example.com/v1/workers/tasks
+```
+
+Gardarr also serves an MCP server at `/v1/mcp` (Streamable HTTP), so agents can list, add, pause, tag and organize torrents:
+
+```bash
+claude mcp add --transport http gardarr https://gardarr.example.com/v1/mcp \
+  --header "Authorization: Bearer gdr_xxxxxxxx"
+```
+
+See [API Tokens and MCP Server](backend/docs/API_TOKENS_AND_MCP.md) for scopes, the endpoint allowlist and the full tool list.
 
 ## 📊 Metrics & Monitoring
 
