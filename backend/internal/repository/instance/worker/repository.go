@@ -51,7 +51,9 @@ func (s *Repository) GetInstance() (*entities.Instance, error) {
 			APIVersion: apiVersion,
 		},
 		Server: entities.InstanceServer{
-			FreeSpaceOnDisk: mainData.ServerState.FreeSpaceOnDisk,
+			FreeSpaceOnDisk:  mainData.ServerState.FreeSpaceOnDisk,
+			ConnectionStatus: mainData.ServerState.ConnectionStatus,
+			DHTNodes:         mainData.ServerState.DHTNodes,
 		},
 		Transfer: entities.InstanceTransfer{
 			AllTimeDownloaded:     mainData.ServerState.AllTimeDownloaded,

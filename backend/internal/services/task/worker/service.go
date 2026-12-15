@@ -1,7 +1,9 @@
 package task
 
 import (
+	"cmp"
 	"context"
+	"slices"
 	"sort"
 	"strings"
 
@@ -16,6 +18,8 @@ import (
 type service struct {
 	repository interfaces.TaskRepositoryInterface
 }
+
+const largestTorrentCount = 10
 
 // wordSplitReplacer replaces common punctuation/separators with spaces for tokenization
 var wordSplitReplacer = strings.NewReplacer(
@@ -207,6 +211,8 @@ func (s *service) GetTasksStats(ctx context.Context) (*entities.TaskStats, error
 		SwarmSeeders:         0,
 		SwarmLeechers:        0,
 		CategoryUsage:        make(map[string]int),
+		CategoryStoredBytes:  make(map[string]*int64),
+		LargestTorrents:      []entities.RankedTorrent{},
 		TagsUsage:            make(map[string]int),
 		WordCloud:            calculateWordCloud(tasks),
 	}
@@ -226,8 +232,18 @@ func (s *service) GetTasksStats(ctx context.Context) (*entities.TaskStats, error
 		// and Size includes data that has not been downloaded yet.
 		if task.CompletedBytes == nil || *task.CompletedBytes < 0 {
 			stats.StoredBytes = nil
-		} else if stats.StoredBytes != nil {
-			storedBytes += *task.CompletedBytes
+			stats.CategoryStoredBytes[task.Category] = nil
+		} else {
+			if stats.StoredBytes != nil {
+				storedBytes += *task.CompletedBytes
+			}
+			total, seen := stats.CategoryStoredBytes[task.Category]
+			if !seen {
+				completed := *task.CompletedBytes
+				stats.CategoryStoredBytes[task.Category] = &completed
+			} else if total != nil {
+				*total += *task.CompletedBytes
+			}
 		}
 
 		// Calculate current speeds
@@ -283,8 +299,31 @@ func (s *service) GetTasksStats(ctx context.Context) (*entities.TaskStats, error
 	// Set current speeds
 	stats.CurrentUploadSpeed = totalUploadSpeed
 	stats.CurrentDownloadSpeed = totalDownloadSpeed
+	stats.LargestTorrents = largestTorrents(tasks)
 
 	return stats, nil
+}
+
+func largestTorrents(tasks []*entities.Task) []entities.RankedTorrent {
+	tasks = slices.Clone(tasks)
+	slices.SortFunc(tasks, func(a, b *entities.Task) int {
+		if sizeOrder := cmp.Compare(b.Size, a.Size); sizeOrder != 0 {
+			return sizeOrder
+		}
+		return cmp.Compare(a.Hash, b.Hash)
+	})
+	ranking := make([]entities.RankedTorrent, 0, min(len(tasks), largestTorrentCount))
+	for _, task := range tasks[:min(len(tasks), largestTorrentCount)] {
+		stored := task.CompletedBytes
+		if stored != nil && *stored < 0 {
+			stored = nil
+		}
+		ranking = append(ranking, entities.RankedTorrent{
+			Hash: task.Hash, Name: task.Name, Category: task.Category,
+			Size: task.Size, StoredBytes: stored,
+		})
+	}
+	return ranking
 }
 
 func (s *service) SetTaskShareLimit(ctx context.Context, id string, schema schemas.TaskSetShareLimitSchema) error {

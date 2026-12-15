@@ -108,6 +108,22 @@ Notes:
 - `add_torrent` accepts a magnet link or a base64-encoded `.torrent` file (max 5 MB).
 - Every write tool call is logged with the tool name, the user and the token prefix.
 
+### Torrent listing and worker diagnostics
+
+`list_torrents` applies all filters and sorting before `limit` and `offset`. Its `total` counts the filtered set. The existing `state` filter matches a single state. Use `states` to match any state in an array, for example `["STALLED_UPLOAD", "STOPPED_UPLOAD"]`. Both filters are case-insensitive and both must match when supplied together. `without_tag` excludes torrents carrying that exact, case-sensitive tag. `untagged: true` selects torrents with no tags. These combine with the existing category, tag, search, worker and metadata filters.
+
+Set `sort_by` to `size`, `ratio`, `added_at` or `last_activity`. `sort_order` accepts `asc` and `desc`. The default is `added_at` descending. Unknown activity timestamps sort last in both directions. qBittorrent uses a ratio of `-1` to represent its infinity sentinel, which sorts above finite ratios. Ties use newest addition first, then hash and worker UUID.
+
+Both `list_torrents` and `get_torrent` return cumulative `seeding_time` in seconds, plus `last_activity` and `last_seen_complete` as UTC RFC 3339 timestamps. Unknown values are `null`. A reported seeding time of zero means the torrent has yet to accumulate seeding time.
+
+`get_torrent` returns the torrent's `ratio_limit`, `seeding_time_limit` and `inactive_seeding_time_limit`. Ratios are unitless and time limits are in minutes. Local `-2` inherits the corresponding global value, `-1` is unlimited, and `null` means unknown. Both `get_torrent` and `get_worker` return the worker's configured `global_share_limits` with the same keys and units. Disabled global limits are `-1`. Missing settings and preferences reads that fail leave the corresponding values `null`.
+
+For a paused or stopped torrent, `stop_reason` is `limit_reached` when the current stop matches an explicit qBittorrent log entry. `stop_limit` names the recorded limit (`ratio`, `seeding_time`, `inactive_seeding_time`, or `share_limits` for a combined limit). Name-based attribution requires a unique current torrent name and a matching English log entry. Older entries can be lost to log retention. qBittorrent emits the same generic stop log for manual and automatic stops, so a generic or missing entry yields `stop_reason: "unknown"`. Current counters and settings describe the present and can differ from those at the time of the stop. Other states return `null` for both stop fields.
+
+`get_worker` includes the configured BitTorrent `listen_port` from qBittorrent preferences. Port zero means qBittorrent is configured to choose a port. `get_worker` and `list_workers` report `connection_status` (`connected`, `firewalled` or `disconnected`) and `dht_nodes` from the worker's latest health snapshot. This connection status describes peer connectivity. The existing worker status describes Web UI reachability. Unavailable network values are `null` and a reported zero DHT nodes is valid.
+
+`get_worker_stats` reports `category_stored_bytes`, the sum of qBittorrent's `completed` content bytes for the torrents in each category, including incomplete torrents. The empty-string key represents uncategorized torrents. If any item in a category has unknown completed bytes, that category's total is `null`. This is an estimate of torrent content present. Filesystem allocation, preallocation, hard links and shared files can make physical usage differ. `largest_torrents` ranks the 10 largest torrents on the worker by qBittorrent's `size` in bytes (total size of selected files, including bytes yet to be downloaded). Each entry includes `hash`, `name`, `category`, `size` and `stored_bytes`. Equal sizes sort by hash. The legacy `total_disk_size` remains the sum of torrent sizes.
+
 ### Torrent metadata
 
 Gardarr shows a title, description, release date and cover for each torrent. They come from a metadata provider, TGDB (games) or TMDB (movies and series), or are edited by hand. There is no automatic enrichment: metadata only changes when someone applies or edits it, in the UI or through these tools. The tools let an agent find torrents without metadata and fix them:

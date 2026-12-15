@@ -1,12 +1,14 @@
 package mcpserver
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"errors"
+	"math"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -24,11 +26,16 @@ type torrentRef struct {
 }
 
 type listTorrentsInput struct {
-	WorkerID string `json:"worker_id,omitempty" jsonschema:"only torrents of this worker"`
-	State    string `json:"state,omitempty" jsonschema:"only torrents in this state (case-insensitive)"`
-	Category string `json:"category,omitempty" jsonschema:"only torrents in this category"`
-	Tag      string `json:"tag,omitempty" jsonschema:"only torrents carrying this tag"`
-	Search   string `json:"search,omitempty" jsonschema:"case-insensitive substring of the torrent name"`
+	WorkerID   string   `json:"worker_id,omitempty" jsonschema:"only torrents of this worker"`
+	State      string   `json:"state,omitempty" jsonschema:"only torrents in this state (case-insensitive)"`
+	States     []string `json:"states,omitempty" jsonschema:"match any of these states (case-insensitive); also applies state if set"`
+	Category   string   `json:"category,omitempty" jsonschema:"only torrents in this category"`
+	Tag        string   `json:"tag,omitempty" jsonschema:"only torrents carrying this tag"`
+	WithoutTag string   `json:"without_tag,omitempty" jsonschema:"only torrents without this exact tag"`
+	Untagged   bool     `json:"untagged,omitempty" jsonschema:"true: only torrents with no tags"`
+	Search     string   `json:"search,omitempty" jsonschema:"case-insensitive substring of the torrent name"`
+	SortBy     string   `json:"sort_by,omitempty" jsonschema:"size, ratio, added_at (default), or last_activity"`
+	SortOrder  string   `json:"sort_order,omitempty" jsonschema:"asc or desc (default)"`
 	// HasMetadata is a pointer so that false filters instead of meaning "unset"
 	HasMetadata *bool `json:"has_metadata,omitempty" jsonschema:"true: only torrents with metadata (cover, description or provider entry); false: only torrents without"`
 	Limit       int   `json:"limit,omitempty" jsonschema:"page size (default 50, max 500)"`
@@ -36,21 +43,24 @@ type listTorrentsInput struct {
 }
 
 type torrentSummary struct {
-	WorkerID      string    `json:"worker_id"`
-	Hash          string    `json:"hash"`
-	Name          string    `json:"name"`
-	DisplayName   string    `json:"display_name"`
-	State         string    `json:"state"`
-	Category      string    `json:"category,omitempty"`
-	Tags          []string  `json:"tags,omitempty"`
-	Size          int       `json:"size"`
-	Progress      float64   `json:"progress"`
-	Ratio         float64   `json:"ratio"`
-	DownloadSpeed int       `json:"download_speed"`
-	UploadSpeed   int       `json:"upload_speed"`
-	Path          string    `json:"path"`
-	AddedAt       time.Time `json:"added_at"`
-	HasMetadata   bool      `json:"has_metadata"`
+	WorkerID         string     `json:"worker_id"`
+	Hash             string     `json:"hash"`
+	Name             string     `json:"name"`
+	DisplayName      string     `json:"display_name"`
+	State            string     `json:"state"`
+	Category         string     `json:"category,omitempty"`
+	Tags             []string   `json:"tags,omitempty"`
+	Size             int        `json:"size"`
+	Progress         float64    `json:"progress"`
+	Ratio            float64    `json:"ratio"`
+	DownloadSpeed    int        `json:"download_speed"`
+	UploadSpeed      int        `json:"upload_speed"`
+	Path             string     `json:"path"`
+	AddedAt          time.Time  `json:"added_at"`
+	SeedingTime      *int64     `json:"seeding_time"`
+	LastActivity     *time.Time `json:"last_activity"`
+	LastSeenComplete *time.Time `json:"last_seen_complete"`
+	HasMetadata      bool       `json:"has_metadata"`
 	// Metadata is a short view of the torrent's metadata, present exactly when
 	// HasMetadata is true; get_metadata has all of it
 	Metadata *metadataSummary `json:"metadata,omitempty"`
@@ -127,8 +137,12 @@ func registerTorrentTools(r *registry) {
 
 	addTool(r, accessRead, &mcp.Tool{
 		Name:        "list_torrents",
-		Description: "List torrents across workers with optional filters. Returns a compact summary per torrent, newest first, with the display_name Gardarr shows (the metadata title, or the torrent name) and, when has_metadata is true (a cover, description or provider entry), a metadata summary with its source. download_speed and upload_speed are in bytes per second, size in bytes, progress a percentage from 0 to 100.",
+		Description: "List torrents across workers with optional filters and sorting before pagination. Returns a compact summary per torrent, newest first by default, with the display_name Gardarr shows and a metadata summary when has_metadata is true. Speeds are in bytes per second, size in bytes, progress from 0 to 100, and seeding_time in seconds. Activity timestamps and seeding time can be null.",
 	}, func(ctx context.Context, in listTorrentsInput) (any, error) {
+		order, err := torrentOrder(in.SortBy, in.SortOrder)
+		if err != nil {
+			return nil, err
+		}
 		var tasks []*entities.Task
 		workerErrors := map[string]string{}
 		if in.WorkerID != "" {
@@ -149,7 +163,7 @@ func registerTorrentTools(r *registry) {
 		}
 
 		filtered := filterTorrents(tasks, in)
-		sort.SliceStable(filtered, func(i, j int) bool { return filtered[i].CreatedAt.After(filtered[j].CreatedAt) })
+		slices.SortStableFunc(filtered, order)
 
 		limit := clamp(in.Limit, 50, 500)
 		offset := max(in.Offset, 0)
@@ -168,13 +182,13 @@ func registerTorrentTools(r *registry) {
 
 	addTool(r, accessRead, &mcp.Tool{
 		Name:        "get_torrent",
-		Description: "Get full details of a torrent, including its metadata (title, description, cover, source and external_id). network.download.speed and network.upload.speed are in bytes per second, network.*.amount and size in bytes, progress a percentage from 0 to 100.",
+		Description: "Get full details of a torrent, including metadata, local and global share limits, seeding activity, and whether a stop can be attributed to a share limit. Speeds are in bytes per second, size and amounts in bytes, seeding time in seconds, and seeding time limits in minutes.",
 	}, func(ctx context.Context, in torrentRef) (any, error) {
 		task, err := workers.GetWorkerTask(ctx, in.WorkerID, in.Hash)
 		if err != nil {
 			return nil, err
 		}
-		return mappers.ToTaskResponse(task), nil
+		return torrentDetails(ctx, workers, in, task), nil
 	})
 
 	addTool(r, accessRead, &mcp.Tool{
@@ -399,10 +413,21 @@ func filterTorrents(tasks []*entities.Task, in listTorrentsInput) []*entities.Ta
 		if in.State != "" && !strings.EqualFold(task.State, in.State) {
 			continue
 		}
+		if len(in.States) > 0 && !slices.ContainsFunc(in.States, func(state string) bool {
+			return strings.EqualFold(task.State, state)
+		}) {
+			continue
+		}
 		if in.Category != "" && task.Category != in.Category {
 			continue
 		}
 		if in.Tag != "" && !slices.Contains(task.Tags, in.Tag) {
+			continue
+		}
+		if in.WithoutTag != "" && slices.Contains(task.Tags, in.WithoutTag) {
+			continue
+		}
+		if in.Untagged && len(task.Tags) > 0 {
 			continue
 		}
 		if search != "" && !strings.Contains(strings.ToLower(task.Name), search) {
@@ -416,22 +441,81 @@ func filterTorrents(tasks []*entities.Task, in listTorrentsInput) []*entities.Ta
 	return filtered
 }
 
+func torrentOrder(field, direction string) (func(a, b *entities.Task) int, error) {
+	var compare func(a, b *entities.Task) int
+	switch field {
+	case "", "added_at":
+		compare = func(a, b *entities.Task) int { return a.CreatedAt.Compare(b.CreatedAt) }
+	case "size":
+		compare = func(a, b *entities.Task) int { return cmp.Compare(a.Size, b.Size) }
+	case "ratio":
+		compare = func(a, b *entities.Task) int { return cmp.Compare(sortableRatio(a.Ratio), sortableRatio(b.Ratio)) }
+	case "last_activity":
+		compare = func(a, b *entities.Task) int {
+			if a.LastActivity == nil || b.LastActivity == nil {
+				return 0
+			}
+			return a.LastActivity.Compare(*b.LastActivity)
+		}
+	default:
+		return nil, errors.New("sort_by must be size, ratio, added_at, or last_activity")
+	}
+	if direction != "" && direction != "asc" && direction != "desc" {
+		return nil, errors.New("sort_order must be asc or desc")
+	}
+	return func(a, b *entities.Task) int {
+		if field == "last_activity" {
+			// Keep unknown timestamps last in both directions.
+			switch {
+			case a.LastActivity == nil && b.LastActivity != nil:
+				return 1
+			case a.LastActivity != nil && b.LastActivity == nil:
+				return -1
+			}
+		}
+		order := compare(a, b)
+		if direction != "asc" {
+			order = -order
+		}
+		if order != 0 {
+			return order
+		}
+		if order := b.CreatedAt.Compare(a.CreatedAt); order != 0 {
+			return order
+		}
+		if order := cmp.Compare(a.Hash, b.Hash); order != 0 {
+			return order
+		}
+		return bytes.Compare(a.WorkerID[:], b.WorkerID[:])
+	}, nil
+}
+
+func sortableRatio(ratio float64) float64 {
+	if ratio == -1 {
+		return math.Inf(1)
+	}
+	return ratio
+}
+
 func summarize(task *entities.Task) torrentSummary {
 	summary := torrentSummary{
-		WorkerID:      task.WorkerID.String(),
-		Hash:          task.Hash,
-		Name:          task.Name,
-		State:         task.State,
-		Category:      task.Category,
-		Tags:          task.Tags,
-		Size:          task.Size,
-		Progress:      task.Progress,
-		Ratio:         task.Ratio,
-		DownloadSpeed: task.Network.Download.Speed,
-		UploadSpeed:   task.Network.Upload.Speed,
-		Path:          task.Path,
-		AddedAt:       task.CreatedAt,
-		HasMetadata:   hasMetadata(task.Metadata),
+		WorkerID:         task.WorkerID.String(),
+		Hash:             task.Hash,
+		Name:             task.Name,
+		State:            task.State,
+		Category:         task.Category,
+		Tags:             task.Tags,
+		Size:             task.Size,
+		Progress:         task.Progress,
+		Ratio:            task.Ratio,
+		DownloadSpeed:    task.Network.Download.Speed,
+		UploadSpeed:      task.Network.Upload.Speed,
+		Path:             task.Path,
+		AddedAt:          task.CreatedAt,
+		SeedingTime:      task.SeedingTime,
+		LastActivity:     task.LastActivity,
+		LastSeenComplete: task.LastSeenComplete,
+		HasMetadata:      hasMetadata(task.Metadata),
 	}
 	// The UI shows the metadata title, or the torrent name without one
 	summary.DisplayName = task.Name

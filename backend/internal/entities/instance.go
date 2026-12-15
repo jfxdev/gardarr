@@ -38,7 +38,14 @@ type InstanceApplication struct {
 }
 
 type InstanceServer struct {
-	FreeSpaceOnDisk int
+	FreeSpaceOnDisk  int
+	ConnectionStatus string
+	DHTNodes         *int
+}
+
+type WorkerDiagnosticSettings struct {
+	ListenPort  *int
+	ShareLimits ShareLimits
 }
 
 type InstanceTransfer struct {
