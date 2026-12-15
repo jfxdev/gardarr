@@ -566,6 +566,7 @@ func registerMCPRoute(v1 *gin.RouterGroup, dependencies routeDependencies) bool 
 		Tags:       tagService.NewService(dependencies.db, dependencies.workers),
 		Categories: categoryService.NewService(dependencies.db),
 		Events:     dependencies.events,
+		Metadata:   dependencies.metadata,
 	})
 	v1.Any("/mcp", middlewares.SessionMiddleware(dependencies.db), middlewares.RequireAPIToken(), mcpServer.GinHandler())
 	return true

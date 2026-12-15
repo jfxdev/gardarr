@@ -1097,6 +1097,7 @@ type mockMetadataProvider struct {
 	allowedImageHosts []string
 	selection         *MetadataProviderSelection
 	resolveErr        error
+	results           []MetadataProviderSearchResult
 }
 
 func (m mockMetadataProvider) Name() string {
@@ -1108,7 +1109,7 @@ func (m mockMetadataProvider) Status(context.Context) (*MetadataProviderStatus, 
 }
 
 func (m mockMetadataProvider) Search(context.Context, string) ([]MetadataProviderSearchResult, error) {
-	return nil, nil
+	return m.results, nil
 }
 
 func (m mockMetadataProvider) Resolve(context.Context, string) (*MetadataProviderSelection, error) {

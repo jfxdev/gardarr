@@ -23,6 +23,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/services/events"
 	"github.com/jfxdev/gardarr/internal/services/settings"
 	"github.com/jfxdev/gardarr/internal/services/tag"
+	task_metadata "github.com/jfxdev/gardarr/internal/services/task_metadata"
 	"github.com/jfxdev/gardarr/internal/services/workermanager"
 	"github.com/jfxdev/gardarr/pkg/torrentfile"
 	"github.com/stretchr/testify/require"
@@ -153,6 +154,15 @@ func newFixture(t *testing.T) *fixture {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = workers.DeleteWorker(context.Background(), worker.UUID.String()) })
 
+	metadata, err := task_metadata.NewService(db, "", t.TempDir(), task_metadata.NewMetadataProviderRegistry(
+		&fakeMetadataProvider{name: "tgdb", results: []task_metadata.MetadataProviderSearchResult{
+			{ID: "1", Title: "First Match", ReleaseDate: "2005-02-17", Description: "first"},
+			{ID: "2", Title: "Second Match", ReleaseDate: "2006-03-01", Description: "second"},
+		}},
+		&fakeMetadataProvider{name: "tmdb"},
+	))
+	require.NoError(t, err)
+
 	settingsSvc := settings.NewService(db)
 	require.NoError(t, settingsSvc.Initialize(context.Background()))
 
@@ -162,6 +172,7 @@ func newFixture(t *testing.T) *fixture {
 		Tags:       tag.NewService(db, workers),
 		Categories: category.NewService(db),
 		Events:     eventSvc,
+		Metadata:   metadata,
 	}
 	return &fixture{server: New(deps), deps: deps, qbt: qbt, workerID: worker.UUID.String(), events: eventSvc}
 }
@@ -174,3 +185,38 @@ func (f *fixture) recordEvent(t *testing.T) string {
 	require.NoError(t, f.events.Record(context.Background(), event))
 	return event.UUID.String()
 }
+
+// fakeMetadataProvider answers every search with results and resolves their
+// IDs. Results carry no image, so applying one never reaches the network.
+type fakeMetadataProvider struct {
+	name    string
+	results []task_metadata.MetadataProviderSearchResult
+	mu      sync.Mutex
+	queries []string
+}
+
+func (p *fakeMetadataProvider) Name() string { return p.name }
+
+func (p *fakeMetadataProvider) Status(context.Context) (*task_metadata.MetadataProviderStatus, error) {
+	return &task_metadata.MetadataProviderStatus{Provider: p.name, Active: true}, nil
+}
+
+func (p *fakeMetadataProvider) Search(_ context.Context, query string) ([]task_metadata.MetadataProviderSearchResult, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.queries = append(p.queries, query)
+	return p.results, nil
+}
+
+func (p *fakeMetadataProvider) Resolve(_ context.Context, id string) (*task_metadata.MetadataProviderSelection, error) {
+	for _, result := range p.results {
+		if result.ID == id {
+			return &task_metadata.MetadataProviderSelection{ID: result.ID, Title: result.Title, ReleaseDate: result.ReleaseDate, Description: result.Description}, nil
+		}
+	}
+	return nil, task_metadata.ErrProviderSelectionNotFound
+}
+
+func (p *fakeMetadataProvider) BuildImageURL(string) (string, error) { return "", nil }
+
+func (p *fakeMetadataProvider) AllowedImageHosts() []string { return nil }

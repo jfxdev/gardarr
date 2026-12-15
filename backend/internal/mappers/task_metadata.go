@@ -21,6 +21,8 @@ func ToTaskMetadataResponse(e *entities.TaskMetadata) *models.TaskMetadataRespon
 		Description:     e.Description,
 		ImagePositionY:  e.ImagePositionY,
 		ImageBrightness: e.ImageBrightness,
+		Source:          e.Source,
+		ExternalID:      e.ExternalID,
 		CreatedAt:       e.CreatedAt,
 		UpdatedAt:       e.UpdatedAt,
 	}

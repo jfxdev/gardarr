@@ -53,7 +53,10 @@ type Service struct {
 	baseURL          string
 	providerRegistry *MetadataProviderRegistry
 	httpClient       *http.Client
-	lookupIPAddr     func(context.Context, string) ([]net.IPAddr, error)
+	// imageURLClient downloads images from arbitrary user-supplied URLs; its
+	// dialer refuses private and loopback addresses at connect time.
+	imageURLClient *http.Client
+	lookupIPAddr   func(context.Context, string) ([]net.IPAddr, error)
 }
 
 type ApplyProviderSelectionResult struct {
@@ -91,7 +94,8 @@ func NewService(db *database.Database, baseURL, uploadDir string, providerRegist
 				return http.ErrUseLastResponse
 			},
 		},
-		lookupIPAddr: net.DefaultResolver.LookupIPAddr,
+		imageURLClient: newImageURLClient(),
+		lookupIPAddr:   net.DefaultResolver.LookupIPAddr,
 	}, nil
 }
 
@@ -847,6 +851,8 @@ func (s *Service) modelToEntity(model *models.TaskMetadata) *entities.TaskMetada
 		Description:     model.Description,
 		ImagePositionY:  model.ImagePositionY,
 		ImageBrightness: model.ImageBrightness,
+		Source:          model.Source,
+		ExternalID:      model.ExternalID,
 		CreatedAt:       model.CreatedAt,
 		UpdatedAt:       model.UpdatedAt,
 	}
@@ -972,7 +978,7 @@ func (s *Service) ApplyProviderSelectionWithFallback(
 		resolved.warningReason = imageWarningReason
 	}
 
-	metadata, err := s.saveProviderSelection(ctx, taskHash, resolved.selection, filePath)
+	metadata, err := s.saveProviderSelection(ctx, provider.Name(), taskHash, resolved.selection, filePath)
 	if err != nil {
 		return nil, err
 	}
@@ -1035,6 +1041,7 @@ func cloneFallbackSelection(selection *MetadataProviderSelection) *MetadataProvi
 		ReleaseDate: selection.ReleaseDate,
 		Description: selection.Description,
 		ImageID:     selection.ImageID,
+		ImageURL:    selection.ImageURL,
 	}
 }
 
@@ -1182,6 +1189,7 @@ func (s *Service) saveProviderImage(taskHash string, providerName string, imageP
 
 func (s *Service) saveProviderSelection(
 	ctx context.Context,
+	providerName string,
 	taskHash string,
 	selection *MetadataProviderSelection,
 	filePath string,
@@ -1193,20 +1201,23 @@ func (s *Service) saveProviderSelection(
 	}
 
 	if existing != nil {
-		return s.updateExistingProviderMetadata(ctx, existing, selection, filePath)
+		return s.updateExistingProviderMetadata(ctx, existing, providerName, selection, filePath)
 	}
 
-	return s.createProviderMetadata(ctx, taskHash, selection, filePath)
+	return s.createProviderMetadata(ctx, providerName, taskHash, selection, filePath)
 }
 
 func (s *Service) updateExistingProviderMetadata(
 	ctx context.Context,
 	existing *models.TaskMetadata,
+	providerName string,
 	selection *MetadataProviderSelection,
 	filePath string,
 ) (*models.TaskMetadata, error) {
 	existing.Name = selection.Title
 	existing.ReleaseDate = selection.ReleaseDate
+	existing.Source = providerName
+	existing.ExternalID = selection.ID
 	if selection.Description != "" {
 		existing.Description = selection.Description
 	}
@@ -1232,6 +1243,7 @@ func (s *Service) updateExistingProviderMetadata(
 
 func (s *Service) createProviderMetadata(
 	ctx context.Context,
+	providerName string,
 	taskHash string,
 	selection *MetadataProviderSelection,
 	filePath string,
@@ -1244,6 +1256,8 @@ func (s *Service) createProviderMetadata(
 		ReleaseDate: selection.ReleaseDate,
 		Description: selection.Description,
 		ImagePath:   filePath,
+		Source:      providerName,
+		ExternalID:  selection.ID,
 		CreatedAt:   now,
 		UpdatedAt:   now,
 	}
@@ -1359,7 +1373,7 @@ func isDisallowedRemoteIP(ip net.IP) bool {
 		return true
 	}
 
-	if ip.Equal(net.ParseIP("169.254.169.254")) {
+	if ip.Equal(net.ParseIP("169.254.169.254")) || carrierGradeNAT.Contains(ip) {
 		return true
 	}
 

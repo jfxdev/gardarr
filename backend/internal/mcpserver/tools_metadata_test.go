@@ -1,0 +1,165 @@
+package mcpserver
+
+import (
+	"context"
+	"encoding/base64"
+	"strings"
+	"testing"
+
+	"github.com/jfxdev/gardarr/internal/entities"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// pngImage starts with the PNG signature, which is all content sniffing needs
+var pngImage = base64.StdEncoding.EncodeToString(append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 64)...))
+
+func metadataOf(t *testing.T, out map[string]any) map[string]any {
+	t.Helper()
+	metadata, ok := out["metadata"].(map[string]any)
+	require.True(t, ok, "metadata missing in %v", out)
+	return metadata
+}
+
+func TestMetadataTools(t *testing.T) {
+	f := newFixture(t)
+	session := connect(t, f.server, identity("user", entities.APITokenScopeWrite))
+	with := func(extra map[string]any) map[string]any {
+		args := map[string]any{"worker_id": f.workerID, "hash": fixtureHash}
+		for k, v := range extra {
+			args[k] = v
+		}
+		return args
+	}
+	torrent := with(nil)
+
+	runCalls(t, session, []toolCall{
+		{name: "get_metadata", args: torrent, check: func(t *testing.T, out map[string]any) {
+			assert.Equal(t, false, out["has_metadata"])
+			assert.Nil(t, out["metadata"])
+			assert.Equal(t, "Ubuntu & Debian ISO", out["torrent_name"])
+			assert.Empty(t, out["category_provider"])
+		}},
+		{name: "search_metadata", args: torrent, wantErr: "no metadata source"},
+		{name: "refresh_metadata", args: torrent, wantErr: "no metadata source"},
+		{name: "list_torrents", args: map[string]any{"has_metadata": false}, check: func(t *testing.T, out map[string]any) {
+			assert.EqualValues(t, 1, out["total"])
+		}},
+		{name: "list_torrents", args: map[string]any{"has_metadata": true}, check: func(t *testing.T, out map[string]any) {
+			assert.EqualValues(t, 0, out["total"])
+		}},
+	})
+
+	// The fixture torrent is in category "linux"; give it a metadata source
+	_, err := f.deps.Categories.CreateCategory(context.Background(), entities.Category{Name: "linux", MetadataSource: "tgdb", ReleaseType: "software"})
+	require.NoError(t, err)
+
+	runCalls(t, session, []toolCall{
+		{name: "get_metadata", args: torrent, check: func(t *testing.T, out map[string]any) {
+			assert.Equal(t, "tgdb", out["category_provider"])
+		}},
+		{name: "search_metadata", args: torrent, check: func(t *testing.T, out map[string]any) {
+			assert.Equal(t, "tgdb", out["provider"])
+			assert.NotEmpty(t, out["query"])
+			results := out["results"].([]any)
+			require.Len(t, results, 2)
+			assert.Equal(t, "1", results[0].(map[string]any)["id"])
+		}},
+		{name: "search_metadata", args: with(map[string]any{"query": "devil may cry 3"}), check: func(t *testing.T, out map[string]any) {
+			assert.Equal(t, "devil may cry 3", out["query"])
+		}},
+		{name: "search_metadata", args: with(map[string]any{"provider": "tmdb"}), check: func(t *testing.T, out map[string]any) {
+			assert.Equal(t, "tmdb", out["provider"])
+			assert.Empty(t, out["results"])
+		}},
+		{name: "search_metadata", args: with(map[string]any{"provider": "imdb"}), wantErr: "provider not found"},
+		{name: "refresh_metadata", args: torrent, check: func(t *testing.T, out map[string]any) {
+			assert.EqualValues(t, 2, out["candidates"])
+			assert.Equal(t, "1", out["applied"].(map[string]any)["id"])
+			assert.Equal(t, true, out["has_metadata"])
+			metadata := metadataOf(t, out)
+			assert.Equal(t, "First Match", metadata["name"])
+			assert.Equal(t, "tgdb", metadata["source"])
+			assert.Equal(t, "1", metadata["external_id"])
+		}},
+		{name: "refresh_metadata", args: with(map[string]any{"provider": "tmdb"}), wantErr: "no results"},
+		{name: "set_metadata", args: with(map[string]any{"external_id": "2"}), check: func(t *testing.T, out map[string]any) {
+			metadata := metadataOf(t, out)
+			assert.Equal(t, "Second Match", metadata["name"])
+			assert.Equal(t, "2006-03-01", metadata["release_date"])
+			assert.Equal(t, "2", metadata["external_id"])
+		}},
+		{name: "set_metadata", args: with(map[string]any{"external_id": " "}), wantErr: "external_id is required"},
+		{name: "set_metadata", args: with(map[string]any{"external_id": "99"}), wantErr: "provider selection not found"},
+		{name: "set_metadata", args: with(map[string]any{"provider": "imdb", "external_id": "1"}), wantErr: "provider not found"},
+		{name: "list_torrents", args: map[string]any{"has_metadata": true}, check: func(t *testing.T, out map[string]any) {
+			assert.EqualValues(t, 1, out["total"])
+			summary := out["torrents"].([]any)[0].(map[string]any)
+			assert.Equal(t, true, summary["has_metadata"])
+			assert.Equal(t, "tgdb", summary["metadata"].(map[string]any)["source"])
+			assert.Equal(t, "2", summary["metadata"].(map[string]any)["external_id"])
+		}},
+		{name: "get_torrent", args: torrent, check: func(t *testing.T, out map[string]any) {
+			assert.Equal(t, "Second Match", metadataOf(t, out)["name"])
+		}},
+	})
+
+	runCalls(t, session, []toolCall{
+		{name: "update_metadata", args: with(map[string]any{"name": "Devil May Cry 3 (PT-BR)", "description": "manual", "image_brightness": 40}), check: func(t *testing.T, out map[string]any) {
+			metadata := metadataOf(t, out)
+			assert.Equal(t, "Devil May Cry 3 (PT-BR)", metadata["name"])
+			assert.Equal(t, "manual", metadata["description"])
+			assert.Equal(t, "2006-03-01", metadata["release_date"], "fields not sent stay")
+			assert.EqualValues(t, 40, metadata["image_brightness"])
+			assert.Equal(t, "tgdb", metadata["source"])
+		}},
+		{name: "update_metadata", args: with(map[string]any{"image_base64": pngImage, "image_position_y": 30}), check: func(t *testing.T, out map[string]any) {
+			metadata := metadataOf(t, out)
+			assert.True(t, strings.HasPrefix(metadata["image_url"].(string), "/media/"), metadata["image_url"])
+			assert.EqualValues(t, 30, metadata["image_position_y"])
+		}},
+		{name: "list_torrents", args: map[string]any{}, check: func(t *testing.T, out map[string]any) {
+			summary := out["torrents"].([]any)[0].(map[string]any)
+			assert.Equal(t, true, summary["metadata"].(map[string]any)["has_image"])
+		}},
+		{name: "update_metadata", args: with(map[string]any{"remove_image": true}), check: func(t *testing.T, out map[string]any) {
+			assert.Nil(t, metadataOf(t, out)["image_url"])
+		}},
+		{name: "update_metadata", args: with(map[string]any{"remove_image": true}), check: func(t *testing.T, out map[string]any) {
+			assert.Equal(t, "Devil May Cry 3 (PT-BR)", metadataOf(t, out)["name"])
+		}},
+		{name: "update_metadata", args: torrent, wantErr: "nothing to update"},
+		{name: "update_metadata", args: with(map[string]any{"image_url": "https://example.com/a.png", "remove_image": true}), wantErr: "at most one"},
+		{name: "update_metadata", args: with(map[string]any{"image_url": "http://example.com/a.png"}), wantErr: "https"},
+		{name: "update_metadata", args: with(map[string]any{"image_url": "https://127.0.0.1/a.png"}), wantErr: "private address"},
+		{name: "update_metadata", args: with(map[string]any{"image_base64": "not base64!"}), wantErr: "not valid base64"},
+		{name: "update_metadata", args: with(map[string]any{"image_base64": base64.StdEncoding.EncodeToString([]byte("plain text"))}), wantErr: "JPEG, PNG"},
+		{name: "update_metadata", args: with(map[string]any{"name": "x", "image_position_y": 200}), wantErr: "image_position_y"},
+		{name: "update_metadata", args: with(map[string]any{"image_brightness": 5}), wantErr: "image_brightness"},
+		{name: "update_metadata", args: with(map[string]any{"name": strings.Repeat("a", 256)}), wantErr: "name must have"},
+		{name: "update_metadata", args: with(map[string]any{"release_date": strings.Repeat("1", 51)}), wantErr: "release_date"},
+		{name: "get_metadata", args: torrent, check: func(t *testing.T, out map[string]any) {
+			assert.Equal(t, "Devil May Cry 3 (PT-BR)", metadataOf(t, out)["name"], "rejected calls change nothing")
+		}},
+		{name: "get_metadata", args: map[string]any{"worker_id": f.workerID, "hash": ""}, wantErr: "required"},
+		{name: "get_metadata", args: map[string]any{"worker_id": "not-a-uuid", "hash": fixtureHash}, wantErr: "invalid"},
+	})
+}
+
+func TestMetadataToolsWithoutService(t *testing.T) {
+	session := connect(t, New(Dependencies{}), identity("user", entities.APITokenScopeWrite))
+	torrent := map[string]any{"worker_id": "00000000-0000-0000-0000-000000000001", "hash": fixtureHash}
+
+	runCalls(t, session, []toolCall{
+		{name: "get_metadata", args: torrent, wantErr: "not available"},
+		{name: "search_metadata", args: torrent, wantErr: "not available"},
+		{name: "refresh_metadata", args: torrent, wantErr: "not available"},
+		{name: "set_metadata", args: map[string]any{"worker_id": torrent["worker_id"], "hash": fixtureHash, "external_id": "1"}, wantErr: "not available"},
+		{name: "update_metadata", args: map[string]any{"worker_id": torrent["worker_id"], "hash": fixtureHash, "name": "x"}, wantErr: "not available"},
+	})
+}
+
+func TestDecodeImageRejectsOversizedPayloads(t *testing.T) {
+	_, err := decodeImage(strings.Repeat("A", (maxImageSize+16)*4/3))
+	assert.ErrorContains(t, err, "too large")
+}

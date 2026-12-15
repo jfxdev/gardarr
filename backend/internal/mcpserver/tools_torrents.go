@@ -29,8 +29,10 @@ type listTorrentsInput struct {
 	Category string `json:"category,omitempty" jsonschema:"only torrents in this category"`
 	Tag      string `json:"tag,omitempty" jsonschema:"only torrents carrying this tag"`
 	Search   string `json:"search,omitempty" jsonschema:"case-insensitive substring of the torrent name"`
-	Limit    int    `json:"limit,omitempty" jsonschema:"page size (default 50, max 500)"`
-	Offset   int    `json:"offset,omitempty"`
+	// HasMetadata is a pointer so that false filters instead of meaning "unset"
+	HasMetadata *bool `json:"has_metadata,omitempty" jsonschema:"true: only torrents with metadata (cover, description or provider entry); false: only torrents without"`
+	Limit       int   `json:"limit,omitempty" jsonschema:"page size (default 50, max 500)"`
+	Offset      int   `json:"offset,omitempty"`
 }
 
 type torrentSummary struct {
@@ -47,6 +49,16 @@ type torrentSummary struct {
 	UploadSpeed   int       `json:"upload_speed"`
 	Path          string    `json:"path"`
 	AddedAt       time.Time `json:"added_at"`
+	HasMetadata   bool      `json:"has_metadata"`
+	// Metadata is a short view of the torrent's metadata; get_metadata has all of it
+	Metadata *metadataSummary `json:"metadata,omitempty"`
+}
+
+type metadataSummary struct {
+	Name       string `json:"name,omitempty"`
+	Source     string `json:"source,omitempty"`
+	ExternalID string `json:"external_id,omitempty"`
+	HasImage   bool   `json:"has_image"`
 }
 
 type addTorrentInput struct {
@@ -107,7 +119,7 @@ func registerTorrentTools(r *registry) {
 
 	addTool(r, accessRead, &mcp.Tool{
 		Name:        "list_torrents",
-		Description: "List torrents across workers with optional filters. Returns a compact summary per torrent, newest first. download_speed and upload_speed are in bytes per second, size in bytes, progress a percentage from 0 to 100.",
+		Description: "List torrents across workers with optional filters. Returns a compact summary per torrent, newest first, with its metadata title and source when it has any. download_speed and upload_speed are in bytes per second, size in bytes, progress a percentage from 0 to 100.",
 	}, func(ctx context.Context, in listTorrentsInput) (any, error) {
 		var tasks []*entities.Task
 		workerErrors := map[string]string{}
@@ -148,7 +160,7 @@ func registerTorrentTools(r *registry) {
 
 	addTool(r, accessRead, &mcp.Tool{
 		Name:        "get_torrent",
-		Description: "Get full details of a torrent. network.download.speed and network.upload.speed are in bytes per second, network.*.amount and size in bytes, progress a percentage from 0 to 100.",
+		Description: "Get full details of a torrent, including its metadata (title, description, cover, source and external_id). network.download.speed and network.upload.speed are in bytes per second, network.*.amount and size in bytes, progress a percentage from 0 to 100.",
 	}, func(ctx context.Context, in torrentRef) (any, error) {
 		task, err := workers.GetWorkerTask(ctx, in.WorkerID, in.Hash)
 		if err != nil {
@@ -387,13 +399,16 @@ func filterTorrents(tasks []*entities.Task, in listTorrentsInput) []*entities.Ta
 		if search != "" && !strings.Contains(strings.ToLower(task.Name), search) {
 			continue
 		}
+		if in.HasMetadata != nil && hasMetadata(task.Metadata) != *in.HasMetadata {
+			continue
+		}
 		filtered = append(filtered, task)
 	}
 	return filtered
 }
 
 func summarize(task *entities.Task) torrentSummary {
-	return torrentSummary{
+	summary := torrentSummary{
 		WorkerID:      task.WorkerID.String(),
 		Hash:          task.Hash,
 		Name:          task.Name,
@@ -407,7 +422,17 @@ func summarize(task *entities.Task) torrentSummary {
 		UploadSpeed:   task.Network.Upload.Speed,
 		Path:          task.Path,
 		AddedAt:       task.CreatedAt,
+		HasMetadata:   hasMetadata(task.Metadata),
 	}
+	if task.Metadata != nil {
+		summary.Metadata = &metadataSummary{
+			Name:       task.Metadata.Name,
+			Source:     task.Metadata.Source,
+			ExternalID: task.Metadata.ExternalID,
+			HasImage:   task.Metadata.ImagePath != "",
+		}
+	}
+	return summary
 }
 
 func runBulkAction(ctx context.Context, r *registry, schema schemas.BulkTaskActionSchema) (any, error) {
