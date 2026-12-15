@@ -68,13 +68,13 @@ func TestToolVisibilityFollowsScopeAndRole(t *testing.T) {
 		{
 			name:       "read token sees only read tools",
 			identity:   identity("admin", entities.APITokenScopeRead),
-			present:    []string{"list_workers", "list_torrents", "get_torrent", "list_tags", "list_events", "list_schedules", "get_metadata", "search_metadata"},
-			notPresent: []string{"add_torrent", "torrent_action", "delete_torrents", "create_tag", "create_worker", "delete_worker", "set_metadata", "refresh_metadata", "update_metadata"},
+			present:    []string{"list_workers", "list_torrents", "get_torrent", "list_tags", "list_events", "list_schedules", "get_metadata", "search_metadata", "get_migration", "list_migrations"},
+			notPresent: []string{"add_torrent", "torrent_action", "delete_torrents", "create_tag", "create_worker", "delete_worker", "set_metadata", "refresh_metadata", "update_metadata", "migrate_torrent", "cancel_migration", "resume_migration"},
 		},
 		{
 			name:       "user write token has no admin tools",
 			identity:   identity("user", entities.APITokenScopeWrite),
-			present:    []string{"list_torrents", "add_torrent", "torrent_action", "delete_torrents", "create_tag", "create_category", "create_schedule", "set_metadata", "refresh_metadata", "update_metadata"},
+			present:    []string{"list_torrents", "add_torrent", "torrent_action", "delete_torrents", "create_tag", "create_category", "create_schedule", "set_metadata", "refresh_metadata", "update_metadata", "migrate_torrent", "cancel_migration", "resume_migration"},
 			notPresent: []string{"create_worker", "update_worker", "delete_worker", "set_worker_speed_limits", "set_worker_active_limits", "ban_peer"},
 		},
 		{

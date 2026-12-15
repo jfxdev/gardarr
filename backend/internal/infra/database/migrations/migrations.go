@@ -986,6 +986,16 @@ func Register(m *migration.Migrator) {
 				return nil
 			},
 		},
+		{
+			Version:     "053_create_torrent_migrations_table",
+			Description: "Cria a tabela das migrações de torrents entre workers",
+			Up: func(db *gorm.DB) error {
+				return db.AutoMigrate(&models.TorrentMigration{})
+			},
+			Down: func(db *gorm.DB) error {
+				return db.Migrator().DropTable(&models.TorrentMigration{})
+			},
+		},
 	})
 }
 

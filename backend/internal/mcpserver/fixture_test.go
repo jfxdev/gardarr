@@ -26,6 +26,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/services/settings"
 	"github.com/jfxdev/gardarr/internal/services/tag"
 	task_metadata "github.com/jfxdev/gardarr/internal/services/task_metadata"
+	"github.com/jfxdev/gardarr/internal/services/torrentmigration"
 	"github.com/jfxdev/gardarr/internal/services/workermanager"
 	"github.com/jfxdev/gardarr/pkg/torrentfile"
 	"github.com/stretchr/testify/require"
@@ -212,7 +213,11 @@ func newFixtureWithQBittorrent(t *testing.T, qbt *fakeQBittorrent) *fixture {
 	settingsSvc := settings.NewService(db)
 	require.NoError(t, settingsSvc.Initialize(context.Background()))
 
+	migrations := torrentmigration.NewService(db, workers)
+	t.Cleanup(migrations.Wait)
+
 	deps := Dependencies{
+		Migrations: migrations,
 		Workers:    workers,
 		Scheduler:  bandwidthscheduler.NewService(db, workers, settingsSvc, eventSvc),
 		Tags:       tag.NewService(db, workers),
