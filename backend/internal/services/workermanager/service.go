@@ -762,9 +762,9 @@ var validBulkTaskActions = map[string]struct{}{
 	"queue_bottom":     {},
 }
 
-// validateBulkTaskAction checks that schema.Action is a supported action and
+// ValidateBulkTaskAction checks that schema.Action is a supported action and
 // carries whatever extra fields that action requires.
-func validateBulkTaskAction(schema schemas.BulkTaskActionSchema) error {
+func ValidateBulkTaskAction(schema schemas.BulkTaskActionSchema) error {
 	switch schema.Action {
 	case "set_category":
 		if schema.Category == nil {
@@ -807,7 +807,7 @@ func groupBulkTaskHashesByWorker(items []schemas.BulkTaskItemSchema) map[string]
 }
 
 func (s *Service) BulkTaskAction(ctx context.Context, schema schemas.BulkTaskActionSchema) (*entities.BulkTaskActionResult, error) {
-	if err := validateBulkTaskAction(schema); err != nil {
+	if err := ValidateBulkTaskAction(schema); err != nil {
 		return nil, err
 	}
 

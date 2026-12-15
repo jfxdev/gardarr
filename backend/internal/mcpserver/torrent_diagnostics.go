@@ -21,7 +21,24 @@ type torrentDetailOutput struct {
 	GlobalLimits     entities.ShareLimits `json:"global_share_limits"`
 	StopReason       *string              `json:"stop_reason"`
 	StopLimit        *string              `json:"stop_limit"`
+	StopEvidence     *string              `json:"stop_evidence"`
 }
+
+// What qBittorrent's log shows about the current stop of a torrent. Only
+// limit_logged attributes the stop; no source available to Gardarr tells a
+// manual stop apart from another client's or a stop condition, so a stop is
+// never reported as manual.
+const (
+	// the latest entry for the torrent names a share limit and the stop
+	stopLimitLogged = "limit_logged"
+	// the latest entry is a plain stop or pause, which qBittorrent writes
+	// alike for the Web UI, API clients and stop conditions
+	stopPlainLogged = "stop_logged"
+	// no entry for the torrent since it was added or last active
+	stopNotLogged = "not_logged"
+	// the log could not be read, or the name does not identify the torrent
+	stopLogUnavailable = "log_unavailable"
+)
 
 func torrentDetails(ctx context.Context, workers *workermanager.Service, ref torrentRef, task *entities.Task) torrentDetailOutput {
 	result := torrentDetailOutput{
@@ -37,8 +54,8 @@ func torrentDetails(ctx context.Context, workers *workermanager.Service, ref tor
 
 	switch task.State {
 	case "STOPPED_DOWNLOAD", "PAUSED_DOWNLOAD", "STOPPED_UPLOAD", "PAUSED_UPLOAD":
-		reason := "unknown"
-		result.StopReason = &reason
+		reason, evidence := "unknown", stopLogUnavailable
+		result.StopReason, result.StopEvidence = &reason, &evidence
 		if task.LogName == "" {
 			return result
 		}
@@ -46,25 +63,30 @@ func torrentDetails(ctx context.Context, workers *workermanager.Service, ref tor
 		if err != nil {
 			return result
 		}
-		if limit := loggedStopLimit(task, logs); limit != "" {
-			reason = "limit_reached"
+		evidence = stopNotLogged
+		switch limit, plain := loggedStop(task, logs); {
+		case limit != "":
+			reason, evidence = "limit_reached", stopLimitLogged
 			result.StopLimit = &limit
+		case plain:
+			evidence = stopPlainLogged
 		}
 	}
 	return result
 }
 
-// qBittorrent emits a generic stop for manual stops and automatic ones.
+// qBittorrent emits a generic stop for manual stops and automatic ones, and
+// for a share limit it adds an entry naming the limit right after it.
 // Attribute a stop to a limit only when its own log names the limit and
-// action, with no later stop, resume or removal for the same name.
-func loggedStopLimit(task *entities.Task, logs []*qbt.LogEntry) string {
+// action, with no later stop, resume or removal for the same name. plain
+// reports that the latest entry is a generic stop or pause.
+func loggedStop(task *entities.Task, logs []*qbt.LogEntry) (limit string, plain bool) {
 	notBefore := task.CreatedAt
 	if task.LastActivity != nil && task.LastActivity.After(notBefore) {
 		notBefore = *task.LastActivity
 	}
 	torrentName := `Torrent: "` + task.LogName + `"`
 	var latest *qbt.LogEntry
-	limit := ""
 	for _, entry := range logs {
 		if entry == nil || latest != nil && entry.ID <= latest.ID || time.UnixMilli(entry.Timestamp).Before(notBefore) {
 			continue
@@ -76,6 +98,7 @@ func loggedStopLimit(task *entities.Task, logs []*qbt.LogEntry) string {
 		}
 		if prefix == "Torrent stopped." || prefix == "Torrent paused." || prefix == "Torrent resumed." || prefix == "Torrent removed." {
 			latest, limit = entry, ""
+			plain = prefix == "Torrent stopped." || prefix == "Torrent paused."
 			continue
 		}
 		if prefix, found = strings.CutSuffix(prefix, " Torrent stopped."); !found {
@@ -86,14 +109,14 @@ func loggedStopLimit(task *entities.Task, logs []*qbt.LogEntry) string {
 		}
 		switch prefix {
 		case "Torrent reached the share ratio limit.":
-			latest, limit = entry, "ratio"
+			latest, limit, plain = entry, "ratio", false
 		case "Torrent reached the seeding time limit.":
-			latest, limit = entry, "seeding_time"
+			latest, limit, plain = entry, "seeding_time", false
 		case "Torrent reached the inactive seeding time limit.":
-			latest, limit = entry, "inactive_seeding_time"
+			latest, limit, plain = entry, "inactive_seeding_time", false
 		case "Torrent reached the share limit(s).":
-			latest, limit = entry, "share_limits"
+			latest, limit, plain = entry, "share_limits", false
 		}
 	}
-	return limit
+	return limit, plain
 }

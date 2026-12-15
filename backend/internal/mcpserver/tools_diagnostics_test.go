@@ -132,39 +132,49 @@ func TestWorkerAndTorrentDiagnostics(t *testing.T) {
 			assert.Equal(t, limits, out["global_share_limits"])
 			assert.Equal(t, "limit_reached", out["stop_reason"])
 			assert.Equal(t, "seeding_time", out["stop_limit"])
+			assert.Equal(t, "limit_logged", out["stop_evidence"])
 		}},
 		{name: "get_torrent", args: map[string]any{"worker_id": f.workerID, "hash": "ddd"}, check: func(t *testing.T, out map[string]any) {
 			assert.Contains(t, out, "ratio_limit")
 			assert.Nil(t, out["ratio_limit"])
 			assert.Nil(t, out["stop_reason"])
+			assert.Nil(t, out["stop_evidence"])
 		}},
 	})
 	assert.Equal(t, 1, f.qbt.called("/api/v2/log/main"))
 }
 
-func TestLoggedStopLimit(t *testing.T) {
+func TestLoggedStop(t *testing.T) {
 	task := &entities.Task{LogName: "Example", CreatedAt: time.Unix(1700000000, 0)}
 	logged := func(id int, message string) *qbt.LogEntry {
 		return &qbt.LogEntry{ID: id, Timestamp: 1700000001000, Message: message}
 	}
 	ratio := logged(1, `Torrent reached the share ratio limit. Torrent paused. Torrent: "Example".`)
+	generic := logged(1, `Torrent stopped. Torrent: "Example"`)
 	for _, tc := range []struct {
-		name string
-		logs []*qbt.LogEntry
-		want string
+		name      string
+		logs      []*qbt.LogEntry
+		want      string
+		wantPlain bool
 	}{
-		{"ratio", []*qbt.LogEntry{ratio}, "ratio"},
-		{"inactive time", []*qbt.LogEntry{logged(1, `Torrent reached the inactive seeding time limit. Torrent stopped. Torrent: "Example".`)}, "inactive_seeding_time"},
-		{"combined limit", []*qbt.LogEntry{logged(1, `Torrent reached the share limit(s). Torrent stopped. Torrent: "Example".`)}, "share_limits"},
-		{"generic stop", []*qbt.LogEntry{logged(1, `Torrent stopped. Torrent: "Example"`)}, ""},
-		{"later stop", []*qbt.LogEntry{ratio, logged(2, `Torrent stopped. Torrent: "Example"`)}, ""},
-		{"later resume", []*qbt.LogEntry{logged(2, `Torrent resumed. Torrent: "Example"`), ratio}, ""},
-		{"another torrent", []*qbt.LogEntry{logged(3, `Torrent removed. Torrent: "Another Example"`), ratio}, "ratio"},
-		{"different action", []*qbt.LogEntry{logged(1, `Torrent reached the share ratio limit. Super seeding enabled. Torrent: "Example".`)}, ""},
-		{"predates torrent", []*qbt.LogEntry{{ID: 1, Timestamp: 1699999999999, Message: ratio.Message}}, ""},
+		{"ratio", []*qbt.LogEntry{ratio}, "ratio", false},
+		{"inactive time", []*qbt.LogEntry{logged(1, `Torrent reached the inactive seeding time limit. Torrent stopped. Torrent: "Example".`)}, "inactive_seeding_time", false},
+		{"combined limit", []*qbt.LogEntry{logged(1, `Torrent reached the share limit(s). Torrent stopped. Torrent: "Example".`)}, "share_limits", false},
+		{"generic stop", []*qbt.LogEntry{generic}, "", true},
+		{"generic pause", []*qbt.LogEntry{logged(1, `Torrent paused. Torrent: "Example"`)}, "", true},
+		// qBittorrent logs the generic stop first, then the limit
+		{"generic then limit", []*qbt.LogEntry{generic, logged(2, ratio.Message)}, "ratio", false},
+		{"later stop", []*qbt.LogEntry{ratio, logged(2, `Torrent stopped. Torrent: "Example"`)}, "", true},
+		{"later resume", []*qbt.LogEntry{logged(2, `Torrent resumed. Torrent: "Example"`), ratio}, "", false},
+		{"another torrent", []*qbt.LogEntry{logged(3, `Torrent removed. Torrent: "Another Example"`), ratio}, "ratio", false},
+		{"another torrent stopped", []*qbt.LogEntry{logged(3, `Torrent stopped. Torrent: "Another Example"`)}, "", false},
+		{"different action", []*qbt.LogEntry{logged(1, `Torrent reached the share ratio limit. Super seeding enabled. Torrent: "Example".`)}, "", false},
+		{"predates torrent", []*qbt.LogEntry{{ID: 1, Timestamp: 1699999999999, Message: ratio.Message}}, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, loggedStopLimit(task, tc.logs))
+			limit, plain := loggedStop(task, tc.logs)
+			assert.Equal(t, tc.want, limit)
+			assert.Equal(t, tc.wantPlain, plain)
 		})
 	}
 }
@@ -182,6 +192,7 @@ func TestTorrentStopWithUnavailableEvidence(t *testing.T) {
 			assert.EqualValues(t, 0, out["seeding_time_limit"])
 			assert.Equal(t, "unknown", out["stop_reason"])
 			assert.Nil(t, out["stop_limit"])
+			assert.Equal(t, "log_unavailable", out["stop_evidence"])
 			assert.Nil(t, out["global_share_limits"].(map[string]any)["ratio_limit"])
 		}},
 		{name: "get_worker", args: map[string]any{"worker_id": f.workerID}, check: func(t *testing.T, out map[string]any) {
