@@ -765,6 +765,53 @@ func (r *Repository) DeleteWorkerTags(worker *entities.Worker, tags []string) er
 	return client.DeleteTags(tags)
 }
 
+// ListWorkerTags returns every tag registered on the worker's qBittorrent
+// server by its exact name, including tags no torrent carries.
+func (r *Repository) ListWorkerTags(worker *entities.Worker) ([]string, error) {
+	client, err := r.getClient(worker)
+	if err != nil {
+		return nil, err
+	}
+
+	return client.GetTags()
+}
+
+// ListWorkerCategories returns every category registered on the worker's
+// qBittorrent server by its exact name. Torrents is left at zero.
+func (r *Repository) ListWorkerCategories(worker *entities.Worker) ([]entities.WorkerCategory, error) {
+	client, err := r.getClient(worker)
+	if err != nil {
+		return nil, err
+	}
+
+	categories, err := client.GetCategories()
+	if err != nil {
+		return nil, err
+	}
+
+	result := make([]entities.WorkerCategory, 0, len(categories))
+	for key, category := range categories {
+		name := category.Name
+		if name == "" {
+			name = key
+		}
+		result = append(result, entities.WorkerCategory{Name: name, SavePath: category.SavePath})
+	}
+	return result, nil
+}
+
+// RemoveWorkerCategories removes categories by their exact names from the
+// worker's qBittorrent server. Their torrents are left without a category;
+// no file is touched.
+func (r *Repository) RemoveWorkerCategories(worker *entities.Worker, names []string) error {
+	client, err := r.getClient(worker)
+	if err != nil {
+		return err
+	}
+
+	return client.RemoveCategories(names)
+}
+
 func (r *Repository) SetWorkerTaskCategory(worker *entities.Worker, taskID string, schema schemas.TaskSetCategorySchema) error {
 	client, err := r.getClient(worker)
 	if err != nil {

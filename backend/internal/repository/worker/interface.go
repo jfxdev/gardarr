@@ -42,6 +42,9 @@ type RepositoryInterface interface {
 	AddWorkerTaskTags(worker *entities.Worker, taskID string, tags []string) error
 	CreateWorkerTags(worker *entities.Worker, tags []string) error
 	DeleteWorkerTags(worker *entities.Worker, tags []string) error
+	ListWorkerTags(worker *entities.Worker) ([]string, error)
+	ListWorkerCategories(worker *entities.Worker) ([]entities.WorkerCategory, error)
+	RemoveWorkerCategories(worker *entities.Worker, names []string) error
 	SetWorkerTaskCategory(worker *entities.Worker, taskID string, schema schemas.TaskSetCategorySchema) error
 	ListWorkerTaskFiles(worker *entities.Worker, taskID string) ([]*entities.TaskFile, error)
 	SetWorkerTaskFilePriority(worker *entities.Worker, taskID string, schema schemas.TaskSetFilePrioritySchema) error
