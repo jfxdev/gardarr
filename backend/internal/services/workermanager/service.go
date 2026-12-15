@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -426,24 +427,24 @@ func (s *Service) CreateWorkerTaskFromFile(ctx context.Context, id string, fileN
 
 // resolveAddDirectory returns the save path for a new torrent. An explicit
 // directory wins. Without one, the first default directory of the Gardarr
-// category matching category (ignoring case, as for metadata) is used, as the
-// add dialog does. Otherwise the result is empty and qBittorrent decides: the
-// qBittorrent category path under automatic torrent management, or its
-// default save path. qBittorrent adds torrents in manual mode by default and
-// then ignores the category path, so leaving the directory empty put them in
-// the default save path.
+// category matching category (see matchAddCategory) is used, as the add dialog
+// does. Otherwise the result is empty and qBittorrent decides: the qBittorrent
+// category path under automatic torrent management, or its default save path.
+// qBittorrent adds torrents in manual mode by default and then ignores the
+// category path, so leaving the directory empty put them in the default save
+// path.
 func (s *Service) resolveAddDirectory(ctx context.Context, category, directory string) (string, error) {
 	if strings.TrimSpace(directory) != "" {
 		return directory, nil
 	}
-	name := strings.TrimSpace(category)
-	if name == "" {
+	if strings.TrimSpace(category) == "" {
 		return "", nil
 	}
-	found, err := s.categories.FindCategoryByName(ctx, name)
+	categories, err := s.categories.ListCategories(ctx)
 	if err != nil {
-		return "", fmt.Errorf("failed to read category %q: %w", name, err)
+		return "", fmt.Errorf("failed to read category %q: %w", category, err)
 	}
+	found := matchAddCategory(categories, category)
 	if found == nil {
 		return "", nil
 	}
@@ -453,6 +454,28 @@ func (s *Service) resolveAddDirectory(ctx context.Context, category, directory s
 		}
 	}
 	return "", nil
+}
+
+// matchAddCategory returns the Gardarr category named name: the exact name
+// first, then the name ignoring case, then ignoring case and surrounding
+// spaces on both sides, the first by name within each step. Nil when none.
+func matchAddCategory(categories []*entities.Category, name string) *entities.Category {
+	sorted := slices.Clone(categories)
+	slices.SortFunc(sorted, func(a, b *entities.Category) int { return strings.Compare(a.Name, b.Name) })
+	trimmed := strings.TrimSpace(name)
+	matchers := []func(string) bool{
+		func(candidate string) bool { return candidate == name },
+		func(candidate string) bool { return strings.EqualFold(candidate, name) },
+		func(candidate string) bool { return strings.EqualFold(strings.TrimSpace(candidate), trimmed) },
+	}
+	for _, matches := range matchers {
+		for _, category := range sorted {
+			if matches(category.Name) {
+				return category
+			}
+		}
+	}
+	return nil
 }
 
 func (s *Service) GetPreferences(ctx context.Context, worker *entities.Worker) (*entities.InstancePreferences, error) {

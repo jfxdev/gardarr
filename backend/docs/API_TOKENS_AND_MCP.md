@@ -109,7 +109,7 @@ Notes:
 - Torrent tags are returned trimmed, without empty entries, and torrent names as plain text: HTML entities that some sites put in magnet `dn` names (`&amp;`, `&#039;`) are decoded.
 - `add_torrent` accepts a magnet link or a base64-encoded `.torrent` file (max 5 MB). The save path follows the same rule as the add dialog and the REST endpoints (`POST /v1/worker/:id/task`, `POST /v1/worker/:id/task/file`):
   1. An explicit `directory` always wins.
-  2. Without one, Gardarr uses the first default directory of the Gardarr category named in `category` (**Categories → Default directories**), matched ignoring case and surrounding spaces. A `Games` category with `/data/downloads/games` sends a torrent added with `category: "Games"` there.
+  2. Without one, Gardarr uses the first default directory of the Gardarr category named in `category` (**Categories → Default directories**), matched by exact name first, then ignoring case, then ignoring case and surrounding spaces on both sides. A `Games` category with `/data/downloads/games` sends a torrent added with `category: "Games"` there.
   3. When the category has no default directory, or Gardarr does not manage it, the save path is sent empty and qBittorrent decides: the qBittorrent category's save path when automatic torrent management applies, otherwise its default save path. qBittorrent adds torrents in manual mode by default, so set a default directory on the Gardarr category to be sure where they land.
 
   The category is sent to qBittorrent as given. A storage error while reading the category fails the call before anything is added.

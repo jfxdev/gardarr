@@ -79,7 +79,7 @@ type addTorrentInput struct {
 	TorrentFileBase64 string   `json:"torrent_file_base64,omitempty" jsonschema:"base64-encoded .torrent file (max 5 MB)"`
 	FileName          string   `json:"file_name,omitempty" jsonschema:"name of the .torrent file"`
 	Category          string   `json:"category,omitempty"`
-	Directory         string   `json:"directory,omitempty" jsonschema:"save path; when omitted, the first default directory of the Gardarr category named in category (matched ignoring case), else qBittorrent decides"`
+	Directory         string   `json:"directory,omitempty" jsonschema:"save path; when omitted, the first default directory of the Gardarr category named in category (matched ignoring case and surrounding spaces), else qBittorrent decides"`
 	Tags              []string `json:"tags,omitempty"`
 }
 
