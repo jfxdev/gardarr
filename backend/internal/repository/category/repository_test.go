@@ -191,6 +191,74 @@ func TestRepositoryGetCategoryByName(t *testing.T) {
 	}
 }
 
+func TestRepositoryFindCategoryByName(t *testing.T) {
+	db := database.SetupTestDB(t, &models.Category{})
+	repo := NewRepository(db)
+	ctx := context.Background()
+
+	games, err := repo.CreateCategory(ctx, entities.Category{Name: "Games", MetadataSource: "tgdb"})
+	if err != nil {
+		t.Fatalf("Failed to create category: %v", err)
+	}
+	music, err := repo.CreateCategory(ctx, entities.Category{Name: "Música", MetadataSource: "none"})
+	if err != nil {
+		t.Fatalf("Failed to create category: %v", err)
+	}
+
+	tests := []struct {
+		name   string
+		lookup string
+		wantID string
+	}{
+		{name: "exact", lookup: "Games", wantID: games.ID},
+		{name: "lower case", lookup: "games", wantID: games.ID},
+		{name: "upper case", lookup: "GAMES", wantID: games.ID},
+		{name: "non-ASCII case", lookup: "MÚSICA", wantID: music.ID},
+		{name: "missing", lookup: "movies"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			found, err := repo.FindCategoryByName(ctx, tt.lookup)
+			if err != nil {
+				t.Fatalf("FindCategoryByName(%q) failed: %v", tt.lookup, err)
+			}
+			if tt.wantID == "" {
+				if found != nil {
+					t.Fatalf("expected no category, got %q", found.Name)
+				}
+				return
+			}
+			if found == nil || found.ID != tt.wantID {
+				t.Fatalf("expected category %s, got %#v", tt.wantID, found)
+			}
+		})
+	}
+
+	// A category that differs only in case wins when it matches exactly
+	lower, err := repo.CreateCategory(ctx, entities.Category{Name: "games", MetadataSource: "none"})
+	if err != nil {
+		t.Fatalf("Failed to create category: %v", err)
+	}
+	for lookup, wantID := range map[string]string{"games": lower.ID, "Games": games.ID} {
+		found, err := repo.FindCategoryByName(ctx, lookup)
+		if err != nil || found == nil || found.ID != wantID {
+			t.Errorf("FindCategoryByName(%q) = %#v, %v; want %s", lookup, found, err, wantID)
+		}
+	}
+}
+
+func TestRepositoryFindCategoryByNameStorageError(t *testing.T) {
+	db := database.SetupTestDB(t, &models.Category{})
+	repo := NewRepository(db)
+	if err := db.DB.Migrator().DropTable(&models.Category{}); err != nil {
+		t.Fatalf("Failed to drop table: %v", err)
+	}
+
+	if _, err := repo.FindCategoryByName(context.Background(), "Games"); err == nil {
+		t.Fatal("expected a storage error")
+	}
+}
+
 func TestRepositoryUpdateCategory(t *testing.T) {
 	db := database.SetupTestDB(t, &models.Category{})
 	repo := NewRepository(db)

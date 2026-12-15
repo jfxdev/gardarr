@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 
@@ -125,6 +126,7 @@ func minimalTorrentInfoHash() string {
 
 type fixture struct {
 	server   *Server
+	db       *database.Database
 	deps     Dependencies
 	qbt      *fakeQBittorrent
 	workerID string
@@ -156,8 +158,8 @@ func newFixture(t *testing.T) *fixture {
 
 	metadata, err := task_metadata.NewService(db, "", t.TempDir(), task_metadata.NewMetadataProviderRegistry(
 		&fakeMetadataProvider{name: "tgdb", results: []task_metadata.MetadataProviderSearchResult{
-			{ID: "1", Title: "First Match", ReleaseDate: "2005-02-17", Description: "first"},
-			{ID: "2", Title: "Second Match", ReleaseDate: "2006-03-01", Description: "second"},
+			{ID: "1", Title: "First Match", ReleaseDate: "2005-02-17", Description: "first", Platform: "PC"},
+			{ID: "2", Title: "Second Match", ReleaseDate: "2006-03-01", Description: fixtureLongDescription},
 		}},
 		&fakeMetadataProvider{name: "tmdb"},
 	))
@@ -174,7 +176,7 @@ func newFixture(t *testing.T) *fixture {
 		Events:     eventSvc,
 		Metadata:   metadata,
 	}
-	return &fixture{server: New(deps), deps: deps, qbt: qbt, workerID: worker.UUID.String(), events: eventSvc}
+	return &fixture{server: New(deps), db: db, deps: deps, qbt: qbt, workerID: worker.UUID.String(), events: eventSvc}
 }
 
 func (f *fixture) recordEvent(t *testing.T) string {
@@ -185,6 +187,9 @@ func (f *fixture) recordEvent(t *testing.T) string {
 	require.NoError(t, f.events.Record(context.Background(), event))
 	return event.UUID.String()
 }
+
+// fixtureLongDescription is longer than search results show
+var fixtureLongDescription = strings.Repeat("é", 600)
 
 // fakeMetadataProvider answers every search with results and resolves their
 // IDs. Results carry no image, so applying one never reaches the network.

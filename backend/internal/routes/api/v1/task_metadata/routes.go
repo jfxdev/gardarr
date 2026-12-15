@@ -506,7 +506,14 @@ func (m *Module) searchProvider(c *gin.Context) {
 		results, err = m.service.SearchProvider(c.Request.Context(), provider, query)
 	}
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		switch {
+		case errors.Is(err, task_metadata_service.ErrProviderNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		case errors.Is(err, task_metadata_service.ErrProviderUnavailable):
+			c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+		default:
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		}
 		return
 	}
 
@@ -565,6 +572,8 @@ func (m *Module) applyProvider(c *gin.Context) {
 			c.JSON(http.StatusNotFound, gin.H{"error": applyProviderMetadataError, "reason": err.Error()})
 		case errors.Is(err, apierrors.ErrInvalidInput):
 			c.JSON(http.StatusBadRequest, gin.H{"error": applyProviderMetadataError, "reason": err.Error()})
+		case errors.Is(err, task_metadata_service.ErrProviderUnavailable):
+			c.JSON(http.StatusBadGateway, gin.H{"error": applyProviderMetadataError, "reason": err.Error()})
 		default:
 			c.JSON(http.StatusInternalServerError, gin.H{"error": applyProviderMetadataError, "reason": err.Error()})
 		}

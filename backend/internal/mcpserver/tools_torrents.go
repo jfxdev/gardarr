@@ -39,6 +39,7 @@ type torrentSummary struct {
 	WorkerID      string    `json:"worker_id"`
 	Hash          string    `json:"hash"`
 	Name          string    `json:"name"`
+	DisplayName   string    `json:"display_name"`
 	State         string    `json:"state"`
 	Category      string    `json:"category,omitempty"`
 	Tags          []string  `json:"tags,omitempty"`
@@ -50,12 +51,12 @@ type torrentSummary struct {
 	Path          string    `json:"path"`
 	AddedAt       time.Time `json:"added_at"`
 	HasMetadata   bool      `json:"has_metadata"`
-	// Metadata is a short view of the torrent's metadata; get_metadata has all of it
+	// Metadata is a short view of the torrent's metadata, present exactly when
+	// HasMetadata is true; get_metadata has all of it
 	Metadata *metadataSummary `json:"metadata,omitempty"`
 }
 
 type metadataSummary struct {
-	Name       string `json:"name,omitempty"`
 	Source     string `json:"source,omitempty"`
 	ExternalID string `json:"external_id,omitempty"`
 	HasImage   bool   `json:"has_image"`
@@ -119,7 +120,7 @@ func registerTorrentTools(r *registry) {
 
 	addTool(r, accessRead, &mcp.Tool{
 		Name:        "list_torrents",
-		Description: "List torrents across workers with optional filters. Returns a compact summary per torrent, newest first, with its metadata title and source when it has any. download_speed and upload_speed are in bytes per second, size in bytes, progress a percentage from 0 to 100.",
+		Description: "List torrents across workers with optional filters. Returns a compact summary per torrent, newest first, with the display_name Gardarr shows (the metadata title, or the torrent name) and, when has_metadata is true (a cover, description or provider entry), a metadata summary with its source. download_speed and upload_speed are in bytes per second, size in bytes, progress a percentage from 0 to 100.",
 	}, func(ctx context.Context, in listTorrentsInput) (any, error) {
 		var tasks []*entities.Task
 		workerErrors := map[string]string{}
@@ -424,9 +425,13 @@ func summarize(task *entities.Task) torrentSummary {
 		AddedAt:       task.CreatedAt,
 		HasMetadata:   hasMetadata(task.Metadata),
 	}
-	if task.Metadata != nil {
+	// The UI shows the metadata title, or the torrent name without one
+	summary.DisplayName = task.Name
+	if task.Metadata != nil && task.Metadata.Name != "" {
+		summary.DisplayName = task.Metadata.Name
+	}
+	if summary.HasMetadata {
 		summary.Metadata = &metadataSummary{
-			Name:       task.Metadata.Name,
 			Source:     task.Metadata.Source,
 			ExternalID: task.Metadata.ExternalID,
 			HasImage:   task.Metadata.ImagePath != "",

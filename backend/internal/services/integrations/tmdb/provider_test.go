@@ -3,12 +3,14 @@ package tmdb
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"testing"
 
 	"github.com/jfxdev/gardarr/internal/infra/database"
 	"github.com/jfxdev/gardarr/internal/models"
 	cryptoService "github.com/jfxdev/gardarr/internal/services/crypto"
 	integrationService "github.com/jfxdev/gardarr/internal/services/integration"
+	taskmetadata "github.com/jfxdev/gardarr/internal/services/task_metadata"
 	tmdbclient "github.com/jfxdev/gardarr/internal/services/tmdb"
 	"github.com/jfxdev/gardarr/pkg/gen"
 )
@@ -166,7 +168,37 @@ func TestParseCompositeID(t *testing.T) {
 func TestMetadataProviderResolveRejectsInvalidID(t *testing.T) {
 	provider := setupTMDBProvider(t)
 
-	if _, err := provider.Resolve(context.Background(), "invalid"); err == nil {
-		t.Fatal("expected error for invalid composite id")
+	_, err := provider.Resolve(context.Background(), "invalid")
+	if !errors.Is(err, taskmetadata.ErrProviderSelectionNotFound) {
+		t.Fatalf("expected ErrProviderSelectionNotFound for invalid composite id, got %v", err)
+	}
+}
+
+func TestResolveErrorClassifiesFailures(t *testing.T) {
+	notFound := resolveError("movie:999999999", tmdbclient.ErrNotFound)
+	if !errors.Is(notFound, taskmetadata.ErrProviderSelectionNotFound) || errors.Is(notFound, taskmetadata.ErrProviderUnavailable) {
+		t.Errorf("unknown id: got %v, want only ErrProviderSelectionNotFound", notFound)
+	}
+	if notFound.Error() != "provider selection not found: tmdb has no movie:999999999" {
+		t.Errorf("unexpected message %q", notFound.Error())
+	}
+
+	failed := resolveError("movie:603", errors.New("tmdb returned HTTP 503"))
+	if !errors.Is(failed, taskmetadata.ErrProviderUnavailable) || errors.Is(failed, taskmetadata.ErrProviderSelectionNotFound) {
+		t.Errorf("failed request: got %v, want only ErrProviderUnavailable", failed)
+	}
+}
+
+func TestMetadataProviderWithoutAPIKeyIsUnavailable(t *testing.T) {
+	provider := setupTMDBProvider(t)
+	if _, err := provider.configService.UpdateProvider(context.Background(), integrationService.MetadataSourceTMDB, false, ""); err != nil {
+		t.Fatalf("failed to clear provider key: %v", err)
+	}
+
+	if _, err := provider.Search(context.Background(), "x"); !errors.Is(err, taskmetadata.ErrProviderUnavailable) {
+		t.Errorf("Search without key = %v, want ErrProviderUnavailable", err)
+	}
+	if _, err := provider.Resolve(context.Background(), "movie:603"); !errors.Is(err, taskmetadata.ErrProviderUnavailable) {
+		t.Errorf("Resolve without key = %v, want ErrProviderUnavailable", err)
 	}
 }

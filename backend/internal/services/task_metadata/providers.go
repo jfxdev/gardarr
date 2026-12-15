@@ -3,12 +3,18 @@ package task_metadata
 import (
 	"context"
 	"errors"
+	"sort"
 )
 
 var (
-	ErrProviderNotFound          = errors.New("provider not found")
+	ErrProviderNotFound = errors.New("provider not found")
+	// ErrProviderSelectionNotFound means the provider has no entry with the
+	// requested ID: a caller mistake, unlike ErrProviderUnavailable.
 	ErrProviderSelectionNotFound = errors.New("provider selection not found")
 	ErrProviderImageInvalid      = errors.New("invalid provider image")
+	// ErrProviderUnavailable wraps failures of the provider itself: an
+	// unexpected HTTP status, a network error or a missing API key.
+	ErrProviderUnavailable = errors.New("provider request failed")
 )
 
 type MetadataProviderSearchResult struct {
@@ -18,6 +24,8 @@ type MetadataProviderSearchResult struct {
 	Description string `json:"description,omitempty"`
 	ImageID     string `json:"image_id,omitempty"`
 	ImageURL    string `json:"image_url,omitempty"`
+	// Platform is the system the entry was released on (TGDB only), e.g. "PC"
+	Platform string `json:"platform,omitempty"`
 }
 
 type MetadataProviderSelection struct {
@@ -62,4 +70,14 @@ func NewMetadataProviderRegistry(providers ...MetadataProvider) *MetadataProvide
 func (r *MetadataProviderRegistry) Get(provider string) (MetadataProvider, bool) {
 	result, ok := r.providers[provider]
 	return result, ok
+}
+
+// Names returns the registered provider names in alphabetical order
+func (r *MetadataProviderRegistry) Names() []string {
+	names := make([]string, 0, len(r.providers))
+	for name := range r.providers {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
 }

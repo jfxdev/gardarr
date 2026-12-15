@@ -855,8 +855,14 @@ func (s *Service) modelToEntity(model *models.TaskMetadata) *entities.TaskMetada
 		ImageBrightness: model.ImageBrightness,
 		Source:          model.Source,
 		ExternalID:      model.ExternalID,
+		ImageSource:     models.ImageSourceOf(model.TaskHash, model.ImagePath),
 		CreatedAt:       model.CreatedAt,
 		UpdatedAt:       model.UpdatedAt,
+	}
+	// Metadata applied before the source column existed (migration 052) still
+	// names its provider in the cover file name; the entry ID is unknown.
+	if entity.Source == "" && entity.ImageSource != "" && entity.ImageSource != models.ImageSourceManual {
+		entity.Source = entity.ImageSource
 	}
 
 	// Generate URLs if image exists
@@ -869,31 +875,67 @@ func (s *Service) modelToEntity(model *models.TaskMetadata) *entities.TaskMetada
 	return entity
 }
 
-func (s *Service) GetProviderStatus(ctx context.Context, providerName string) (*MetadataProviderStatus, error) {
+// lookupProvider returns the provider registered as providerName; the error
+// names the registered providers so a caller can correct the request.
+func (s *Service) lookupProvider(providerName string) (MetadataProvider, error) {
 	provider, ok := s.providerRegistry.Get(providerName)
 	if !ok {
-		return nil, ErrProviderNotFound
+		return nil, fmt.Errorf("%w: %q (available: %s)", ErrProviderNotFound, providerName, strings.Join(s.providerRegistry.Names(), ", "))
+	}
+	return provider, nil
+}
+
+func (s *Service) GetProviderStatus(ctx context.Context, providerName string) (*MetadataProviderStatus, error) {
+	provider, err := s.lookupProvider(providerName)
+	if err != nil {
+		return nil, err
 	}
 
 	return provider.Status(ctx)
 }
 
 func (s *Service) SearchProvider(ctx context.Context, providerName string, query string) ([]MetadataProviderSearchResult, error) {
-	provider, ok := s.providerRegistry.Get(providerName)
-	if !ok {
-		return nil, ErrProviderNotFound
+	provider, err := s.lookupProvider(providerName)
+	if err != nil {
+		return nil, err
 	}
 
 	return provider.Search(ctx, query)
+}
+
+// SearchProviderForYear searches providerName for query and, when year is set,
+// moves the results released that year to the front, keeping the provider's
+// order otherwise. Provider title searches have no year parameter (TMDB's
+// multi-search and TGDB's ByGameName), and a year inside the query makes them
+// miss, so the year is applied to the results instead.
+func (s *Service) SearchProviderForYear(ctx context.Context, providerName, query, year string) ([]MetadataProviderSearchResult, error) {
+	results, err := s.SearchProvider(ctx, providerName, query)
+	if err != nil || year == "" {
+		return results, err
+	}
+	return preferYear(results, year), nil
+}
+
+func preferYear(results []MetadataProviderSearchResult, year string) []MetadataProviderSearchResult {
+	ordered := make([]MetadataProviderSearchResult, 0, len(results))
+	var others []MetadataProviderSearchResult
+	for _, result := range results {
+		if strings.HasPrefix(strings.TrimSpace(result.ReleaseDate), year) {
+			ordered = append(ordered, result)
+		} else {
+			others = append(others, result)
+		}
+	}
+	return append(ordered, others...)
 }
 
 // GetProviderImage retrieves a provider-owned image through Gardarr so browser
 // clients do not have to embed third-party CDN resources. Provider host and
 // response validation are shared with the image persistence flow below.
 func (s *Service) GetProviderImage(ctx context.Context, providerName string, imageID string) ([]byte, string, error) {
-	provider, ok := s.providerRegistry.Get(providerName)
-	if !ok {
-		return nil, "", ErrProviderNotFound
+	provider, err := s.lookupProvider(providerName)
+	if err != nil {
+		return nil, "", err
 	}
 
 	imageID = strings.TrimSpace(imageID)
@@ -915,9 +957,10 @@ func (s *Service) GetProviderImage(ctx context.Context, providerName string, ima
 }
 
 // SearchProviderAuto turns a release name into the most useful provider query
-// before delegating to the existing provider abstraction.
+// and year before delegating to the existing provider abstraction.
 func (s *Service) SearchProviderAuto(ctx context.Context, providerName string, rawName string) ([]MetadataProviderSearchResult, error) {
-	return s.SearchProvider(ctx, providerName, releaseparse.Parse(rawName).SearchQuery())
+	query, year := AutoSearch(rawName)
+	return s.SearchProviderForYear(ctx, providerName, query, year)
 }
 
 // ParseRelease previews deterministic release-name suggestions from a raw
@@ -956,9 +999,9 @@ func (s *Service) ApplyProviderSelectionWithFallback(
 	fallback *MetadataProviderSelection,
 ) (*ApplyProviderSelectionResult, error) {
 	slog.Info("applying provider metadata", "provider", providerName, "task_hash", taskHash, "selection_id", selectionID, "has_fallback", fallback != nil)
-	provider, ok := s.providerRegistry.Get(providerName)
-	if !ok {
-		return nil, ErrProviderNotFound
+	provider, err := s.lookupProvider(providerName)
+	if err != nil {
+		return nil, err
 	}
 
 	if err := validateTaskHash(taskHash); err != nil {

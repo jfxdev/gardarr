@@ -12,6 +12,8 @@ func TestParse(t *testing.T) {
 		{"series episode", "The.Last.of.Us.S01E04.1080p.WEB-DL.x264.DUAL-GRP", "The Last of Us", "", "01", "04", "1080p", "web-dl", "x264", "", "dual", "", "GRP", ReleaseTypeSeries, ConfidenceHigh},
 		{"x episode", "Show.Name.1x04.720p.HDTV.AAC", "Show Name", "", "1", "04", "720p", "hdtv", "", "aac", "", "", "", ReleaseTypeSeries, ConfidenceHigh},
 		{"edition", "Movie.2024.Directors.Cut.WEBRip.HEVC.Atmos", "Movie", "2024", "", "", "", "webrip", "hevc", "atmos", "", "directors cut", "", ReleaseTypeMovie, ConfidenceHigh},
+		{"year-like title number", "Blade.Runner.2049.2017.1080p.BluRay.x264-GRP", "Blade Runner 2049", "2017", "", "", "1080p", "bluray", "x264", "", "", "", "GRP", ReleaseTypeMovie, ConfidenceHigh},
+		{"title year without release year", "Blade Runner 2049", "Blade Runner", "2049", "", "", "", "", "", "", "", "", "", ReleaseTypeMovie, ConfidenceMedium},
 		{"plain", "A Simple Title", "A Simple Title", "", "", "", "", "", "", "", "", "", "", ReleaseTypeMovie, ConfidenceMedium},
 		{"empty", "", "", "", "", "", "", "", "", "", "", "", "", ReleaseTypeMovie, ConfidenceLow},
 	}

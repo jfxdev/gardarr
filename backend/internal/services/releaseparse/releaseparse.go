@@ -143,8 +143,8 @@ func Parse(raw string) Result {
 	}
 
 	result.Group = extractGroup(decodedRaw, fansubGroup)
-	if match := yearRE.FindString(input); match != "" {
-		result.Year = match
+	if index, _ := releaseYear(input); index != nil {
+		result.Year = input[index[0]:index[1]]
 	}
 	result.Season, result.Episode = extractSeasonEpisode(input)
 
@@ -434,17 +434,44 @@ func normalize(raw string) string {
 
 // titleCutRegexes are always-reliable metadata markers: wherever the
 // earliest one starts, the release title ends.
-var titleCutRegexes = []*regexp.Regexp{yearRE, seasonRE, xEpisodeRE, seasonWordRE, resolutionRE, sourceRE, codecRE, audioRE, languageRE, editionRE, hdrRE, formatRE, versionMarkerRE, gameMarkerRE, audiobookMarkerRE, comicMarkerRE, courseMarkerRE, datasetMarkerRE, romMarkerRE, romPlatformRE, podcastMarkerRE, animeMarkerRE, regionRE, providerRE, packageRE}
+var titleCutRegexes = []*regexp.Regexp{seasonRE, xEpisodeRE, seasonWordRE, resolutionRE, sourceRE, codecRE, audioRE, languageRE, editionRE, hdrRE, formatRE, versionMarkerRE, gameMarkerRE, audiobookMarkerRE, comicMarkerRE, courseMarkerRE, datasetMarkerRE, romMarkerRE, romPlatformRE, podcastMarkerRE, animeMarkerRE, regionRE, providerRE, packageRE}
 
 // titleCutRegexesWeak (bare "Episode/Volume/Issue N") only count as a title
 // boundary when the release has no video signal — see hasVideoSignal in
 // Parse for why they are ambiguous otherwise.
 var titleCutRegexesWeak = []*regexp.Regexp{podcastEpisodeRE, volumeRE, issueRE}
 
+// releaseYear locates the release year in input and where the run of
+// year-like numbers ending with it starts. A year-like number directly
+// followed by another one belongs to the title ("Blade Runner 2049 2017"), so
+// the release year is the last number of such a run.
+func releaseYear(input string) (index []int, runStart int) {
+	matches := yearRE.FindAllStringIndex(input, -1)
+	for i, match := range matches {
+		if i == 0 || strings.TrimSpace(input[matches[i-1][1]:match[0]]) != "" {
+			runStart = match[0]
+		}
+		if i+1 < len(matches) && strings.TrimSpace(input[match[1]:matches[i+1][0]]) == "" {
+			continue
+		}
+		return match, runStart
+	}
+	return nil, 0
+}
+
 func titleBeforeMetadata(input string, hasVideoSignal bool) string {
-	positions := make([]int, 0, len(titleCutRegexes)+len(titleCutRegexesWeak))
+	positions := make([]int, 0, len(titleCutRegexes)+len(titleCutRegexesWeak)+1)
+	// The release year is a cut like titleCutRegexes, found apart so that
+	// year-like numbers of the title before it are not cuts either
+	yearIndex, titleYearsStart := releaseYear(input)
+	if yearIndex != nil {
+		positions = append(positions, yearIndex[0])
+	}
+	inTitleYears := func(position int) bool {
+		return yearIndex != nil && position >= titleYearsStart && position < yearIndex[0]
+	}
 	for _, re := range titleCutRegexes {
-		if index := re.FindStringIndex(input); index != nil {
+		if index := re.FindStringIndex(input); index != nil && !inTitleYears(index[0]) {
 			positions = append(positions, index[0])
 		}
 	}

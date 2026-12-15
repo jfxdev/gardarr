@@ -2,7 +2,9 @@ package tgdb
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	integrationService "github.com/jfxdev/gardarr/internal/services/integration"
@@ -41,7 +43,7 @@ func (p *MetadataProvider) Search(ctx context.Context, query string) ([]taskmeta
 	}
 	results, err := client.SearchGames(ctx, query)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: tgdb search: %v", taskmetadata.ErrProviderUnavailable, err)
 	}
 
 	items := make([]taskmetadata.MetadataProviderSearchResult, 0, len(results.Data.Games))
@@ -55,6 +57,7 @@ func (p *MetadataProvider) Search(ctx context.Context, query string) ([]taskmeta
 			Description: selection.Description,
 			ImageID:     selection.ImageID,
 			ImageURL:    selection.ImageURL,
+			Platform:    results.Include.Platform.Name(game.Platform),
 		})
 	}
 
@@ -62,6 +65,10 @@ func (p *MetadataProvider) Search(ctx context.Context, query string) ([]taskmeta
 }
 
 func (p *MetadataProvider) Resolve(ctx context.Context, id string) (*taskmetadata.MetadataProviderSelection, error) {
+	if gameID, err := strconv.Atoi(id); err != nil || gameID <= 0 {
+		return nil, fmt.Errorf("%w: %q is not a tgdb game id (a positive number)", taskmetadata.ErrProviderSelectionNotFound, id)
+	}
+
 	client, err := p.client(ctx)
 	if err != nil {
 		return nil, err
@@ -69,14 +76,22 @@ func (p *MetadataProvider) Resolve(ctx context.Context, id string) (*taskmetadat
 
 	results, err := client.GetGameByID(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, resolveError(id, err)
 	}
-
 	if results == nil || len(results.Data.Games) == 0 {
-		return nil, taskmetadata.ErrProviderSelectionNotFound
+		return nil, resolveError(id, tgdbclient.ErrNotFound)
 	}
 
 	return buildSelection(results.Data.Games[0], results.Include.Boxart), nil
+}
+
+// resolveError tells an ID TGDB does not know (a caller mistake) apart from a
+// failing TGDB request.
+func resolveError(id string, err error) error {
+	if errors.Is(err, tgdbclient.ErrNotFound) {
+		return fmt.Errorf("%w: tgdb has no game with id %s", taskmetadata.ErrProviderSelectionNotFound, id)
+	}
+	return fmt.Errorf("%w: tgdb lookup of game %s: %v", taskmetadata.ErrProviderUnavailable, id, err)
 }
 
 func (p *MetadataProvider) AllowedImageHosts() []string {
@@ -105,7 +120,7 @@ func (p *MetadataProvider) client(ctx context.Context) (*tgdbclient.Client, erro
 		return nil, err
 	}
 	if key == "" {
-		return nil, fmt.Errorf("provider is not active")
+		return nil, fmt.Errorf("%w: tgdb has no API key configured", taskmetadata.ErrProviderUnavailable)
 	}
 
 	return tgdbclient.NewClient(key), nil

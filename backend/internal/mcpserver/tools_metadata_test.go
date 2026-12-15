@@ -50,8 +50,9 @@ func TestMetadataTools(t *testing.T) {
 		}},
 	})
 
-	// The fixture torrent is in category "linux"; give it a metadata source
-	_, err := f.deps.Categories.CreateCategory(context.Background(), entities.Category{Name: "linux", MetadataSource: "tgdb", ReleaseType: "software"})
+	// The fixture torrent is in qBittorrent category "linux"; the Gardarr
+	// category matches it ignoring case and gives it a metadata source
+	_, err := f.deps.Categories.CreateCategory(context.Background(), entities.Category{Name: "Linux", MetadataSource: "tgdb", ReleaseType: "software"})
 	require.NoError(t, err)
 
 	runCalls(t, session, []toolCall{
@@ -61,9 +62,16 @@ func TestMetadataTools(t *testing.T) {
 		{name: "search_metadata", args: torrent, check: func(t *testing.T, out map[string]any) {
 			assert.Equal(t, "tgdb", out["provider"])
 			assert.NotEmpty(t, out["query"])
+			assert.NotContains(t, out, "year", "the fixture name has no year")
 			results := out["results"].([]any)
 			require.Len(t, results, 2)
-			assert.Equal(t, "1", results[0].(map[string]any)["id"])
+			first, second := results[0].(map[string]any), results[1].(map[string]any)
+			assert.Equal(t, "1", first["id"])
+			assert.Equal(t, "PC", first["platform"])
+			assert.NotContains(t, second, "platform")
+			description := second["description"].(string)
+			assert.Len(t, []rune(description), 500, "long descriptions are cut")
+			assert.True(t, strings.HasSuffix(description, "…"), description)
 		}},
 		{name: "search_metadata", args: with(map[string]any{"query": "devil may cry 3"}), check: func(t *testing.T, out map[string]any) {
 			assert.Equal(t, "devil may cry 3", out["query"])
@@ -88,6 +96,7 @@ func TestMetadataTools(t *testing.T) {
 			assert.Equal(t, "Second Match", metadata["name"])
 			assert.Equal(t, "2006-03-01", metadata["release_date"])
 			assert.Equal(t, "2", metadata["external_id"])
+			assert.Equal(t, fixtureLongDescription, metadata["description"], "the applied entry keeps the full description")
 		}},
 		{name: "set_metadata", args: with(map[string]any{"external_id": " "}), wantErr: "external_id is required"},
 		{name: "set_metadata", args: with(map[string]any{"external_id": "99"}), wantErr: "provider selection not found"},
@@ -118,6 +127,8 @@ func TestMetadataTools(t *testing.T) {
 			metadata := metadataOf(t, out)
 			assert.True(t, strings.HasPrefix(metadata["image_url"].(string), "/media/"), metadata["image_url"])
 			assert.EqualValues(t, 30, metadata["image_position_y"])
+			assert.Equal(t, "manual", metadata["image_source"], "a cover sent by hand is marked manual")
+			assert.Equal(t, "tgdb", metadata["source"], "the other fields still name their provider entry")
 		}},
 		{name: "list_torrents", args: map[string]any{}, check: func(t *testing.T, out map[string]any) {
 			summary := out["torrents"].([]any)[0].(map[string]any)
@@ -125,6 +136,7 @@ func TestMetadataTools(t *testing.T) {
 		}},
 		{name: "update_metadata", args: with(map[string]any{"remove_image": true}), check: func(t *testing.T, out map[string]any) {
 			assert.Nil(t, metadataOf(t, out)["image_url"])
+			assert.Nil(t, metadataOf(t, out)["image_source"])
 		}},
 		{name: "update_metadata", args: with(map[string]any{"remove_image": true}), check: func(t *testing.T, out map[string]any) {
 			assert.Equal(t, "Devil May Cry 3 (PT-BR)", metadataOf(t, out)["name"])
@@ -145,6 +157,76 @@ func TestMetadataTools(t *testing.T) {
 		{name: "get_metadata", args: map[string]any{"worker_id": f.workerID, "hash": ""}, wantErr: "required"},
 		{name: "get_metadata", args: map[string]any{"worker_id": "not-a-uuid", "hash": fixtureHash}, wantErr: "invalid"},
 	})
+}
+
+func TestHasMetadataMatchesTheListSummary(t *testing.T) {
+	f := newFixture(t)
+	session := connect(t, f.server, identity("user", entities.APITokenScopeWrite))
+	torrent := map[string]any{"worker_id": f.workerID, "hash": fixtureHash}
+	onlyTorrent := func(t *testing.T, out map[string]any) map[string]any {
+		t.Helper()
+		torrents := out["torrents"].([]any)
+		require.Len(t, torrents, 1)
+		return torrents[0].(map[string]any)
+	}
+
+	runCalls(t, session, []toolCall{
+		{name: "list_torrents", args: map[string]any{}, check: func(t *testing.T, out map[string]any) {
+			assert.Equal(t, "Ubuntu & Debian ISO", onlyTorrent(t, out)["display_name"], "without a title the torrent name is shown")
+		}},
+		{name: "update_metadata", args: map[string]any{"worker_id": f.workerID, "hash": fixtureHash, "name": "Ubuntu"}},
+		{name: "get_metadata", args: torrent, check: func(t *testing.T, out map[string]any) {
+			assert.Equal(t, false, out["has_metadata"], "a display title alone is not metadata")
+		}},
+		{name: "list_torrents", args: map[string]any{"has_metadata": false}, check: func(t *testing.T, out map[string]any) {
+			summary := onlyTorrent(t, out)
+			assert.Equal(t, "Ubuntu", summary["display_name"])
+			assert.NotContains(t, summary, "metadata", "no metadata summary while has_metadata is false")
+		}},
+		{name: "update_metadata", args: map[string]any{"worker_id": f.workerID, "hash": fixtureHash, "description": "Linux ISO"}},
+		{name: "list_torrents", args: map[string]any{"has_metadata": true}, check: func(t *testing.T, out map[string]any) {
+			summary := onlyTorrent(t, out)
+			assert.Equal(t, true, summary["has_metadata"])
+			assert.Equal(t, "Ubuntu", summary["display_name"])
+			assert.Equal(t, false, summary["metadata"].(map[string]any)["has_image"])
+		}},
+	})
+}
+
+func TestMetadataToolsReportCategoryStorageErrors(t *testing.T) {
+	f := newFixture(t)
+	session := connect(t, f.server, identity("user", entities.APITokenScopeWrite))
+	require.NoError(t, f.db.DB.Exec("DROP TABLE categories").Error)
+	torrent := map[string]any{"worker_id": f.workerID, "hash": fixtureHash}
+
+	runCalls(t, session, []toolCall{
+		{name: "get_metadata", args: torrent, wantErr: `look up category "linux"`},
+		{name: "search_metadata", args: torrent, wantErr: `look up category "linux"`},
+		{name: "refresh_metadata", args: torrent, wantErr: `look up category "linux"`},
+		{name: "set_metadata", args: map[string]any{"worker_id": f.workerID, "hash": fixtureHash, "provider": "tgdb", "external_id": "1"}, wantErr: `look up category "linux"`},
+		{name: "update_metadata", args: map[string]any{"worker_id": f.workerID, "hash": fixtureHash, "name": "Ubuntu"}, wantErr: `look up category "linux"`},
+	})
+
+	metadata, err := f.deps.Metadata.GetByTaskHash(context.Background(), fixtureHash)
+	require.NoError(t, err)
+	assert.Nil(t, metadata, "a failing category lookup stops the tools before they write")
+}
+
+func TestShorten(t *testing.T) {
+	tests := []struct {
+		text  string
+		limit int
+		want  string
+	}{
+		{text: "short", limit: 10, want: "short"},
+		{text: "  padded  ", limit: 10, want: "padded"},
+		{text: "exactly ten", limit: 11, want: "exactly ten"},
+		{text: "word cut here", limit: 6, want: "word…"},
+		{text: "ééééé", limit: 3, want: "éé…"},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, shorten(tt.text, tt.limit), tt.text)
+	}
 }
 
 func TestMetadataToolsWithoutService(t *testing.T) {
