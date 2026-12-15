@@ -55,7 +55,7 @@ func newFakeQBittorrent(t *testing.T) *fakeQBittorrent {
 	t.Helper()
 	fake := &fakeQBittorrent{calls: map[string]int{}}
 	torrent := map[string]any{
-		"hash": fixtureHash, "name": "Ubuntu ISO", "magnet_uri": "magnet:?xt=urn:btih:" + fixtureHash,
+		"hash": fixtureHash, "name": "Ubuntu &amp; Debian ISO", "magnet_uri": "magnet:?xt=urn:btih:" + fixtureHash,
 		"size": 1000, "completed": 1000, "state": "uploading", "category": "linux", "tags": "iso, linux",
 		"dlspeed": 0, "upspeed": 200, "ratio": 1.5, "progress": 1, "save_path": "/downloads", "added_on": 1700000000,
 		// lets uploads of minimalTorrent find "their" torrent after adding it

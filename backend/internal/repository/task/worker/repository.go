@@ -4,6 +4,8 @@ import (
 	"encoding/base32"
 	"encoding/hex"
 	"fmt"
+	"html"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -724,6 +726,19 @@ func (s *Repository) GetLimits(hash string) (*entities.TaskLimits, error) {
 	}, nil
 }
 
+// htmlEntityRef matches a complete HTML character reference. Only these are
+// decoded: html.UnescapeString alone would also expand legacy prefixes
+// without a semicolon, turning a plain "&timeshift" into "×hift".
+var htmlEntityRef = regexp.MustCompile(`&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});`)
+
+// torrentDisplayName returns the plain-text name of a torrent. qBittorrent
+// keeps the name given when the torrent was added, and magnet links copied
+// from web pages often carry an HTML-escaped dn (e.g. "Soul Reaver 1 &amp; 2"),
+// so entities are decoded once here for every consumer.
+func torrentDisplayName(name string) string {
+	return strings.TrimSpace(htmlEntityRef.ReplaceAllStringFunc(name, html.UnescapeString))
+}
+
 func toTask(item *qbt.TorrentResponse) *entities.Task {
 	status := entities.TaskStatuses[constants.UnknownStatus]
 	if value, ok := entities.TaskStatuses[item.State]; ok {
@@ -743,7 +758,7 @@ func toTask(item *qbt.TorrentResponse) *entities.Task {
 
 	return &entities.Task{
 		ID:             item.Hash,
-		Name:           strings.TrimSpace(item.Name),
+		Name:           torrentDisplayName(item.Name),
 		Hash:           item.Hash,
 		InfoHashV1:     item.InfoHashV1,
 		InfoHashV2:     item.InfoHashV2,
@@ -775,7 +790,7 @@ func toTask(item *qbt.TorrentResponse) *entities.Task {
 		},
 		SuperSeeding: item.SuperSeeding,
 		NumSeeds:     item.NumSeeds,
-		Tags:         strings.Split(item.Tags, ","),
+		Tags:         splitTaskTags(item.Tags),
 		Network: entities.TaskNetwork{
 			Download: entities.TaskDownload{
 				Speed:  item.Dlspeed,

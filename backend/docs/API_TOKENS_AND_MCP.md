@@ -103,5 +103,7 @@ Notes:
 
 - Torrents are identified by `worker_id` (UUID) plus `hash`. `list_torrents` returns a compact summary with filters (`worker_id`, `state`, `category`, `tag`, `search`) and pagination (`limit` up to 500, `offset`).
 - `torrent_action` applies one action to up to 500 torrents across workers: `stop`, `start`, `force_resume`, `force_recheck`, `force_reannounce`, `set_category`, `add_tags`, `add_tracker`, `remove_tracker`, `queue_top`, `queue_up`, `queue_down`, `queue_bottom`. Deletion is only available through `delete_torrents`, which needs an explicit `delete_files` flag to remove data from disk.
+- Speeds in tool results (`download_speed`, `upload_speed`, `current_download_speed`, `current_upload_speed`, `network.*.speed`, peer `dl_speed`/`up_speed`) are in bytes per second, as reported by qBittorrent, and speed limits are set in bytes per second too. Sizes and transferred amounts are in bytes.
+- Torrent tags are returned trimmed, without empty entries, and torrent names as plain text: HTML entities that some sites put in magnet `dn` names (`&amp;`, `&#039;`) are decoded.
 - `add_torrent` accepts a magnet link or a base64-encoded `.torrent` file (max 5 MB).
 - Every write tool call is logged with the tool name, the user and the token prefix.

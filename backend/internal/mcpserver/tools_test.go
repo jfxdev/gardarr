@@ -75,6 +75,8 @@ func TestWorkerAndTorrentTools(t *testing.T) {
 		}},
 		{name: "get_worker_stats", args: map[string]any{"worker_id": w}, check: func(t *testing.T, out map[string]any) {
 			assert.EqualValues(t, 1, out["total_tasks_count"])
+			// qBittorrent reports tags as "iso, linux"; each one counts once, without the space
+			assert.Equal(t, map[string]any{"iso": float64(1), "linux": float64(1)}, out["tags_usage"])
 		}},
 		{name: "get_worker_logs", args: map[string]any{"worker_id": w, "limit": 1}, check: func(t *testing.T, out map[string]any) {
 			entries := out["entries"].([]any)
@@ -86,6 +88,14 @@ func TestWorkerAndTorrentTools(t *testing.T) {
 			torrents := out["torrents"].([]any)
 			require.Len(t, torrents, 1)
 			assert.Equal(t, fixtureHash, torrents[0].(map[string]any)["hash"])
+			assert.Equal(t, "Ubuntu & Debian ISO", torrents[0].(map[string]any)["name"])
+			assert.Equal(t, []any{"iso", "linux"}, torrents[0].(map[string]any)["tags"])
+		}},
+		{name: "list_torrents", args: map[string]any{"tag": "linux"}, check: func(t *testing.T, out map[string]any) {
+			assert.EqualValues(t, 1, out["total"])
+		}},
+		{name: "list_torrents", args: map[string]any{"search": "ubuntu & debian"}, check: func(t *testing.T, out map[string]any) {
+			assert.EqualValues(t, 1, out["total"])
 		}},
 		{name: "list_torrents", args: map[string]any{"worker_id": w, "search": "ubuntu", "tag": "iso", "category": "linux"}, check: func(t *testing.T, out map[string]any) {
 			assert.EqualValues(t, 1, out["total"])
@@ -95,6 +105,8 @@ func TestWorkerAndTorrentTools(t *testing.T) {
 		}},
 		{name: "get_torrent", args: torrent, check: func(t *testing.T, out map[string]any) {
 			assert.Equal(t, fixtureHash, out["hash"])
+			assert.Equal(t, "Ubuntu & Debian ISO", out["name"])
+			assert.Equal(t, []any{"iso", "linux"}, out["tags"])
 		}},
 		{name: "list_torrent_files", args: torrent, check: func(t *testing.T, out map[string]any) {
 			assert.Len(t, out["files"], 1)
