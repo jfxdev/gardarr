@@ -43,14 +43,31 @@ type MetadataPatch struct {
 	ImageBrightness *float64
 }
 
+// WarningNoCloseMatch is the RefreshResult.WarningReason when no candidate
+// title was close enough to the query to apply
+const WarningNoCloseMatch = "no_close_match"
+
 // RefreshResult is the outcome of RefreshFromProvider
 type RefreshResult struct {
 	Query string
+	// Queries are the alternative titles searched when Query has several,
+	// as in "Hades II / Hades 2"
+	Queries []string
 	// Year is the release year parsed from the name, used to rank the results
 	Year       string
 	Candidates int
-	Applied    MetadataProviderSearchResult
-	*ApplyProviderSelectionResult
+	// Results are the ranked candidates, set only when nothing was applied
+	Results []MetadataProviderSearchResult
+	// Applied is the entry applied, nil when no candidate was a close match
+	Applied *MetadataProviderSearchResult
+	// Similarity is how close the title of the applied entry, or of the best
+	// candidate when nothing was applied, is to the query (0 to 1)
+	Similarity float64
+	// Warning explains why nothing was applied, or what went wrong applying
+	Warning       string
+	WarningReason string
+	// Metadata is the metadata after the change; nil when nothing was applied
+	Metadata *entities.TaskMetadata
 }
 
 // Validate checks every field before anything is written
@@ -249,7 +266,7 @@ func newImageURLClient() *http.Client {
 }
 
 // AutoSearch turns a release name into a provider query and the release year
-// it names, if any. The year stays out of the query (see SearchProviderForYear),
+// it names, if any. The year stays out of the query (see SearchProviderTitle),
 // and the raw name is the query when parsing finds no title.
 func AutoSearch(rawName string) (query, year string) {
 	parsed := releaseparse.Parse(rawName)
@@ -260,28 +277,47 @@ func AutoSearch(rawName string) (query, year string) {
 }
 
 // RefreshFromProvider searches providerName for the release name and applies
-// the first result, as a person picking the top match in the UI would.
+// the best ranked result, but only when its title is a close match for the
+// query (see TitleSimilarity). Otherwise nothing changes and the result
+// carries the candidates and a WarningNoCloseMatch warning, so a person or an
+// agent can choose one.
 func (s *Service) RefreshFromProvider(ctx context.Context, providerName, taskHash, rawName string) (*RefreshResult, error) {
 	query, year := AutoSearch(rawName)
-	results, err := s.SearchProviderForYear(ctx, providerName, query, year)
+	ranked, err := s.searchTitles(ctx, providerName, query, year)
 	if err != nil {
 		return nil, err
 	}
-	if len(results) == 0 {
+	if len(ranked) == 0 {
 		return nil, fmt.Errorf("%w for %q", ErrNoProviderResults, query)
 	}
 
-	first := results[0]
-	applied, err := s.ApplyProviderSelectionWithFallback(ctx, providerName, taskHash, first.ID, &MetadataProviderSelection{
-		ID:          first.ID,
-		Title:       first.Title,
-		ReleaseDate: first.ReleaseDate,
-		Description: first.Description,
-		ImageID:     first.ImageID,
-		ImageURL:    first.ImageURL,
+	refreshed := &RefreshResult{Query: query, Year: year, Candidates: len(ranked), Similarity: ranked[0].similarity}
+	if queries := AlternativeTitles(query); len(queries) > 1 {
+		refreshed.Queries = queries
+	}
+	best := ranked[0]
+	if !best.CloseMatch {
+		refreshed.Results = make([]MetadataProviderSearchResult, len(ranked))
+		for i, result := range ranked {
+			refreshed.Results[i] = result.MetadataProviderSearchResult
+		}
+		refreshed.WarningReason = WarningNoCloseMatch
+		refreshed.Warning = fmt.Sprintf("no candidate title is close enough to %q to apply (best: %q), so nothing was changed", query, best.Title)
+		return refreshed, nil
+	}
+
+	applied, err := s.ApplyProviderSelectionWithFallback(ctx, providerName, taskHash, best.ID, &MetadataProviderSelection{
+		ID:          best.ID,
+		Title:       best.Title,
+		ReleaseDate: best.ReleaseDate,
+		Description: best.Description,
+		ImageID:     best.ImageID,
+		ImageURL:    best.ImageURL,
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &RefreshResult{Query: query, Year: year, Candidates: len(results), Applied: first, ApplyProviderSelectionResult: applied}, nil
+	refreshed.Applied = &best.MetadataProviderSearchResult
+	refreshed.Metadata, refreshed.Warning, refreshed.WarningReason = applied.Metadata, applied.Warning, applied.WarningReason
+	return refreshed, nil
 }

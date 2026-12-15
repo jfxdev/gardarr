@@ -895,6 +895,7 @@
         "searching": "Searching provider results...",
         "noResults": "No results found",
         "searchSuggestion": "You can remove unnecessary terms to find the media in the catalog more easily.",
+        "noCloseMatch": "None of the results looks like this torrent's title, so none was selected. Choose the right one or refine the search.",
         "resultsLabel": "Matching results",
         "noImage": "No image",
         "unknownRelease": "Unknown release date",

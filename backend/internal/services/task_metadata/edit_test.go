@@ -286,23 +286,6 @@ func TestRefreshFromProviderPrefersTheReleaseYear(t *testing.T) {
 	}
 }
 
-func TestPreferYearKeepsProviderOrderWithinGroups(t *testing.T) {
-	results := []MetadataProviderSearchResult{
-		{ID: "a", ReleaseDate: "2005-02-17"},
-		{ID: "b", ReleaseDate: "2006-06-28"},
-		{ID: "c"},
-		{ID: "d", ReleaseDate: "2006-01-24"},
-	}
-
-	var ids []string
-	for _, result := range preferYear(results, "2006") {
-		ids = append(ids, result.ID)
-	}
-	if strings.Join(ids, ",") != "b,d,a,c" {
-		t.Fatalf("unexpected order %v", ids)
-	}
-}
-
 func TestUnknownProviderNamesTheAvailableOnes(t *testing.T) {
 	svc, _ := setupTestService(t)
 	svc.providerRegistry = NewMetadataProviderRegistry(mockMetadataProvider{name: "tmdb"}, mockMetadataProvider{name: "tgdb"})

@@ -921,6 +921,7 @@
         "searching": "Buscando resultados no provider...",
         "noResults": "Nenhum resultado encontrado",
         "searchSuggestion": "Você pode remover termos desnecessários para encontrar a mídia no catálogo com mais facilidade.",
+        "noCloseMatch": "Nenhum resultado se parece com o título deste torrent, então nenhum foi selecionado. Escolha o correto ou refine a busca.",
         "resultsLabel": "Resultados encontrados",
         "noImage": "Sem imagem",
         "unknownRelease": "Data de lançamento indisponível",

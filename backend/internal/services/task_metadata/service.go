@@ -903,32 +903,6 @@ func (s *Service) SearchProvider(ctx context.Context, providerName string, query
 	return provider.Search(ctx, query)
 }
 
-// SearchProviderForYear searches providerName for query and, when year is set,
-// moves the results released that year to the front, keeping the provider's
-// order otherwise. Provider title searches have no year parameter (TMDB's
-// multi-search and TGDB's ByGameName), and a year inside the query makes them
-// miss, so the year is applied to the results instead.
-func (s *Service) SearchProviderForYear(ctx context.Context, providerName, query, year string) ([]MetadataProviderSearchResult, error) {
-	results, err := s.SearchProvider(ctx, providerName, query)
-	if err != nil || year == "" {
-		return results, err
-	}
-	return preferYear(results, year), nil
-}
-
-func preferYear(results []MetadataProviderSearchResult, year string) []MetadataProviderSearchResult {
-	ordered := make([]MetadataProviderSearchResult, 0, len(results))
-	var others []MetadataProviderSearchResult
-	for _, result := range results {
-		if strings.HasPrefix(strings.TrimSpace(result.ReleaseDate), year) {
-			ordered = append(ordered, result)
-		} else {
-			others = append(others, result)
-		}
-	}
-	return append(ordered, others...)
-}
-
 // GetProviderImage retrieves a provider-owned image through Gardarr so browser
 // clients do not have to embed third-party CDN resources. Provider host and
 // response validation are shared with the image persistence flow below.
@@ -959,8 +933,8 @@ func (s *Service) GetProviderImage(ctx context.Context, providerName string, ima
 // SearchProviderAuto turns a release name into the most useful provider query
 // and year before delegating to the existing provider abstraction.
 func (s *Service) SearchProviderAuto(ctx context.Context, providerName string, rawName string) ([]MetadataProviderSearchResult, error) {
-	query, year := AutoSearch(rawName)
-	return s.SearchProviderForYear(ctx, providerName, query, year)
+	title, year := AutoSearch(rawName)
+	return s.SearchProviderTitle(ctx, providerName, title, year)
 }
 
 // ParseRelease previews deterministic release-name suggestions from a raw
