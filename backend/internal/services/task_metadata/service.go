@@ -25,6 +25,8 @@ import (
 	task_metadata_repo "github.com/jfxdev/gardarr/internal/repository/task_metadata"
 	"github.com/jfxdev/gardarr/internal/services/releaseparse"
 	"github.com/jfxdev/gardarr/pkg/torrentfile"
+
+	apierrors "github.com/jfxdev/gardarr/pkg/errors"
 )
 
 const (
@@ -961,6 +963,9 @@ func (s *Service) ApplyProviderSelectionWithFallback(
 
 	if err := validateTaskHash(taskHash); err != nil {
 		return nil, fmt.Errorf("invalid task_hash: %w", err)
+	}
+	if len(selectionID) > maxExternalIDLength {
+		return nil, fmt.Errorf("%w: external id must have at most %d characters", apierrors.ErrInvalidInput, maxExternalIDLength)
 	}
 
 	resolved, err := s.resolveProviderSelection(ctx, provider, taskHash, selectionID, fallback)

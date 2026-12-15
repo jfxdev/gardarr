@@ -91,6 +91,7 @@ func TestMetadataTools(t *testing.T) {
 		}},
 		{name: "set_metadata", args: with(map[string]any{"external_id": " "}), wantErr: "external_id is required"},
 		{name: "set_metadata", args: with(map[string]any{"external_id": "99"}), wantErr: "provider selection not found"},
+		{name: "set_metadata", args: with(map[string]any{"external_id": strings.Repeat("9", 101)}), wantErr: "at most 100"},
 		{name: "set_metadata", args: with(map[string]any{"provider": "imdb", "external_id": "1"}), wantErr: "provider not found"},
 		{name: "list_torrents", args: map[string]any{"has_metadata": true}, check: func(t *testing.T, out map[string]any) {
 			assert.EqualValues(t, 1, out["total"])

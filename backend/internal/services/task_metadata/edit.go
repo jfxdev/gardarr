@@ -22,6 +22,8 @@ const (
 	maxMetadataNameLength        = 255
 	maxMetadataReleaseDateLength = 50
 	maxImageURLLength            = 2048
+	// maxExternalIDLength matches the task_metadata.external_id column
+	maxExternalIDLength = 100
 )
 
 // ErrNoProviderResults is returned when a provider search finds nothing to apply
