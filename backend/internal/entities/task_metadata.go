@@ -20,6 +20,7 @@ type TaskMetadata struct {
 	ImageBrightness float64 // Image brightness (0-100%)
 	Source          string  // Provider the metadata was last applied from (tgdb, tmdb)
 	ExternalID      string  // Entry ID within Source
+	ImageSource     string  // Provider the cover came from, or "manual" (computed)
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"mime/multipart"
@@ -19,8 +20,11 @@ import (
 )
 
 type routeMockProvider struct {
-	selection  *taskmetadatasvc.MetadataProviderSelection
-	resolveErr error
+	selection     *taskmetadatasvc.MetadataProviderSelection
+	resolveErr    error
+	searchResults []taskmetadatasvc.MetadataProviderSearchResult
+	searchErr     error
+	queries       *[]string
 }
 
 const taskMetadataApplyURL = "/api/v1/tasks/metadata/task-123/providers/tgdb"
@@ -40,8 +44,11 @@ func (m routeMockProvider) Status(_ context.Context) (*taskmetadatasvc.MetadataP
 	return &taskmetadatasvc.MetadataProviderStatus{Provider: "tgdb", Active: true}, nil
 }
 
-func (m routeMockProvider) Search(_ context.Context, _ string) ([]taskmetadatasvc.MetadataProviderSearchResult, error) {
-	return nil, nil
+func (m routeMockProvider) Search(_ context.Context, query string) ([]taskmetadatasvc.MetadataProviderSearchResult, error) {
+	if m.queries != nil {
+		*m.queries = append(*m.queries, query)
+	}
+	return m.searchResults, m.searchErr
 }
 
 func (m routeMockProvider) Resolve(_ context.Context, _ string) (*taskmetadatasvc.MetadataProviderSelection, error) {
@@ -73,6 +80,7 @@ func setupTaskMetadataApplyRouter(t *testing.T, provider taskmetadatasvc.Metadat
 
 	module := NewModule(router.Group("/api/v1"), db, service)
 	router.POST("/api/v1/tasks/metadata/:task_hash/providers/:provider", module.applyProvider)
+	router.GET("/api/v1/tasks/metadata/:task_hash/providers/:provider/search", module.searchProvider)
 
 	return router
 }
@@ -305,6 +313,71 @@ func TestApplyProviderRouteReturnsNotFoundForUnknownSelection(t *testing.T) {
 
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("expected status %d, got %d", http.StatusNotFound, w.Code)
+	}
+}
+
+func TestApplyProviderRouteReturnsBadGatewayWhenProviderFails(t *testing.T) {
+	router := setupTaskMetadataApplyRouter(t, routeMockProvider{
+		resolveErr: fmt.Errorf("%w: tgdb returned HTTP 500", taskmetadatasvc.ErrProviderUnavailable),
+	})
+
+	w := sendTaskMetadataJSONRequest(t, router, http.MethodPost, taskMetadataApplyURL, map[string]string{"id": "123"})
+
+	if w.Code != http.StatusBadGateway {
+		t.Fatalf("expected status %d, got %d", http.StatusBadGateway, w.Code)
+	}
+}
+
+func TestSearchProviderRouteErrors(t *testing.T) {
+	tests := []struct {
+		name     string
+		provider string
+		mock     routeMockProvider
+		want     int
+	}{
+		{name: "unknown provider", provider: "imdb", want: http.StatusNotFound},
+		{name: "provider failure", provider: "tgdb", mock: routeMockProvider{searchErr: fmt.Errorf("%w: tgdb returned HTTP 503", taskmetadatasvc.ErrProviderUnavailable)}, want: http.StatusBadGateway},
+		{name: "other failure", provider: "tgdb", mock: routeMockProvider{searchErr: errors.New("boom")}, want: http.StatusInternalServerError},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			router := setupTaskMetadataApplyRouter(t, tt.mock)
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/tasks/metadata/task-123/providers/"+tt.provider+"/search?q=x", nil)
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, req)
+
+			if w.Code != tt.want {
+				t.Fatalf("expected status %d, got %d: %s", tt.want, w.Code, w.Body.String())
+			}
+		})
+	}
+}
+
+func TestSearchProviderRouteAutoMovesYearOutOfQuery(t *testing.T) {
+	var queries []string
+	router := setupTaskMetadataApplyRouter(t, routeMockProvider{
+		queries: &queries,
+		searchResults: []taskmetadatasvc.MetadataProviderSearchResult{
+			{ID: "movie:1", Title: "The Long Walk", ReleaseDate: "1990-01-01"},
+			{ID: "movie:604079", Title: "The Long Walk", ReleaseDate: "2025-09-10"},
+		},
+	})
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/tasks/metadata/task-123/providers/tgdb/search?auto=true&q=The.Long.Walk.2025.1080p.WEB-DL", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusOK, w.Code, w.Body.String())
+	}
+	if len(queries) != 1 || queries[0] != "The Long Walk" {
+		t.Fatalf("expected the year to stay out of the query, got %q", queries)
+	}
+	var results []taskmetadatasvc.MetadataProviderSearchResult
+	if err := json.Unmarshal(w.Body.Bytes(), &results); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(results) != 2 || results[0].ID != "movie:604079" {
+		t.Fatalf("expected the 2025 entry first, got %#v", results)
 	}
 }
 

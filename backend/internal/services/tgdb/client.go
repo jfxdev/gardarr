@@ -3,6 +3,7 @@ package tgdb
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -12,8 +13,14 @@ import (
 )
 
 const (
-	baseURL = "https://api.thegamesdb.net/v1.1"
+	// searchBaseURL serves ByGameName; v1.1 handles search modes correctly
+	searchBaseURL = "https://api.thegamesdb.net/v1.1"
+	// lookupBaseURL serves ByGameID, which exists only in v1
+	lookupBaseURL = "https://api.thegamesdb.net/v1"
 )
+
+// ErrNotFound is returned when TGDB has no game with the requested ID
+var ErrNotFound = errors.New("tgdb game not found")
 
 // GameResult represents a single game returned by the API
 type GameResult struct {
@@ -46,9 +53,55 @@ type BoxartData struct {
 	Data map[string][]BoxartImage `json:"data"`
 }
 
-// IncludeData contains additional requested data (like boxart)
+// Platform is a TGDB platform such as "PC" or "Sony Playstation 2"
+type Platform struct {
+	ID    int    `json:"id"`
+	Name  string `json:"name"`
+	Alias string `json:"alias"`
+}
+
+// PlatformData maps platform IDs to platforms. TGDB wraps the map in a "data"
+// key on some endpoints and not on others, and sends an empty map as [], so
+// every shape is accepted; platforms only decorate results.
+type PlatformData map[string]Platform
+
+// UnmarshalJSON accepts {"data": {id: platform}}, {id: platform} and [].
+func (p *PlatformData) UnmarshalJSON(raw []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		*p = nil
+		return nil
+	}
+	if data, ok := fields["data"]; ok {
+		var platforms map[string]Platform
+		if err := json.Unmarshal(data, &platforms); err != nil {
+			*p = nil
+			return nil
+		}
+		*p = platforms
+		return nil
+	}
+
+	platforms := make(PlatformData, len(fields))
+	for id, value := range fields {
+		var platform Platform
+		if err := json.Unmarshal(value, &platform); err == nil {
+			platforms[id] = platform
+		}
+	}
+	*p = platforms
+	return nil
+}
+
+// Name returns the name of the platform with the given ID, or "" if unknown
+func (p PlatformData) Name(id int) string {
+	return p[fmt.Sprintf("%d", id)].Name
+}
+
+// IncludeData contains additional requested data (boxart and platforms)
 type IncludeData struct {
-	Boxart BoxartData `json:"boxart"`
+	Boxart   BoxartData   `json:"boxart"`
+	Platform PlatformData `json:"platform"`
 }
 
 // GamesResponse is the structure of the API response
@@ -86,9 +139,10 @@ func (c *Client) IsActive() bool {
 	return c.apiKey != ""
 }
 
-// SearchGames searches for games by name and includes their overviews and boxarts
+// SearchGames searches for games by name and includes their overviews, boxarts
+// and platforms
 func (c *Client) SearchGames(ctx context.Context, query string) (*GamesResponse, error) {
-	reqURL, err := url.Parse(fmt.Sprintf("%s/Games/ByGameName", baseURL))
+	reqURL, err := url.Parse(fmt.Sprintf("%s/Games/ByGameName", searchBaseURL))
 	if err != nil {
 		return nil, err
 	}
@@ -100,9 +154,11 @@ func (c *Client) SearchGames(ctx context.Context, query string) (*GamesResponse,
 	return c.gamesRequest(ctx, reqURL)
 }
 
-// GetGameByID fetches a single TGDB game by its identifier and includes boxart.
+// GetGameByID fetches a single TGDB game by its identifier and includes its
+// boxart and platform. It returns ErrNotFound when TGDB rejects the ID; an
+// unknown numeric ID comes back as an empty result.
 func (c *Client) GetGameByID(ctx context.Context, id string) (*GamesResponse, error) {
-	reqURL, err := url.Parse(fmt.Sprintf("%s/Games/ByGameID", baseURL))
+	reqURL, err := url.Parse(fmt.Sprintf("%s/Games/ByGameID", lookupBaseURL))
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +178,7 @@ func (c *Client) gamesRequest(ctx context.Context, reqURL *url.URL) (*GamesRespo
 	q := reqURL.Query()
 	q.Add("apikey", c.apiKey)
 	q.Add("fields", "overview")
-	q.Add("include", "boxart")
+	q.Add("include", "boxart,platform")
 	reqURL.RawQuery = q.Encode()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL.String(), nil)
@@ -136,8 +192,12 @@ func (c *Client) gamesRequest(ctx context.Context, reqURL *url.URL) (*GamesRespo
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("unexpected status code: %d", resp.StatusCode)
+	switch {
+	case resp.StatusCode == http.StatusNotAcceptable:
+		// TGDB answers 406 to a missing or malformed id
+		return nil, ErrNotFound
+	case resp.StatusCode != http.StatusOK:
+		return nil, fmt.Errorf("tgdb returned HTTP %d", resp.StatusCode)
 	}
 
 	var result GamesResponse

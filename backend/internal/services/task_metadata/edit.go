@@ -45,7 +45,9 @@ type MetadataPatch struct {
 
 // RefreshResult is the outcome of RefreshFromProvider
 type RefreshResult struct {
-	Query      string
+	Query string
+	// Year is the release year parsed from the name, used to rank the results
+	Year       string
 	Candidates int
 	Applied    MetadataProviderSearchResult
 	*ApplyProviderSelectionResult
@@ -246,20 +248,22 @@ func newImageURLClient() *http.Client {
 	}
 }
 
-// AutoSearchQuery turns a release name into a provider query, falling back to
-// the raw name when parsing leaves nothing.
-func AutoSearchQuery(rawName string) string {
-	if query := strings.TrimSpace(releaseparse.Parse(rawName).SearchQuery()); query != "" {
-		return query
+// AutoSearch turns a release name into a provider query and the release year
+// it names, if any. The year stays out of the query (see SearchProviderForYear),
+// and the raw name is the query when parsing finds no title.
+func AutoSearch(rawName string) (query, year string) {
+	parsed := releaseparse.Parse(rawName)
+	if title := strings.TrimSpace(parsed.Title); title != "" {
+		return title, parsed.Year
 	}
-	return strings.TrimSpace(rawName)
+	return strings.TrimSpace(rawName), ""
 }
 
 // RefreshFromProvider searches providerName for the release name and applies
 // the first result, as a person picking the top match in the UI would.
 func (s *Service) RefreshFromProvider(ctx context.Context, providerName, taskHash, rawName string) (*RefreshResult, error) {
-	query := AutoSearchQuery(rawName)
-	results, err := s.SearchProvider(ctx, providerName, query)
+	query, year := AutoSearch(rawName)
+	results, err := s.SearchProviderForYear(ctx, providerName, query, year)
 	if err != nil {
 		return nil, err
 	}
@@ -279,5 +283,5 @@ func (s *Service) RefreshFromProvider(ctx context.Context, providerName, taskHas
 	if err != nil {
 		return nil, err
 	}
-	return &RefreshResult{Query: query, Candidates: len(results), Applied: first, ApplyProviderSelectionResult: applied}, nil
+	return &RefreshResult{Query: query, Year: year, Candidates: len(results), Applied: first, ApplyProviderSelectionResult: applied}, nil
 }

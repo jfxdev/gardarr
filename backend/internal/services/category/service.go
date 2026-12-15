@@ -51,6 +51,12 @@ func (s *Service) GetCategoryByName(ctx context.Context, name string) (*entities
 	return s.repository.GetCategoryByName(ctx, name)
 }
 
+// FindCategoryByName returns the category named name ignoring case, or nil
+// when there is none
+func (s *Service) FindCategoryByName(ctx context.Context, name string) (*entities.Category, error) {
+	return s.repository.FindCategoryByName(ctx, name)
+}
+
 // UpdateCategory updates an existing category
 func (s *Service) UpdateCategory(ctx context.Context, cat entities.Category) (*entities.Category, error) {
 	if err := s.validatePreferredWorker(ctx, cat.PreferredWorkerID); err != nil {

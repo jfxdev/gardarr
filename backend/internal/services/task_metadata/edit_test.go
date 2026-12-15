@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jfxdev/gardarr/internal/models"
 	apierrors "github.com/jfxdev/gardarr/pkg/errors"
 )
 
@@ -246,11 +247,105 @@ func TestRefreshFromProviderErrors(t *testing.T) {
 	}
 }
 
-func TestAutoSearchQueryFallsBackToRawName(t *testing.T) {
-	if got := AutoSearchQuery("  Devil.May.Cry.3-PT-BR  "); got == "" {
-		t.Fatal("expected a parsed query")
+func TestAutoSearch(t *testing.T) {
+	tests := []struct {
+		raw       string
+		wantQuery string
+		wantYear  string
+	}{
+		{raw: "A.Longa.Marcha.Caminhe.ou.Morra.2025.1080p.WEB-DL.DUAL.5.1", wantQuery: "A Longa Marcha Caminhe ou Morra", wantYear: "2025"},
+		{raw: "Devil May Cry 3 (PT-BR)", wantQuery: "Devil May Cry 3"},
+		{raw: "   "},
 	}
-	if got := AutoSearchQuery("   "); got != "" {
-		t.Fatalf("expected empty query for blank name, got %q", got)
+	for _, tt := range tests {
+		query, year := AutoSearch(tt.raw)
+		if query != tt.wantQuery || year != tt.wantYear {
+			t.Errorf("AutoSearch(%q) = (%q, %q), want (%q, %q)", tt.raw, query, year, tt.wantQuery, tt.wantYear)
+		}
+	}
+}
+
+func TestRefreshFromProviderPrefersTheReleaseYear(t *testing.T) {
+	svc, _ := setupTestService(t)
+	svc.providerRegistry = NewMetadataProviderRegistry(mockMetadataProvider{
+		name: "tmdb",
+		results: []MetadataProviderSearchResult{
+			{ID: "movie:1", Title: "The Long Walk", ReleaseDate: "1990-05-01"},
+			{ID: "movie:604079", Title: "The Long Walk", ReleaseDate: "2025-09-10"},
+		},
+		selection: &MetadataProviderSelection{ID: "movie:604079", Title: "The Long Walk", ReleaseDate: "2025-09-10"},
+	})
+
+	result, err := svc.RefreshFromProvider(context.Background(), "tmdb", editTaskHash, "The.Long.Walk.2025.1080p.WEB-DL")
+	if err != nil {
+		t.Fatalf(unexpectedErrFmt, err)
+	}
+	if result.Query != "The Long Walk" || result.Year != "2025" || result.Applied.ID != "movie:604079" {
+		t.Fatalf("expected the 2025 entry from a query without the year, got %#v", result)
+	}
+}
+
+func TestPreferYearKeepsProviderOrderWithinGroups(t *testing.T) {
+	results := []MetadataProviderSearchResult{
+		{ID: "a", ReleaseDate: "2005-02-17"},
+		{ID: "b", ReleaseDate: "2006-06-28"},
+		{ID: "c"},
+		{ID: "d", ReleaseDate: "2006-01-24"},
+	}
+
+	var ids []string
+	for _, result := range preferYear(results, "2006") {
+		ids = append(ids, result.ID)
+	}
+	if strings.Join(ids, ",") != "b,d,a,c" {
+		t.Fatalf("unexpected order %v", ids)
+	}
+}
+
+func TestUnknownProviderNamesTheAvailableOnes(t *testing.T) {
+	svc, _ := setupTestService(t)
+	svc.providerRegistry = NewMetadataProviderRegistry(mockMetadataProvider{name: "tmdb"}, mockMetadataProvider{name: "tgdb"})
+
+	_, err := svc.SearchProvider(context.Background(), "igdb", "x")
+	if !errors.Is(err, ErrProviderNotFound) {
+		t.Fatalf("expected ErrProviderNotFound, got %v", err)
+	}
+	if err.Error() != `provider not found: "igdb" (available: tgdb, tmdb)` {
+		t.Fatalf("unexpected message %q", err.Error())
+	}
+}
+
+func TestLegacyMetadataSourceComesFromTheCoverFileName(t *testing.T) {
+	svc, _ := setupTestService(t)
+	ctx := context.Background()
+	rows := map[string]string{
+		"aaa111": "aaa111_tgdb_20261213000519.jpg",
+		"bbb222": "bbb222_manual_0264210e-19b6-493c-b2b5-20f968e834aa.png",
+		"ccc333": "",
+	}
+	for hash, image := range rows {
+		if err := svc.repo.Create(ctx, &models.TaskMetadata{TaskHash: hash, Name: "x", ImagePath: image}); err != nil {
+			t.Fatalf("create: %v", err)
+		}
+	}
+
+	tests := []struct {
+		hash            string
+		wantSource      string
+		wantImageSource string
+	}{
+		{hash: "aaa111", wantSource: "tgdb", wantImageSource: "tgdb"},
+		{hash: "bbb222", wantImageSource: models.ImageSourceManual},
+		{hash: "ccc333"},
+	}
+	for _, tt := range tests {
+		metadata, err := svc.GetByTaskHash(ctx, tt.hash)
+		if err != nil {
+			t.Fatalf(unexpectedErrFmt, err)
+		}
+		if metadata.Source != tt.wantSource || metadata.ImageSource != tt.wantImageSource || metadata.ExternalID != "" {
+			t.Errorf("%s: got source %q, image source %q, external id %q; want %q, %q, \"\"",
+				tt.hash, metadata.Source, metadata.ImageSource, metadata.ExternalID, tt.wantSource, tt.wantImageSource)
+		}
 	}
 }

@@ -2,6 +2,7 @@ package tmdb
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -43,7 +44,7 @@ func (p *MetadataProvider) Search(ctx context.Context, query string) ([]taskmeta
 
 	results, err := client.SearchMulti(ctx, query)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: tmdb search: %v", taskmetadata.ErrProviderUnavailable, err)
 	}
 
 	items := make([]taskmetadata.MetadataProviderSearchResult, 0, len(results.Results))
@@ -69,7 +70,7 @@ func (p *MetadataProvider) Search(ctx context.Context, query string) ([]taskmeta
 func (p *MetadataProvider) Resolve(ctx context.Context, id string) (*taskmetadata.MetadataProviderSelection, error) {
 	mediaType, tmdbID, err := parseCompositeID(id)
 	if err != nil {
-		return nil, taskmetadata.ErrProviderSelectionNotFound
+		return nil, fmt.Errorf("%w: %q is not a tmdb id like movie:603 or tv:1399", taskmetadata.ErrProviderSelectionNotFound, id)
 	}
 
 	client, err := p.client(ctx)
@@ -79,13 +80,22 @@ func (p *MetadataProvider) Resolve(ctx context.Context, id string) (*taskmetadat
 
 	result, err := client.GetByID(ctx, mediaType, tmdbID)
 	if err != nil {
-		return nil, err
+		return nil, resolveError(id, err)
 	}
 	if result == nil {
-		return nil, taskmetadata.ErrProviderSelectionNotFound
+		return nil, resolveError(id, tmdbclient.ErrNotFound)
 	}
 
 	return buildSelection(*result), nil
+}
+
+// resolveError tells an ID TMDB does not know (a caller mistake) apart from a
+// failing TMDB request.
+func resolveError(id string, err error) error {
+	if errors.Is(err, tmdbclient.ErrNotFound) {
+		return fmt.Errorf("%w: tmdb has no %s", taskmetadata.ErrProviderSelectionNotFound, id)
+	}
+	return fmt.Errorf("%w: tmdb lookup of %s: %v", taskmetadata.ErrProviderUnavailable, id, err)
 }
 
 func (p *MetadataProvider) AllowedImageHosts() []string {
@@ -111,7 +121,7 @@ func (p *MetadataProvider) client(ctx context.Context) (*tmdbclient.Client, erro
 		return nil, err
 	}
 	if key == "" {
-		return nil, fmt.Errorf("provider is not active")
+		return nil, fmt.Errorf("%w: tmdb has no API key configured", taskmetadata.ErrProviderUnavailable)
 	}
 
 	return tmdbclient.NewClient(key), nil

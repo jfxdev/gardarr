@@ -3,6 +3,7 @@ package tmdb
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -12,6 +13,9 @@ import (
 const (
 	baseURL = "https://api.themoviedb.org/3"
 )
+
+// ErrNotFound is returned when TMDB has no item with the requested ID
+var ErrNotFound = errors.New("tmdb item not found")
 
 // SearchResult represents a single movie/tv item returned by TMDB's multi-search
 type SearchResult struct {
@@ -79,7 +83,7 @@ func (c *Client) SearchMulti(ctx context.Context, query string) (*SearchMultiRes
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("unexpected status code: %d", resp.StatusCode)
+		return nil, fmt.Errorf("tmdb returned HTTP %d", resp.StatusCode)
 	}
 
 	var result SearchMultiResponse
@@ -119,8 +123,11 @@ func (c *Client) GetByID(ctx context.Context, mediaType, id string) (*SearchResu
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("unexpected status code: %d", resp.StatusCode)
+	switch {
+	case resp.StatusCode == http.StatusNotFound:
+		return nil, ErrNotFound
+	case resp.StatusCode != http.StatusOK:
+		return nil, fmt.Errorf("tmdb returned HTTP %d", resp.StatusCode)
 	}
 
 	var result SearchResult

@@ -87,6 +87,25 @@ func (r *Repository) GetCategoryByName(ctx context.Context, name string) (*entit
 	return toCategory(model), nil
 }
 
+// FindCategoryByName returns the category whose name matches name ignoring
+// case, preferring an exact match, or nil when there is none. qBittorrent
+// categories are free text, so "games" on a worker means the "Games" category.
+func (r *Repository) FindCategoryByName(ctx context.Context, name string) (*entities.Category, error) {
+	var matches []models.Category
+	if err := r.db.DB.WithContext(ctx).Where("LOWER(name) = LOWER(?)", name).Order("name").Find(&matches).Error; err != nil {
+		return nil, err
+	}
+	if len(matches) == 0 {
+		return nil, nil
+	}
+	for _, match := range matches {
+		if match.Name == name {
+			return toCategory(match), nil
+		}
+	}
+	return toCategory(matches[0]), nil
+}
+
 // UpdateCategory updates an existing category in the database
 // Note: Name and ID are immutable and will not be updated
 func (r *Repository) UpdateCategory(ctx context.Context, category entities.Category) (*entities.Category, error) {

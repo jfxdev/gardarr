@@ -1,11 +1,35 @@
 package models
 
 import (
+	"path/filepath"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
+
+// ImageSourceManual marks a cover uploaded or downloaded by hand
+const ImageSourceManual = "manual"
+
+// providerImageSuffix matches what follows the task hash in the name of a
+// cover saved from a provider entry: _<provider>_<YYYYMMDDhhmmss>.<ext>
+var providerImageSuffix = regexp.MustCompile(`^_([a-z]{2,20})_\d{14}\.\w+$`)
+
+// ImageSourceOf tells where a cover came from by its file name: the provider
+// for a cover saved when a provider entry was applied, ImageSourceManual for
+// any other cover, and "" when there is no cover.
+func ImageSourceOf(taskHash, imagePath string) string {
+	if imagePath == "" {
+		return ""
+	}
+	suffix := strings.TrimPrefix(filepath.Base(imagePath), taskHash)
+	if match := providerImageSuffix.FindStringSubmatch(suffix); match != nil {
+		return match[1]
+	}
+	return ImageSourceManual
+}
 
 // TaskMetadata represents task metadata stored in database
 type TaskMetadata struct {
@@ -65,6 +89,7 @@ type TaskMetadataResponse struct {
 	ImageBrightness float64   `json:"image_brightness,omitempty"`
 	Source          string    `json:"source,omitempty"`
 	ExternalID      string    `json:"external_id,omitempty"`
+	ImageSource     string    `json:"image_source,omitempty"`
 	CreatedAt       time.Time `json:"created_at"`
 	UpdatedAt       time.Time `json:"updated_at"`
 }
