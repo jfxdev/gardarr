@@ -99,6 +99,8 @@ The tool list depends on the token: `read` tokens only see read tools, and worke
 | write | `add_torrent`, `torrent_action`, `delete_torrents`, `set_torrent_location`, `rename_torrent`, `set_torrent_tags`, `set_torrent_limits`, `set_file_priority`, `set_metadata`, `refresh_metadata`, `update_metadata`, `create_tag`, `update_tag`, `rename_tag`, `merge_tags`, `delete_tag`, `delete_worker_tags`, `create_category`, `update_category`, `delete_category`, `delete_worker_categories`, `apply_category_default_tags`, `add_rss_feed`, `remove_rss_feed`, `refresh_rss_feed`, `set_rss_rule`, `delete_rss_rule`, `create_schedule`, `update_schedule`, `delete_schedule` |
 | write + admin owner | `create_worker`, `update_worker`, `delete_worker`, `set_worker_speed_limits`, `set_worker_active_limits`, `ban_peer` |
 
+The torrent migration tools are described in [Torrent migration](#torrent-migration).
+
 Notes:
 
 - Torrents are identified by `worker_id` (UUID) plus `hash`. `list_torrents` returns a compact summary with filters (`worker_id`, `state`, `category`, `tag`, `search`, `has_metadata`) and pagination (`limit` up to 500, `offset`). Each summary carries `display_name` (the title Gardarr shows: the metadata title, or the torrent name without one), `has_metadata` and, exactly when `has_metadata` is true, a `metadata` summary with `source`, `external_id` and whether it has a cover.
@@ -142,6 +144,17 @@ For a paused or stopped torrent, `stop_reason` is `limit_reached` when the curre
 - qBittorrent trims the tag names it receives. A tag with surrounding spaces is therefore refused while its trimmed form also exists and is not in `names`, since the request could delete the trimmed tag instead. When qBittorrent cannot delete an untrimmed tag by its exact name, the tag is reported in `failed` as still present.
 - `apply_category_default_tags` matches torrents whose qBittorrent category equals the Gardarr category's name ignoring case and surrounding spaces, as Gardarr does when it sets categories. It only adds tags: manual tags stay, a torrent that already has a default tag is left alone, and a scoped default tag (`quality::1080p`) is skipped on a torrent that already holds another value of that scope (`quality::4k`) instead of replacing it. Running it again changes nothing.
 - Its result has `category`, the normalized `tags` and one entry per worker with `matched`, `updated` (`hash`, `name` and the tags `added`), `unchanged`, `skipped` (`hash`, `name`, `tag`, `reason`) and `failed` (`hash`, `name`, `error`). Updates are checked by listing the worker's torrents again, so a torrent that did not receive its tags is reported in `failed`. `error` is set when a worker could not be processed, for example when it is offline. The call fails when the category has no default tags.
+
+### Torrent migration
+
+| Tool | Access | What it does |
+|---|---|---|
+| `migrate_torrent` | write | Moves a torrent to another worker over BitTorrent, without a shared filesystem, and removes it from the source once the destination is verified. Requires an explicit `delete_source_data`. Runs in the background; `dry_run` only checks and reports the plan. |
+| `get_migration`, `list_migrations` | read | Status, phase, progress, warnings and errors of migrations. |
+| `resume_migration` | write | Resumes a failed migration from the phase it stopped in. |
+| `cancel_migration` | write | Rolls back a running or failed migration before the source is touched. |
+
+See [TORRENT_MIGRATION.md](TORRENT_MIGRATION.md) for the phases, the full contract, the safety guarantees and the limitations.
 
 ### Torrent metadata
 

@@ -55,6 +55,7 @@ import (
 	settingsService "github.com/jfxdev/gardarr/internal/services/settings"
 	tagService "github.com/jfxdev/gardarr/internal/services/tag"
 	metadata "github.com/jfxdev/gardarr/internal/services/task_metadata"
+	"github.com/jfxdev/gardarr/internal/services/torrentmigration"
 	transferreport "github.com/jfxdev/gardarr/internal/services/transferreport"
 	websocketSvc "github.com/jfxdev/gardarr/internal/services/websocket"
 	"github.com/jfxdev/gardarr/internal/services/workermanager"
@@ -82,6 +83,7 @@ type routeDependencies struct {
 	websocket         *websocketSvc.Hub
 	events            *eventsService.Service
 	push              *pushService.Service
+	migrations        *torrentmigration.Service
 }
 
 // getBaseURL returns the base URL from APP_URL env var or constructs it from APP_PORT
@@ -209,6 +211,11 @@ func Run(cmd *cobra.Command, args []string) error {
 	transferReportSvc := transferreport.NewService(db, workerSvc, settingsSvc, eventSvc)
 	transferReportSvc.Start(ctx)
 
+	// Torrent migrations between workers — resumes the ones a previous
+	// process left running
+	migrationSvc := torrentmigration.NewService(db, workerSvc)
+	migrationSvc.Start(ctx)
+
 	// Periodic cleanup — enforces EVENT_RETENTION_DAYS and prunes stale task states
 	eventSvc.StartCleanupJob(ctx)
 
@@ -245,6 +252,7 @@ func Run(cmd *cobra.Command, args []string) error {
 		websocket:         wsHub,
 		events:            eventSvc,
 		push:              pushSvc,
+		migrations:        migrationSvc,
 	}, allowedOrigins); err != nil {
 		return err
 	}
@@ -567,6 +575,7 @@ func registerMCPRoute(v1 *gin.RouterGroup, dependencies routeDependencies) bool 
 		Categories: categoryService.NewService(dependencies.db),
 		Events:     dependencies.events,
 		Metadata:   dependencies.metadata,
+		Migrations: dependencies.migrations,
 	})
 	v1.Any("/mcp", middlewares.SessionMiddleware(dependencies.db), middlewares.RequireAPIToken(), mcpServer.GinHandler())
 	return true

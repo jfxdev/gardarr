@@ -682,8 +682,11 @@ func TestMigration052AddsTaskMetadataSourceColumns(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := m.Down(); err != nil {
-		t.Fatal(err)
+	// Roll back every migration registered after 052, then 052 itself
+	for i := 0; i < 10 && db.Migrator().HasColumn(&models.TaskMetadata{}, "source"); i++ {
+		if err := m.Down(); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for _, column := range []string{"source", "external_id"} {
 		if db.Migrator().HasColumn(&models.TaskMetadata{}, column) {
