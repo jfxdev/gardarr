@@ -12,6 +12,22 @@ import (
 	"gorm.io/gorm"
 )
 
+const pushBrowserOwnershipVersion = "051_push_browser_ownership"
+
+// rollBackNewerThan undoes every migration applied after version, so the next
+// Down call rolls back version itself.
+func rollBackNewerThan(t *testing.T, db *gorm.DB, migrator *migration.Migrator, version string) {
+	t.Helper()
+	for {
+		var last migration.Migration
+		require.NoError(t, db.Table("migrations").Where("status = ?", "completed").Order("applied_at desc").First(&last).Error)
+		if last.Version == version {
+			return
+		}
+		require.NoError(t, migrator.Down())
+	}
+}
+
 func TestWebPushMigrationRollbackPreservesSettingsAndWebhookFilters(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
@@ -24,6 +40,7 @@ func TestWebPushMigrationRollbackPreservesSettingsAndWebhookFilters(t *testing.T
 	migrator := migration.NewMigrator(db)
 	Register(migrator)
 	require.NoError(t, migrator.Up())
+	rollBackNewerThan(t, db, migrator, pushBrowserOwnershipVersion)
 	require.NoError(t, db.Create(&models.Settings{ID: "system", Timezone: "America/Sao_Paulo",
 		VAPIDPublicKey: "public-test-key", VAPIDPrivateKey: "encrypted-test-key"}).Error)
 	account := models.User{Email: "push@example.test", Username: "push", Role: "user"}
@@ -48,6 +65,7 @@ func TestWebPushMigrationRollbackPreservesSettingsAndWebhookFilters(t *testing.T
 	require.Equal(t, account.UUID, owner.UserUUID)
 	require.True(t, db.Migrator().HasColumn(&models.PushSubscription{}, "SessionID"))
 
+	rollBackNewerThan(t, db, migrator, pushBrowserOwnershipVersion)
 	require.NoError(t, migrator.Down())
 	require.NoError(t, migrator.Down())
 	require.False(t, db.Migrator().HasTable(&models.PushSubscription{}))

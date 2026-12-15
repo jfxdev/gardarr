@@ -18,6 +18,8 @@ type TaskMetadata struct {
 	Description     string
 	ImagePositionY  float64 // Vertical position offset (0-100%)
 	ImageBrightness float64 // Image brightness (0-100%)
+	Source          string  // Provider the metadata was last applied from (tgdb, tmdb)
+	ExternalID      string  // Entry ID within Source
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 }

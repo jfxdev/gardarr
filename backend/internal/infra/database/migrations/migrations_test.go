@@ -660,3 +660,41 @@ func TestMigration048AddsPreferredWorkerOnExistingDatabase(t *testing.T) {
 		t.Fatal("re-running migrations erased preference")
 	}
 }
+
+func TestMigration052AddsTaskMetadataSourceColumns(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := migration.NewMigrator(db)
+	Register(m)
+	if err := m.Up(); err != nil {
+		t.Fatal(err)
+	}
+	for _, column := range []string{"source", "external_id"} {
+		if !db.Migrator().HasColumn(&models.TaskMetadata{}, column) {
+			t.Fatalf("expected column %s on task_metadata", column)
+		}
+	}
+
+	metadata := models.TaskMetadata{UUID: uuid.New(), TaskHash: "abc", Name: "Game", Source: "tgdb", ExternalID: "42"}
+	if err := db.Create(&metadata).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	if err := m.Down(); err != nil {
+		t.Fatal(err)
+	}
+	for _, column := range []string{"source", "external_id"} {
+		if db.Migrator().HasColumn(&models.TaskMetadata{}, column) {
+			t.Fatalf("expected column %s to be dropped on rollback", column)
+		}
+	}
+	var name string
+	if err := db.Table("task_metadata").Select("name").Where("task_hash = ?", "abc").Scan(&name).Error; err != nil || name != "Game" {
+		t.Fatalf("rollback must keep existing metadata, got %q, %v", name, err)
+	}
+	if err := m.Up(); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -91,19 +91,39 @@ npx @modelcontextprotocol/inspector
 
 ### Tools
 
-The tool list depends on the token: `read` tokens only see read tools, and worker lifecycle tools are only listed when the owner is an administrator. Read tools are annotated `readOnlyHint`; deleting tools are annotated `destructiveHint`.
+The tool list depends on the token: `read` tokens only see read tools, and worker lifecycle tools are only listed when the owner is an administrator. Read tools (`list_*`, `get_*`, `search_*`) are annotated `readOnlyHint`; deleting tools are annotated `destructiveHint`.
 
 | Access | Tools |
 |---|---|
-| read | `list_workers`, `get_worker`, `get_worker_stats`, `get_worker_logs`, `list_torrents`, `get_torrent`, `list_torrent_files`, `list_torrent_trackers`, `list_torrent_peers`, `list_tags`, `list_categories`, `list_events`, `get_event`, `list_rss_feeds`, `list_rss_rules`, `list_schedules` |
-| write | `add_torrent`, `torrent_action`, `delete_torrents`, `set_torrent_location`, `rename_torrent`, `set_torrent_tags`, `set_torrent_limits`, `set_file_priority`, `create_tag`, `update_tag`, `rename_tag`, `merge_tags`, `delete_tag`, `create_category`, `update_category`, `delete_category`, `add_rss_feed`, `remove_rss_feed`, `refresh_rss_feed`, `set_rss_rule`, `delete_rss_rule`, `create_schedule`, `update_schedule`, `delete_schedule` |
+| read | `list_workers`, `get_worker`, `get_worker_stats`, `get_worker_logs`, `list_torrents`, `get_torrent`, `list_torrent_files`, `list_torrent_trackers`, `list_torrent_peers`, `get_metadata`, `search_metadata`, `list_tags`, `list_categories`, `list_events`, `get_event`, `list_rss_feeds`, `list_rss_rules`, `list_schedules` |
+| write | `add_torrent`, `torrent_action`, `delete_torrents`, `set_torrent_location`, `rename_torrent`, `set_torrent_tags`, `set_torrent_limits`, `set_file_priority`, `set_metadata`, `refresh_metadata`, `update_metadata`, `create_tag`, `update_tag`, `rename_tag`, `merge_tags`, `delete_tag`, `create_category`, `update_category`, `delete_category`, `add_rss_feed`, `remove_rss_feed`, `refresh_rss_feed`, `set_rss_rule`, `delete_rss_rule`, `create_schedule`, `update_schedule`, `delete_schedule` |
 | write + admin owner | `create_worker`, `update_worker`, `delete_worker`, `set_worker_speed_limits`, `set_worker_active_limits`, `ban_peer` |
 
 Notes:
 
-- Torrents are identified by `worker_id` (UUID) plus `hash`. `list_torrents` returns a compact summary with filters (`worker_id`, `state`, `category`, `tag`, `search`) and pagination (`limit` up to 500, `offset`).
+- Torrents are identified by `worker_id` (UUID) plus `hash`. `list_torrents` returns a compact summary with filters (`worker_id`, `state`, `category`, `tag`, `search`, `has_metadata`) and pagination (`limit` up to 500, `offset`). Each summary carries `has_metadata` and, when the torrent has metadata, its title, `source`, `external_id` and whether it has a cover.
 - `torrent_action` applies one action to up to 500 torrents across workers: `stop`, `start`, `force_resume`, `force_recheck`, `force_reannounce`, `set_category`, `add_tags`, `add_tracker`, `remove_tracker`, `queue_top`, `queue_up`, `queue_down`, `queue_bottom`. Deletion is only available through `delete_torrents`, which needs an explicit `delete_files` flag to remove data from disk.
 - Speeds in tool results (`download_speed`, `upload_speed`, `current_download_speed`, `current_upload_speed`, `network.*.speed`, peer `dl_speed`/`up_speed`) are in bytes per second, as reported by qBittorrent, and speed limits are set in bytes per second too. Sizes and transferred amounts are in bytes.
 - Torrent tags are returned trimmed, without empty entries, and torrent names as plain text: HTML entities that some sites put in magnet `dn` names (`&amp;`, `&#039;`) are decoded.
 - `add_torrent` accepts a magnet link or a base64-encoded `.torrent` file (max 5 MB).
 - Every write tool call is logged with the tool name, the user and the token prefix.
+
+### Torrent metadata
+
+Gardarr shows a title, description, release date and cover for each torrent. They come from a metadata provider, TGDB (games) or TMDB (movies and series), or are edited by hand. There is no automatic enrichment: metadata only changes when someone applies or edits it, in the UI or through these tools. The tools let an agent find torrents without metadata and fix them:
+
+| Tool | Access | What it does |
+|---|---|---|
+| `get_metadata` | read | Current metadata of a torrent, plus `category_provider` (the provider its category uses) and `has_metadata`. `get_torrent` also includes the metadata. |
+| `search_metadata` | read | Searches a provider and returns candidates (`id`, `title`, `release_date`, `description`, image). Without `query`, the title is parsed from the torrent name; an explicit `query` is sent verbatim. |
+| `set_metadata` | write | Applies a provider entry by `external_id` (an `id` from `search_metadata`): title, release date, description and cover are replaced by the provider's. |
+| `refresh_metadata` | write | Searches again with the torrent's current name and applies the first result. Returns the query, the number of candidates and the entry applied. |
+| `update_metadata` | write | Edits `name`, `description`, `release_date`, `image_position_y` (0-100) and `image_brightness` (15-85); only the fields sent change. The cover is replaced from `image_url` (public `https` URL, downloaded and stored like an upload) or `image_base64` (max 5 MB), or deleted with `remove_image`. |
+
+- `provider` is optional on `search_metadata`, `set_metadata` and `refresh_metadata`; it defaults to the metadata source of the torrent's category (**Categories → Metadata source**). Tools answer an error when neither is set.
+- Every write returns the metadata after the change, with `warning`/`warning_reason` when the provider's cover could not be downloaded.
+- `metadata.source` and `metadata.external_id` identify the provider entry the metadata was last applied from. They stay set after a manual edit and are empty when the metadata was only ever edited by hand.
+- `has_metadata` (tool results and the `list_torrents` filter) is true when the torrent has a cover, a description or a provider entry. A display name alone, such as the one the add-torrent form saves, does not count.
+- Metadata is stored per info-hash, so a torrent present on several workers shares the same metadata. The tools still take `worker_id` and check that the torrent exists on that worker before writing.
+- `image_url` must be `https` on the default port, without credentials. Gardarr refuses private, loopback, link-local and carrier-grade NAT addresses, also when a host name resolves to one, and does not follow redirects. The response must be a JPEG, PNG, GIF or WebP image of at most 10 MB.
+- The REST equivalents live under `/v1/tasks/metadata` (`PUT /:hash/name`, `PUT /:hash/description`, `POST /:hash/image`, `GET /:hash/providers/:provider/search`, `POST /:hash/providers/:provider`).

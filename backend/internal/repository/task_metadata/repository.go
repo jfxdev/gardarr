@@ -103,3 +103,31 @@ func (r *Repository) ClearImagePathsByTaskHashes(ctx context.Context, hashes []s
 		Update("image_path", "")
 	return result.RowsAffected, result.Error
 }
+
+// Patch writes only the given columns of a task's metadata, creating the row
+// when the task has none yet. Untouched columns keep concurrent edits.
+func (r *Repository) Patch(ctx context.Context, taskHash string, updates map[string]any) (*models.TaskMetadata, error) {
+	var metadata models.TaskMetadata
+	err := r.db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		err := tx.Where("task_hash = ?", taskHash).First(&metadata).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			metadata = models.TaskMetadata{UUID: uuid.New(), TaskHash: taskHash, ImagePositionY: 50, ImageBrightness: 65}
+			if err := tx.Create(&metadata).Error; err != nil {
+				return err
+			}
+		} else if err != nil {
+			return err
+		}
+		if len(updates) == 0 {
+			return nil
+		}
+		if err := tx.Model(&models.TaskMetadata{}).Where("uuid = ?", metadata.UUID).Updates(updates).Error; err != nil {
+			return err
+		}
+		return tx.Where("uuid = ?", metadata.UUID).First(&metadata).Error
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &metadata, nil
+}

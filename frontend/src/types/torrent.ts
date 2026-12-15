@@ -157,6 +157,8 @@ export interface TaskMetadata {
   warning_reason?: string;
   image_position_y?: number; // Vertical position offset in percentage (0-100)
   image_brightness?: number; // Image opacity in percentage (0-100)
+  source?: string; // Provider the metadata was last applied from (tgdb, tmdb)
+  external_id?: string; // Entry ID within source
   created_at: string;
   updated_at: string;
 }

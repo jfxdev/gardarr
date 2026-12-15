@@ -17,8 +17,12 @@ type TaskMetadata struct {
 	Description     string    `gorm:"type:text"`
 	ImagePositionY  float64   `gorm:"type:float;default:50"`
 	ImageBrightness float64   `gorm:"type:float;default:65"`
-	CreatedAt       time.Time `gorm:"autoCreateTime"`
-	UpdatedAt       time.Time `gorm:"autoUpdateTime"`
+	// Source and ExternalID identify the provider entry (e.g. "tgdb" and a game
+	// ID) the metadata was last applied from; empty when it was only edited by hand.
+	Source     string    `gorm:"type:varchar(20)"`
+	ExternalID string    `gorm:"type:varchar(100)"`
+	CreatedAt  time.Time `gorm:"autoCreateTime"`
+	UpdatedAt  time.Time `gorm:"autoUpdateTime"`
 }
 
 func (t *TaskMetadata) BeforeCreate(tx *gorm.DB) (err error) {
@@ -59,6 +63,8 @@ type TaskMetadataResponse struct {
 	WarningReason   string    `json:"warning_reason,omitempty"`
 	ImagePositionY  float64   `json:"image_position_y,omitempty"`
 	ImageBrightness float64   `json:"image_brightness,omitempty"`
+	Source          string    `json:"source,omitempty"`
+	ExternalID      string    `json:"external_id,omitempty"`
 	CreatedAt       time.Time `json:"created_at"`
 	UpdatedAt       time.Time `json:"updated_at"`
 }

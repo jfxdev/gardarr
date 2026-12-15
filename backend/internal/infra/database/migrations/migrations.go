@@ -962,6 +962,30 @@ func Register(m *migration.Migrator) {
 				return db.Migrator().DropTable(&models.PushBrowser{})
 			},
 		},
+		{
+			Version:     "052_task_metadata_source",
+			Description: "Guarda o provedor e o ID externo de onde os metadados do torrent vieram",
+			Up: func(db *gorm.DB) error {
+				for _, field := range []string{"Source", "ExternalID"} {
+					if !db.Migrator().HasColumn(&models.TaskMetadata{}, field) {
+						if err := db.Migrator().AddColumn(&models.TaskMetadata{}, field); err != nil {
+							return err
+						}
+					}
+				}
+				return nil
+			},
+			Down: func(db *gorm.DB) error {
+				for _, field := range []string{"Source", "ExternalID"} {
+					if db.Migrator().HasColumn(&models.TaskMetadata{}, field) {
+						if err := db.Migrator().DropColumn(&models.TaskMetadata{}, field); err != nil {
+							return err
+						}
+					}
+				}
+				return nil
+			},
+		},
 	})
 }
 

@@ -246,6 +246,21 @@ func TestApplyProviderRouteSuccess(t *testing.T) {
 	if response.TaskHash != "task-123" || response.Name != "Test Game" {
 		t.Fatalf("unexpected response: %#v", response)
 	}
+	if response.Source != "tgdb" || response.ExternalID != "123" {
+		t.Fatalf("expected source and external id in response, got %#v", response)
+	}
+}
+
+func TestApplyProviderRouteRejectsOversizedID(t *testing.T) {
+	router := setupTaskMetadataApplyRouter(t, routeMockProvider{})
+
+	w := sendTaskMetadataJSONRequest(t, router, http.MethodPost, "/api/v1/tasks/metadata/task-123/providers/tgdb", map[string]string{
+		"id": strings.Repeat("9", 101),
+	})
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusBadRequest, w.Code, w.Body.String())
+	}
 }
 
 func TestApplyProviderRouteRequiresID(t *testing.T) {

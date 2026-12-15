@@ -68,13 +68,13 @@ func TestToolVisibilityFollowsScopeAndRole(t *testing.T) {
 		{
 			name:       "read token sees only read tools",
 			identity:   identity("admin", entities.APITokenScopeRead),
-			present:    []string{"list_workers", "list_torrents", "get_torrent", "list_tags", "list_events", "list_schedules"},
-			notPresent: []string{"add_torrent", "torrent_action", "delete_torrents", "create_tag", "create_worker", "delete_worker"},
+			present:    []string{"list_workers", "list_torrents", "get_torrent", "list_tags", "list_events", "list_schedules", "get_metadata", "search_metadata"},
+			notPresent: []string{"add_torrent", "torrent_action", "delete_torrents", "create_tag", "create_worker", "delete_worker", "set_metadata", "refresh_metadata", "update_metadata"},
 		},
 		{
 			name:       "user write token has no admin tools",
 			identity:   identity("user", entities.APITokenScopeWrite),
-			present:    []string{"list_torrents", "add_torrent", "torrent_action", "delete_torrents", "create_tag", "create_category", "create_schedule"},
+			present:    []string{"list_torrents", "add_torrent", "torrent_action", "delete_torrents", "create_tag", "create_category", "create_schedule", "set_metadata", "refresh_metadata", "update_metadata"},
 			notPresent: []string{"create_worker", "update_worker", "delete_worker", "set_worker_speed_limits", "set_worker_active_limits", "ban_peer"},
 		},
 		{
@@ -106,7 +106,7 @@ func TestReadToolsAreAnnotatedReadOnly(t *testing.T) {
 	require.NoError(t, err)
 
 	for _, tool := range result.Tools {
-		readOnly := strings.HasPrefix(tool.Name, "list_") || strings.HasPrefix(tool.Name, "get_")
+		readOnly := strings.HasPrefix(tool.Name, "list_") || strings.HasPrefix(tool.Name, "get_") || strings.HasPrefix(tool.Name, "search_")
 		require.NotNil(t, tool.Annotations, tool.Name)
 		assert.Equal(t, readOnly, tool.Annotations.ReadOnlyHint, tool.Name)
 	}

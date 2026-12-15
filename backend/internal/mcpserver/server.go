@@ -17,6 +17,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/services/category"
 	"github.com/jfxdev/gardarr/internal/services/events"
 	"github.com/jfxdev/gardarr/internal/services/tag"
+	task_metadata "github.com/jfxdev/gardarr/internal/services/task_metadata"
 	"github.com/jfxdev/gardarr/internal/services/workermanager"
 	"github.com/jfxdev/gardarr/pkg/logger"
 	"github.com/jfxdev/gardarr/pkg/version"
@@ -25,7 +26,9 @@ import (
 
 const instructions = `Gardarr manages torrents across one or more qBittorrent instances ("workers").
 Torrents are identified by worker_id (UUID) plus hash (info-hash). Use list_workers to discover
-worker IDs and list_torrents to find torrents. Write tools are only listed when the API token
+worker IDs and list_torrents to find torrents. Torrent metadata (title, description, cover) comes from
+providers such as TGDB (games) and TMDB (movies, series): list_torrents has_metadata=false finds torrents
+without it, search_metadata and set_metadata pick the right entry, update_metadata edits it by hand. Write tools are only listed when the API token
 has the write scope; worker lifecycle tools additionally require an admin token owner.`
 
 // maxRequestBodyBytes lets add_torrent receive a 5 MiB .torrent file: base64
@@ -45,6 +48,7 @@ type Dependencies struct {
 	Tags       *tag.Service
 	Categories *category.Service
 	Events     *events.Service
+	Metadata   *task_metadata.Service
 }
 
 // Identity is the authenticated caller of an MCP request
@@ -126,6 +130,7 @@ func (s *Server) Build(identity Identity) *mcp.Server {
 	r := &registry{server: server, identity: identity, deps: s.deps}
 	registerWorkerTools(r)
 	registerTorrentTools(r)
+	registerMetadataTools(r)
 	registerTagTools(r)
 	registerCategoryTools(r)
 	registerEventTools(r)

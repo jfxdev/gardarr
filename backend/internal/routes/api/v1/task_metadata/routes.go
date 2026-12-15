@@ -14,6 +14,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/mappers"
 	"github.com/jfxdev/gardarr/internal/middlewares"
 	task_metadata_service "github.com/jfxdev/gardarr/internal/services/task_metadata"
+	apierrors "github.com/jfxdev/gardarr/pkg/errors"
 )
 
 const (
@@ -562,6 +563,8 @@ func (m *Module) applyProvider(c *gin.Context) {
 		switch {
 		case errors.Is(err, task_metadata_service.ErrProviderNotFound), errors.Is(err, task_metadata_service.ErrProviderSelectionNotFound):
 			c.JSON(http.StatusNotFound, gin.H{"error": applyProviderMetadataError, "reason": err.Error()})
+		case errors.Is(err, apierrors.ErrInvalidInput):
+			c.JSON(http.StatusBadRequest, gin.H{"error": applyProviderMetadataError, "reason": err.Error()})
 		default:
 			c.JSON(http.StatusInternalServerError, gin.H{"error": applyProviderMetadataError, "reason": err.Error()})
 		}
