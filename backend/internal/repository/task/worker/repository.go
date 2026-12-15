@@ -4,6 +4,7 @@ import (
 	"encoding/base32"
 	"encoding/hex"
 	"fmt"
+	"html"
 	"slices"
 	"strings"
 	"time"
@@ -724,6 +725,14 @@ func (s *Repository) GetLimits(hash string) (*entities.TaskLimits, error) {
 	}, nil
 }
 
+// torrentDisplayName returns the plain-text name of a torrent. qBittorrent
+// keeps the name given when the torrent was added, and magnet links copied
+// from web pages often carry an HTML-escaped dn (e.g. "Soul Reaver 1 &amp; 2"),
+// so entities are decoded once here for every consumer.
+func torrentDisplayName(name string) string {
+	return strings.TrimSpace(html.UnescapeString(name))
+}
+
 func toTask(item *qbt.TorrentResponse) *entities.Task {
 	status := entities.TaskStatuses[constants.UnknownStatus]
 	if value, ok := entities.TaskStatuses[item.State]; ok {
@@ -743,7 +752,7 @@ func toTask(item *qbt.TorrentResponse) *entities.Task {
 
 	return &entities.Task{
 		ID:             item.Hash,
-		Name:           strings.TrimSpace(item.Name),
+		Name:           torrentDisplayName(item.Name),
 		Hash:           item.Hash,
 		InfoHashV1:     item.InfoHashV1,
 		InfoHashV2:     item.InfoHashV2,
@@ -775,7 +784,7 @@ func toTask(item *qbt.TorrentResponse) *entities.Task {
 		},
 		SuperSeeding: item.SuperSeeding,
 		NumSeeds:     item.NumSeeds,
-		Tags:         strings.Split(item.Tags, ","),
+		Tags:         splitTaskTags(item.Tags),
 		Network: entities.TaskNetwork{
 			Download: entities.TaskDownload{
 				Speed:  item.Dlspeed,

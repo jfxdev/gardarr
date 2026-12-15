@@ -343,3 +343,61 @@ func TestMatchCategoryNameKeepsUnknownCategory(t *testing.T) {
 		t.Fatalf("expected unknown category to remain unchanged, got %q", got)
 	}
 }
+
+func TestToTaskNormalizesTagsAndName(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		item     qbt.TorrentResponse
+		wantName string
+		wantTags []string
+	}{
+		{
+			name:     "torrent without tags has an empty list",
+			item:     qbt.TorrentResponse{Name: "plain", Tags: ""},
+			wantName: "plain",
+			wantTags: []string{},
+		},
+		{
+			name:     "tags after the first lose the separator space",
+			item:     qbt.TorrentResponse{Name: "plain", Tags: "games, games::played, version::1.2.2"},
+			wantName: "plain",
+			wantTags: []string{"games", "games::played", "version::1.2.2"},
+		},
+		{
+			name:     "blank and duplicate tags are dropped",
+			item:     qbt.TorrentResponse{Name: "plain", Tags: " a, ,a ,b"},
+			wantName: "plain",
+			wantTags: []string{"a", "b"},
+		},
+		{
+			name:     "HTML entities in the name are decoded",
+			item:     qbt.TorrentResponse{Name: " Soul Reaver 1 &amp; 2 &ndash; Kain&#039;s &quot;Remaster&quot; "},
+			wantName: "Soul Reaver 1 & 2 – Kain's \"Remaster\"",
+			wantTags: []string{},
+		},
+		{
+			name:     "names are decoded only once",
+			item:     qbt.TorrentResponse{Name: "AT&amp;amp;T"},
+			wantName: "AT&amp;T",
+			wantTags: []string{},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			item := tt.item
+			item.MagnetLink = &qbt.MagnetLink{}
+			task := toTask(&item)
+			if task.Name != tt.wantName {
+				t.Errorf("Name = %q, want %q", task.Name, tt.wantName)
+			}
+			if !reflect.DeepEqual(task.Tags, tt.wantTags) {
+				t.Errorf("Tags = %#v, want %#v", task.Tags, tt.wantTags)
+			}
+		})
+	}
+}

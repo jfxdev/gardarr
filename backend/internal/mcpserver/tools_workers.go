@@ -84,7 +84,7 @@ func registerWorkerTools(r *registry) {
 
 	addTool(r, accessRead, &mcp.Tool{
 		Name:        "get_worker",
-		Description: "Get a worker's health, instance info and headline metrics.",
+		Description: "Get a worker's health, instance info and headline metrics. metrics.download_speed and metrics.upload_speed are in bytes per second, metrics.stored_bytes in bytes.",
 	}, func(ctx context.Context, in workerIDInput) (any, error) {
 		result, err := workers.Overview(ctx, in.WorkerID)
 		if err != nil {
@@ -109,7 +109,7 @@ func registerWorkerTools(r *registry) {
 
 	addTool(r, accessRead, &mcp.Tool{
 		Name:        "get_worker_stats",
-		Description: "Get aggregate torrent statistics for a worker: speeds, ratios, counts, category and tag usage.",
+		Description: "Get aggregate torrent statistics for a worker: speeds, ratios, counts, category and tag usage. current_download_speed and current_upload_speed are the sums over its torrents in bytes per second; total_disk_size is in bytes.",
 	}, func(ctx context.Context, in workerIDInput) (any, error) {
 		stats, err := workers.GetWorkerTasksStats(ctx, in.WorkerID)
 		if err != nil {

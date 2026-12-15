@@ -107,7 +107,7 @@ func registerTorrentTools(r *registry) {
 
 	addTool(r, accessRead, &mcp.Tool{
 		Name:        "list_torrents",
-		Description: "List torrents across workers with optional filters. Returns a compact summary per torrent, newest first.",
+		Description: "List torrents across workers with optional filters. Returns a compact summary per torrent, newest first. download_speed and upload_speed are in bytes per second, size in bytes, progress a percentage from 0 to 100.",
 	}, func(ctx context.Context, in listTorrentsInput) (any, error) {
 		var tasks []*entities.Task
 		workerErrors := map[string]string{}
@@ -148,7 +148,7 @@ func registerTorrentTools(r *registry) {
 
 	addTool(r, accessRead, &mcp.Tool{
 		Name:        "get_torrent",
-		Description: "Get full details of a torrent.",
+		Description: "Get full details of a torrent. network.download.speed and network.upload.speed are in bytes per second, network.*.amount and size in bytes, progress a percentage from 0 to 100.",
 	}, func(ctx context.Context, in torrentRef) (any, error) {
 		task, err := workers.GetWorkerTask(ctx, in.WorkerID, in.Hash)
 		if err != nil {
@@ -181,7 +181,7 @@ func registerTorrentTools(r *registry) {
 
 	addTool(r, accessRead, &mcp.Tool{
 		Name:        "list_torrent_peers",
-		Description: "List the peers currently connected to a torrent.",
+		Description: "List the peers currently connected to a torrent. dl_speed and up_speed are in bytes per second, downloaded and uploaded in bytes.",
 	}, func(ctx context.Context, in torrentRef) (any, error) {
 		peers, err := workers.ListWorkerTaskPeers(ctx, in.WorkerID, in.Hash)
 		if err != nil {
