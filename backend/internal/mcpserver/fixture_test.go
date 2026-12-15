@@ -131,6 +131,7 @@ type fixture struct {
 	qbt      *fakeQBittorrent
 	workerID string
 	events   *events.Service
+	tgdb     *fakeMetadataProvider
 }
 
 // newFixture wires the MCP server to real services backed by a migrated SQLite
@@ -156,11 +157,12 @@ func newFixture(t *testing.T) *fixture {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = workers.DeleteWorker(context.Background(), worker.UUID.String()) })
 
+	tgdb := &fakeMetadataProvider{name: "tgdb", results: []task_metadata.MetadataProviderSearchResult{
+		{ID: "1", Title: "First Match", ReleaseDate: "2005-02-17", Description: "first", Platform: "PC"},
+		{ID: "2", Title: "Second Match", ReleaseDate: "2006-03-01", Description: fixtureLongDescription},
+	}}
 	metadata, err := task_metadata.NewService(db, "", t.TempDir(), task_metadata.NewMetadataProviderRegistry(
-		&fakeMetadataProvider{name: "tgdb", results: []task_metadata.MetadataProviderSearchResult{
-			{ID: "1", Title: "First Match", ReleaseDate: "2005-02-17", Description: "first", Platform: "PC"},
-			{ID: "2", Title: "Second Match", ReleaseDate: "2006-03-01", Description: fixtureLongDescription},
-		}},
+		tgdb,
 		&fakeMetadataProvider{name: "tmdb"},
 	))
 	require.NoError(t, err)
@@ -176,7 +178,7 @@ func newFixture(t *testing.T) *fixture {
 		Events:     eventSvc,
 		Metadata:   metadata,
 	}
-	return &fixture{server: New(deps), db: db, deps: deps, qbt: qbt, workerID: worker.UUID.String(), events: eventSvc}
+	return &fixture{server: New(deps), db: db, deps: deps, qbt: qbt, workerID: worker.UUID.String(), events: eventSvc, tgdb: tgdb}
 }
 
 func (f *fixture) recordEvent(t *testing.T) string {
@@ -214,12 +216,21 @@ func (p *fakeMetadataProvider) Search(_ context.Context, query string) ([]task_m
 }
 
 func (p *fakeMetadataProvider) Resolve(_ context.Context, id string) (*task_metadata.MetadataProviderSelection, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	for _, result := range p.results {
 		if result.ID == id {
 			return &task_metadata.MetadataProviderSelection{ID: result.ID, Title: result.Title, ReleaseDate: result.ReleaseDate, Description: result.Description}, nil
 		}
 	}
 	return nil, task_metadata.ErrProviderSelectionNotFound
+}
+
+// addResult makes every later search also find result
+func (p *fakeMetadataProvider) addResult(result task_metadata.MetadataProviderSearchResult) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.results = append(p.results, result)
 }
 
 func (p *fakeMetadataProvider) BuildImageURL(string) (string, error) { return "", nil }

@@ -1098,6 +1098,11 @@ type mockMetadataProvider struct {
 	selection         *MetadataProviderSelection
 	resolveErr        error
 	results           []MetadataProviderSearchResult
+	// byQuery, when set, answers each query with its own results
+	byQuery   map[string][]MetadataProviderSearchResult
+	searchErr error
+	// searched records the queries sent, when set
+	searched *[]string
 }
 
 func (m mockMetadataProvider) Name() string {
@@ -1108,7 +1113,16 @@ func (m mockMetadataProvider) Status(context.Context) (*MetadataProviderStatus, 
 	return &MetadataProviderStatus{Provider: m.name, Active: true}, nil
 }
 
-func (m mockMetadataProvider) Search(context.Context, string) ([]MetadataProviderSearchResult, error) {
+func (m mockMetadataProvider) Search(_ context.Context, query string) ([]MetadataProviderSearchResult, error) {
+	if m.searched != nil {
+		*m.searched = append(*m.searched, query)
+	}
+	if m.searchErr != nil {
+		return nil, m.searchErr
+	}
+	if m.byQuery != nil {
+		return m.byQuery[query], nil
+	}
 	return m.results, nil
 }
 

@@ -26,6 +26,9 @@ type MetadataProviderSearchResult struct {
 	ImageURL    string `json:"image_url,omitempty"`
 	// Platform is the system the entry was released on (TGDB only), e.g. "PC"
 	Platform string `json:"platform,omitempty"`
+	// CloseMatch is set by searches from a release name on results whose
+	// title is close enough to the parsed title to apply (see TitleSimilarity)
+	CloseMatch bool `json:"close_match,omitempty"`
 }
 
 type MetadataProviderSelection struct {

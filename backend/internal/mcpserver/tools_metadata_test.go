@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/jfxdev/gardarr/internal/entities"
+	task_metadata "github.com/jfxdev/gardarr/internal/services/task_metadata"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -61,20 +62,26 @@ func TestMetadataTools(t *testing.T) {
 		}},
 		{name: "search_metadata", args: torrent, check: func(t *testing.T, out map[string]any) {
 			assert.Equal(t, "tgdb", out["provider"])
-			assert.NotEmpty(t, out["query"])
+			assert.Equal(t, "Ubuntu", out["query"], "the title is parsed from the torrent name")
 			assert.NotContains(t, out, "year", "the fixture name has no year")
+			assert.NotContains(t, out, "queries", "the fixture name has no alternative titles")
+			results := out["results"].([]any)
+			require.Len(t, results, 2)
+			for _, result := range results {
+				assert.NotContains(t, result, "close_match", "no title is close to Ubuntu")
+			}
+		}},
+		{name: "search_metadata", args: with(map[string]any{"query": "devil may cry 3"}), check: func(t *testing.T, out map[string]any) {
+			assert.Equal(t, "devil may cry 3", out["query"])
 			results := out["results"].([]any)
 			require.Len(t, results, 2)
 			first, second := results[0].(map[string]any), results[1].(map[string]any)
-			assert.Equal(t, "1", first["id"])
+			assert.Equal(t, "1", first["id"], "an explicit query keeps the provider's order")
 			assert.Equal(t, "PC", first["platform"])
 			assert.NotContains(t, second, "platform")
 			description := second["description"].(string)
 			assert.Len(t, []rune(description), 500, "long descriptions are cut")
 			assert.True(t, strings.HasSuffix(description, "…"), description)
-		}},
-		{name: "search_metadata", args: with(map[string]any{"query": "devil may cry 3"}), check: func(t *testing.T, out map[string]any) {
-			assert.Equal(t, "devil may cry 3", out["query"])
 		}},
 		{name: "search_metadata", args: with(map[string]any{"provider": "tmdb"}), check: func(t *testing.T, out map[string]any) {
 			assert.Equal(t, "tmdb", out["provider"])
@@ -83,12 +90,28 @@ func TestMetadataTools(t *testing.T) {
 		{name: "search_metadata", args: with(map[string]any{"provider": "imdb"}), wantErr: "provider not found"},
 		{name: "refresh_metadata", args: torrent, check: func(t *testing.T, out map[string]any) {
 			assert.EqualValues(t, 2, out["candidates"])
-			assert.Equal(t, "1", out["applied"].(map[string]any)["id"])
+			assert.Nil(t, out["applied"], "no candidate is close to Ubuntu")
+			assert.Equal(t, "no_close_match", out["warning_reason"])
+			assert.Contains(t, out["warning"], "set_metadata")
+			assert.Less(t, out["similarity"], 0.8)
+			assert.Len(t, out["results"], 2)
+			assert.Equal(t, false, out["has_metadata"], "nothing is applied")
+		}},
+	})
+
+	f.tgdb.addResult(task_metadata.MetadataProviderSearchResult{ID: "3", Title: "Ubuntu", ReleaseDate: "2004-10-20"})
+	runCalls(t, session, []toolCall{
+		{name: "refresh_metadata", args: torrent, check: func(t *testing.T, out map[string]any) {
+			assert.EqualValues(t, 3, out["candidates"])
+			assert.EqualValues(t, 1, out["similarity"])
+			assert.Equal(t, "3", out["applied"].(map[string]any)["id"])
+			assert.NotContains(t, out, "results")
+			assert.NotContains(t, out, "warning_reason")
 			assert.Equal(t, true, out["has_metadata"])
 			metadata := metadataOf(t, out)
-			assert.Equal(t, "First Match", metadata["name"])
+			assert.Equal(t, "Ubuntu", metadata["name"])
 			assert.Equal(t, "tgdb", metadata["source"])
-			assert.Equal(t, "1", metadata["external_id"])
+			assert.Equal(t, "3", metadata["external_id"])
 		}},
 		{name: "refresh_metadata", args: with(map[string]any{"provider": "tmdb"}), wantErr: "no results"},
 		{name: "set_metadata", args: with(map[string]any{"external_id": "2"}), check: func(t *testing.T, out map[string]any) {

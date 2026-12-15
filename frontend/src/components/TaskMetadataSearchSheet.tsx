@@ -55,6 +55,7 @@ export function TaskMetadataSearchSheet({
   const [statusMessage, setStatusMessage] = useState("");
   const [searchError, setSearchError] = useState("");
   const [applyError, setApplyError] = useState("");
+  const [noCloseMatch, setNoCloseMatch] = useState(false);
 
   const provider = category?.metadata_source || "none";
   const isSupportedProvider = provider === "tgdb" || provider === "tmdb";
@@ -82,6 +83,7 @@ export function TaskMetadataSearchSheet({
     setStatusMessage("");
     setSearchError("");
     setApplyError("");
+    setNoCloseMatch(false);
   }, [initialQuery, isOpen, task?.id]);
 
   const runSearch = useCallback(async (searchQuery: string, auto = false) => {
@@ -102,6 +104,7 @@ export function TaskMetadataSearchSheet({
     setQuery(trimmedQuery);
     setSearchError("");
     setApplyError("");
+    setNoCloseMatch(false);
 
     try {
       const response = await taskMetadataService.searchProvider(provider, trimmedQuery, auto);
@@ -115,7 +118,14 @@ export function TaskMetadataSearchSheet({
 
       const nextResults = sortMetadataResultsByReleaseDate(response.data || []);
       setResults(nextResults);
-      setSelectedResultId(nextResults[0]?.id || null);
+      // An automatic search only preselects the best result whose title is
+      // close to the torrent's (the backend ranks them first), so a wrong
+      // match is never one click away; a typed search keeps the newest one.
+      const preselected = auto
+        ? response.data?.find((result) => result.close_match)
+        : nextResults[0];
+      setSelectedResultId(preselected?.id ?? null);
+      setNoCloseMatch(auto && nextResults.length > 0 && !preselected);
 
       if (nextResults.length === 0) {
         setSearchError(t("torrents.addModal.metadata.noResults"));
@@ -295,6 +305,12 @@ export function TaskMetadataSearchSheet({
                   <h3 className="font-medium">{t("torrents.addModal.metadata.resultsLabel")}</h3>
                   <p className="text-sm text-muted-foreground">{task.metadata?.name || task.name}</p>
                 </div>
+
+                {noCloseMatch && (
+                  <p className="rounded-md border border-yellow-500/30 bg-yellow-500/5 px-3 py-2 text-sm text-yellow-700 dark:text-yellow-300">
+                    {t("torrents.addModal.metadata.noCloseMatch")}
+                  </p>
+                )}
 
                 <div className="grid gap-3">
                   {results.map((result) => {

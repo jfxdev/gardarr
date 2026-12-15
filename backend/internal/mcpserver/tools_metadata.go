@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/jfxdev/gardarr/internal/entities"
@@ -22,6 +23,10 @@ const metadataSourceNone = "none"
 // maxSearchDescription caps each search result's description so a page of
 // candidates stays small; the applied entry keeps the full text.
 const maxSearchDescription = 500
+
+// maxRefreshResults caps the candidates refresh_metadata returns when it
+// applies nothing
+const maxRefreshResults = 10
 
 var errMetadataUnavailable = errors.New("torrent metadata is not available")
 
@@ -70,10 +75,14 @@ type metadataState struct {
 
 type refreshMetadataResult struct {
 	metadataState
-	Query      string                                     `json:"query"`
-	Year       string                                     `json:"year,omitempty"`
-	Candidates int                                        `json:"candidates"`
-	Applied    task_metadata.MetadataProviderSearchResult `json:"applied"`
+	Query      string   `json:"query"`
+	Queries    []string `json:"queries,omitempty"`
+	Year       string   `json:"year,omitempty"`
+	Candidates int      `json:"candidates"`
+	// Similarity is how close the applied entry, or the best candidate, is to the query
+	Similarity float64                                      `json:"similarity"`
+	Applied    *task_metadata.MetadataProviderSearchResult  `json:"applied"`
+	Results    []task_metadata.MetadataProviderSearchResult `json:"results,omitempty"`
 }
 
 // hasMetadata reports whether a torrent carries more than a display name: a
@@ -123,9 +132,11 @@ func registerMetadataTools(r *registry) {
 	addTool(r, accessRead, &mcp.Tool{
 		Name: "search_metadata",
 		Description: "Search a metadata provider (tgdb for games, tmdb for movies and series) for candidates to apply with set_metadata. " +
-			"Without query, the title is parsed from the torrent name, and a release year in the name is returned as year and moves the " +
-			"entries released that year to the front. Each result has its external id, title, release date, description (cut at " +
-			"500 characters), image and, for tgdb, platform (e.g. PC or Sony Playstation 2).",
+			"Without query, the title is parsed from the torrent name: alternative titles in it (\"Hades II / Hades 2\") are searched one by " +
+			"one and returned as queries, a release year is returned as year, and the results are ranked with close_match set on those whose " +
+			"title is close to the parsed one (roman and arabic numerals count as equal, a subtitle after \":\" is optional), then the entries " +
+			"released that year. An explicit query is sent verbatim and keeps the provider's order. Each result has its external id, title, " +
+			"release date, description (cut at 500 characters), image and, for tgdb, platform (e.g. PC or Sony Playstation 2).",
 	}, func(ctx context.Context, in searchMetadataInput) (any, error) {
 		target, err := r.findMetadataTarget(ctx, in.torrentRef)
 		if err != nil {
@@ -136,15 +147,24 @@ func registerMetadataTools(r *registry) {
 			return nil, err
 		}
 
-		query, year := strings.TrimSpace(in.Query), ""
-		if query == "" {
-			query, year = task_metadata.AutoSearch(target.task.Name)
+		query := strings.TrimSpace(in.Query)
+		if query != "" {
+			results, err := meta.SearchProvider(ctx, provider, query)
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"provider": provider, "query": query, "results": shortenDescriptions(results)}, nil
 		}
-		results, err := meta.SearchProviderForYear(ctx, provider, query, year)
+
+		query, year := task_metadata.AutoSearch(target.task.Name)
+		results, err := meta.SearchProviderTitle(ctx, provider, query, year)
 		if err != nil {
 			return nil, err
 		}
 		out := map[string]any{"provider": provider, "query": query, "results": shortenDescriptions(results)}
+		if queries := task_metadata.AlternativeTitles(query); len(queries) > 1 {
+			out["queries"] = queries
+		}
 		if year != "" {
 			out["year"] = year
 		}
@@ -184,10 +204,12 @@ func registerMetadataTools(r *registry) {
 
 	addTool(r, accessWrite, &mcp.Tool{
 		Name: "refresh_metadata",
-		Description: "Search the provider again with a title parsed from the torrent's current name and apply the first result; a release " +
-			"year in the name is kept out of the query and puts the entries released that year first. " +
-			"Returns the query, the year, the number of candidates, the entry applied and the metadata after the change. " +
-			"If the first result is wrong, use search_metadata and set_metadata.",
+		Description: "Search the provider again with a title parsed from the torrent's current name, ranked as search_metadata does without " +
+			fmt.Sprintf("query, and apply the best result only when it is a close match (similarity, 0 to 1, of at least %.1f). ", task_metadata.MinTitleSimilarity) +
+			fmt.Sprintf("Otherwise nothing changes: applied is null, warning_reason is %s and results lists the candidates (at most %d) ", task_metadata.WarningNoCloseMatch, maxRefreshResults) +
+			"to choose from with set_metadata. " +
+			"Returns the query, the alternative titles searched (queries), the year, the number of candidates, the similarity of the best one, " +
+			"the entry applied and the metadata after the call.",
 		Annotations: nonDestructive(),
 	}, func(ctx context.Context, in refreshMetadataInput) (any, error) {
 		target, err := r.findMetadataTarget(ctx, in.torrentRef)
@@ -208,15 +230,27 @@ func registerMetadataTools(r *registry) {
 			return nil, err
 		}
 		state.Warning, state.WarningReason = refreshed.Warning, refreshed.WarningReason
-		applied := refreshed.Applied
-		applied.Description = shorten(applied.Description, maxSearchDescription)
-		return refreshMetadataResult{
+		out := refreshMetadataResult{
 			metadataState: *state,
 			Query:         refreshed.Query,
+			Queries:       refreshed.Queries,
 			Year:          refreshed.Year,
 			Candidates:    refreshed.Candidates,
-			Applied:       applied,
-		}, nil
+			Similarity:    math.Round(refreshed.Similarity*100) / 100,
+		}
+		if refreshed.Applied != nil {
+			applied := *refreshed.Applied
+			applied.Description = shorten(applied.Description, maxSearchDescription)
+			out.Applied = &applied
+			return out, nil
+		}
+		out.Warning += "; choose one of results and apply it with set_metadata"
+		results := refreshed.Results
+		if len(results) > maxRefreshResults {
+			results = results[:maxRefreshResults]
+		}
+		out.Results = shortenDescriptions(results)
+		return out, nil
 	})
 
 	addTool(r, accessWrite, &mcp.Tool{

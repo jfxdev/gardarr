@@ -72,6 +72,8 @@ export interface MetadataProviderSearchResult {
   description?: string;
   image_id?: string;
   image_url?: string;
+  // Set by automatic searches on results whose title is close to the torrent's
+  close_match?: boolean;
 }
 
 export interface CreatedTorrentState {
