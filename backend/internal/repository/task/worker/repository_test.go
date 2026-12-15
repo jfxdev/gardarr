@@ -378,6 +378,18 @@ func TestToTaskNormalizesTagsAndName(t *testing.T) {
 			wantTags: []string{},
 		},
 		{
+			name:     "entity-like text without a semicolon is kept",
+			item:     qbt.TorrentResponse{Name: "foo &timeshift &amp Rock &copy2 &unknown; &#;"},
+			wantName: "foo &timeshift &amp Rock &copy2 &unknown; &#;",
+			wantTags: []string{},
+		},
+		{
+			name:     "numeric references are decoded",
+			item:     qbt.TorrentResponse{Name: "Kain&#39;s &#x2013; Rock &amp; Roll"},
+			wantName: "Kain's – Rock & Roll",
+			wantTags: []string{},
+		},
+		{
 			name:     "names are decoded only once",
 			item:     qbt.TorrentResponse{Name: "AT&amp;amp;T"},
 			wantName: "AT&amp;T",
