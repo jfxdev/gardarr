@@ -255,6 +255,7 @@ func TestAutoSearch(t *testing.T) {
 	}{
 		{raw: "A.Longa.Marcha.Caminhe.ou.Morra.2025.1080p.WEB-DL.DUAL.5.1", wantQuery: "A Longa Marcha Caminhe ou Morra", wantYear: "2025"},
 		{raw: "Devil May Cry 3 (PT-BR)", wantQuery: "Devil May Cry 3"},
+		{raw: "Blade.Runner.2049.2017.1080p.BluRay.x264", wantQuery: "Blade Runner 2049", wantYear: "2017"},
 		{raw: "   "},
 	}
 	for _, tt := range tests {

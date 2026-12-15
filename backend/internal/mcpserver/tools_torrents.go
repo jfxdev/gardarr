@@ -39,7 +39,7 @@ type torrentSummary struct {
 	WorkerID      string    `json:"worker_id"`
 	Hash          string    `json:"hash"`
 	Name          string    `json:"name"`
-	DisplayName   string    `json:"display_name,omitempty"`
+	DisplayName   string    `json:"display_name"`
 	State         string    `json:"state"`
 	Category      string    `json:"category,omitempty"`
 	Tags          []string  `json:"tags,omitempty"`
@@ -120,7 +120,7 @@ func registerTorrentTools(r *registry) {
 
 	addTool(r, accessRead, &mcp.Tool{
 		Name:        "list_torrents",
-		Description: "List torrents across workers with optional filters. Returns a compact summary per torrent, newest first, with the display_name Gardarr shows and, when has_metadata is true (a cover, description or provider entry), a metadata summary with its source. download_speed and upload_speed are in bytes per second, size in bytes, progress a percentage from 0 to 100.",
+		Description: "List torrents across workers with optional filters. Returns a compact summary per torrent, newest first, with the display_name Gardarr shows (the metadata title, or the torrent name) and, when has_metadata is true (a cover, description or provider entry), a metadata summary with its source. download_speed and upload_speed are in bytes per second, size in bytes, progress a percentage from 0 to 100.",
 	}, func(ctx context.Context, in listTorrentsInput) (any, error) {
 		var tasks []*entities.Task
 		workerErrors := map[string]string{}
@@ -425,7 +425,9 @@ func summarize(task *entities.Task) torrentSummary {
 		AddedAt:       task.CreatedAt,
 		HasMetadata:   hasMetadata(task.Metadata),
 	}
-	if task.Metadata != nil {
+	// The UI shows the metadata title, or the torrent name without one
+	summary.DisplayName = task.Name
+	if task.Metadata != nil && task.Metadata.Name != "" {
 		summary.DisplayName = task.Metadata.Name
 	}
 	if summary.HasMetadata {

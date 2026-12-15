@@ -171,6 +171,9 @@ func TestHasMetadataMatchesTheListSummary(t *testing.T) {
 	}
 
 	runCalls(t, session, []toolCall{
+		{name: "list_torrents", args: map[string]any{}, check: func(t *testing.T, out map[string]any) {
+			assert.Equal(t, "Ubuntu & Debian ISO", onlyTorrent(t, out)["display_name"], "without a title the torrent name is shown")
+		}},
 		{name: "update_metadata", args: map[string]any{"worker_id": f.workerID, "hash": fixtureHash, "name": "Ubuntu"}},
 		{name: "get_metadata", args: torrent, check: func(t *testing.T, out map[string]any) {
 			assert.Equal(t, false, out["has_metadata"], "a display title alone is not metadata")
@@ -200,7 +203,13 @@ func TestMetadataToolsReportCategoryStorageErrors(t *testing.T) {
 		{name: "get_metadata", args: torrent, wantErr: `look up category "linux"`},
 		{name: "search_metadata", args: torrent, wantErr: `look up category "linux"`},
 		{name: "refresh_metadata", args: torrent, wantErr: `look up category "linux"`},
+		{name: "set_metadata", args: map[string]any{"worker_id": f.workerID, "hash": fixtureHash, "provider": "tgdb", "external_id": "1"}, wantErr: `look up category "linux"`},
+		{name: "update_metadata", args: map[string]any{"worker_id": f.workerID, "hash": fixtureHash, "name": "Ubuntu"}, wantErr: `look up category "linux"`},
 	})
+
+	metadata, err := f.deps.Metadata.GetByTaskHash(context.Background(), fixtureHash)
+	require.NoError(t, err)
+	assert.Nil(t, metadata, "a failing category lookup stops the tools before they write")
 }
 
 func TestShorten(t *testing.T) {

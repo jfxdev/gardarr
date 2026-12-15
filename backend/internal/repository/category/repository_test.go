@@ -200,6 +200,10 @@ func TestRepositoryFindCategoryByName(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Failed to create category: %v", err)
 	}
+	music, err := repo.CreateCategory(ctx, entities.Category{Name: "Música", MetadataSource: "none"})
+	if err != nil {
+		t.Fatalf("Failed to create category: %v", err)
+	}
 
 	tests := []struct {
 		name   string
@@ -209,6 +213,7 @@ func TestRepositoryFindCategoryByName(t *testing.T) {
 		{name: "exact", lookup: "Games", wantID: games.ID},
 		{name: "lower case", lookup: "games", wantID: games.ID},
 		{name: "upper case", lookup: "GAMES", wantID: games.ID},
+		{name: "non-ASCII case", lookup: "MÚSICA", wantID: music.ID},
 		{name: "missing", lookup: "movies"},
 	}
 	for _, tt := range tests {

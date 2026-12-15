@@ -113,11 +113,11 @@ func registerMetadataTools(r *registry) {
 			"has_metadata is true when there is a cover, a description or a provider entry; a display title alone does not count. " +
 			"Metadata is stored per info-hash, so it is shared by every worker holding the same torrent.",
 	}, func(ctx context.Context, in torrentRef) (any, error) {
-		task, err := r.findTorrent(ctx, in)
+		target, err := r.findMetadataTarget(ctx, in)
 		if err != nil {
 			return nil, err
 		}
-		return r.metadataStateOf(ctx, in.WorkerID, task)
+		return r.metadataStateOf(ctx, in.WorkerID, target)
 	})
 
 	addTool(r, accessRead, &mcp.Tool{
@@ -127,18 +127,18 @@ func registerMetadataTools(r *registry) {
 			"entries released that year to the front. Each result has its external id, title, release date, description (cut at " +
 			"500 characters), image and, for tgdb, platform (e.g. PC or Sony Playstation 2).",
 	}, func(ctx context.Context, in searchMetadataInput) (any, error) {
-		task, err := r.findTorrent(ctx, in.torrentRef)
+		target, err := r.findMetadataTarget(ctx, in.torrentRef)
 		if err != nil {
 			return nil, err
 		}
-		provider, err := r.metadataProvider(ctx, task, in.Provider)
+		provider, err := target.provider(in.Provider)
 		if err != nil {
 			return nil, err
 		}
 
 		query, year := strings.TrimSpace(in.Query), ""
 		if query == "" {
-			query, year = task_metadata.AutoSearch(task.Name)
+			query, year = task_metadata.AutoSearch(target.task.Name)
 		}
 		results, err := meta.SearchProviderForYear(ctx, provider, query, year)
 		if err != nil {
@@ -161,20 +161,20 @@ func registerMetadataTools(r *registry) {
 		if externalID == "" {
 			return nil, errors.New("external_id is required")
 		}
-		task, err := r.findTorrent(ctx, in.torrentRef)
+		target, err := r.findMetadataTarget(ctx, in.torrentRef)
 		if err != nil {
 			return nil, err
 		}
-		provider, err := r.metadataProvider(ctx, task, in.Provider)
+		provider, err := target.provider(in.Provider)
 		if err != nil {
 			return nil, err
 		}
 
-		applied, err := meta.ApplyProviderSelection(ctx, provider, task.Hash, externalID)
+		applied, err := meta.ApplyProviderSelection(ctx, provider, target.task.Hash, externalID)
 		if err != nil {
 			return nil, err
 		}
-		state, err := r.metadataStateOf(ctx, in.WorkerID, task)
+		state, err := r.metadataStateOf(ctx, in.WorkerID, target)
 		if err != nil {
 			return nil, err
 		}
@@ -190,20 +190,20 @@ func registerMetadataTools(r *registry) {
 			"If the first result is wrong, use search_metadata and set_metadata.",
 		Annotations: nonDestructive(),
 	}, func(ctx context.Context, in refreshMetadataInput) (any, error) {
-		task, err := r.findTorrent(ctx, in.torrentRef)
+		target, err := r.findMetadataTarget(ctx, in.torrentRef)
 		if err != nil {
 			return nil, err
 		}
-		provider, err := r.metadataProvider(ctx, task, in.Provider)
+		provider, err := target.provider(in.Provider)
 		if err != nil {
 			return nil, err
 		}
 
-		refreshed, err := meta.RefreshFromProvider(ctx, provider, task.Hash, task.Name)
+		refreshed, err := meta.RefreshFromProvider(ctx, provider, target.task.Hash, target.task.Name)
 		if err != nil {
 			return nil, err
 		}
-		state, err := r.metadataStateOf(ctx, in.WorkerID, task)
+		state, err := r.metadataStateOf(ctx, in.WorkerID, target)
 		if err != nil {
 			return nil, err
 		}
@@ -228,8 +228,9 @@ func registerMetadataTools(r *registry) {
 	}, r.updateMetadata)
 }
 
-// updateMetadata validates and downloads everything first so an invalid field
-// or a broken image never leaves the metadata half updated.
+// updateMetadata validates, reads and downloads everything first so an invalid
+// field, a broken image or a failing category lookup never leaves the
+// metadata half updated.
 func (r *registry) updateMetadata(ctx context.Context, in updateMetadataInput) (any, error) {
 	meta := r.deps.Metadata
 	patch := task_metadata.MetadataPatch{
@@ -242,7 +243,7 @@ func (r *registry) updateMetadata(ctx context.Context, in updateMetadataInput) (
 	if err := validateUpdateMetadata(in, patch); err != nil {
 		return nil, err
 	}
-	task, err := r.findTorrent(ctx, in.torrentRef)
+	target, err := r.findMetadataTarget(ctx, in.torrentRef)
 	if err != nil {
 		return nil, err
 	}
@@ -251,22 +252,23 @@ func (r *registry) updateMetadata(ctx context.Context, in updateMetadataInput) (
 		return nil, err
 	}
 
+	hash := target.task.Hash
 	if !patch.IsEmpty() {
-		if _, err := meta.PatchMetadata(ctx, task.Hash, patch); err != nil {
+		if _, err := meta.PatchMetadata(ctx, hash, patch); err != nil {
 			return nil, err
 		}
 	}
 	if image != nil {
-		if _, err := meta.SetImage(ctx, task.Hash, image); err != nil {
+		if _, err := meta.SetImage(ctx, hash, image); err != nil {
 			return nil, err
 		}
 	}
 	if in.RemoveImage {
-		if err := removeImage(ctx, meta, task.Hash); err != nil {
+		if err := removeImage(ctx, meta, hash); err != nil {
 			return nil, err
 		}
 	}
-	return r.metadataStateOf(ctx, in.WorkerID, task)
+	return r.metadataStateOf(ctx, in.WorkerID, target)
 }
 
 func validateUpdateMetadata(in updateMetadataInput, patch task_metadata.MetadataPatch) error {
@@ -326,52 +328,58 @@ func (r *registry) findTorrent(ctx context.Context, ref torrentRef) (*entities.T
 	return r.deps.Workers.GetWorkerTask(ctx, ref.WorkerID, strings.TrimSpace(ref.Hash))
 }
 
-// categoryProvider returns the metadata source of the Gardarr category whose
-// name matches the torrent's qBittorrent category ignoring case, or "" when
-// there is no such category or it has no source.
-func (r *registry) categoryProvider(ctx context.Context, task *entities.Task) (string, error) {
-	if task.Category == "" || r.deps.Categories == nil {
-		return "", nil
-	}
-	category, err := r.deps.Categories.FindCategoryByName(ctx, task.Category)
-	if err != nil {
-		return "", fmt.Errorf("look up category %q: %w", task.Category, err)
-	}
-	if category == nil || category.MetadataSource == metadataSourceNone {
-		return "", nil
-	}
-	return category.MetadataSource, nil
+// metadataTarget is a torrent with everything a metadata tool reads before
+// writing, so a failing read never follows a completed write.
+type metadataTarget struct {
+	task *entities.Task
+	// categoryProvider is the metadata source of the torrent's category, or ""
+	categoryProvider string
 }
 
-func (r *registry) metadataProvider(ctx context.Context, task *entities.Task, requested string) (string, error) {
-	if provider := strings.ToLower(strings.TrimSpace(requested)); provider != "" {
-		return provider, nil
-	}
-	provider, err := r.categoryProvider(ctx, task)
-	if err != nil {
-		return "", err
-	}
-	if provider == "" {
-		return "", errors.New("the torrent's category has no metadata source; pass provider (tgdb or tmdb)")
-	}
-	return provider, nil
-}
-
-func (r *registry) metadataStateOf(ctx context.Context, workerID string, task *entities.Task) (*metadataState, error) {
-	metadata, err := r.deps.Metadata.GetByTaskHash(ctx, task.Hash)
+// findMetadataTarget loads the torrent and the metadata source of the Gardarr
+// category whose name matches its qBittorrent category ignoring case.
+func (r *registry) findMetadataTarget(ctx context.Context, ref torrentRef) (*metadataTarget, error) {
+	task, err := r.findTorrent(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
-	provider, err := r.categoryProvider(ctx, task)
+	target := &metadataTarget{task: task}
+	if task.Category == "" || r.deps.Categories == nil {
+		return target, nil
+	}
+	category, err := r.deps.Categories.FindCategoryByName(ctx, task.Category)
+	if err != nil {
+		return nil, fmt.Errorf("look up category %q: %w", task.Category, err)
+	}
+	if category != nil && category.MetadataSource != metadataSourceNone {
+		target.categoryProvider = category.MetadataSource
+	}
+	return target, nil
+}
+
+// provider returns the requested provider, or the category's when none was
+// requested.
+func (t *metadataTarget) provider(requested string) (string, error) {
+	if provider := strings.ToLower(strings.TrimSpace(requested)); provider != "" {
+		return provider, nil
+	}
+	if t.categoryProvider == "" {
+		return "", errors.New("the torrent's category has no metadata source; pass provider (tgdb or tmdb)")
+	}
+	return t.categoryProvider, nil
+}
+
+func (r *registry) metadataStateOf(ctx context.Context, workerID string, target *metadataTarget) (*metadataState, error) {
+	metadata, err := r.deps.Metadata.GetByTaskHash(ctx, target.task.Hash)
 	if err != nil {
 		return nil, err
 	}
 	return &metadataState{
 		WorkerID:         workerID,
-		Hash:             task.Hash,
-		TorrentName:      task.Name,
-		Category:         task.Category,
-		CategoryProvider: provider,
+		Hash:             target.task.Hash,
+		TorrentName:      target.task.Name,
+		Category:         target.task.Category,
+		CategoryProvider: target.categoryProvider,
 		HasMetadata:      hasMetadata(metadata),
 		Metadata:         mappers.ToTaskMetadataResponse(metadata),
 	}, nil
