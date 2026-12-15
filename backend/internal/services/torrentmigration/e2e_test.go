@@ -7,9 +7,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -96,8 +98,8 @@ func createSeededTorrent(t *testing.T, env e2eEnv, src *apiClient, private bool)
 		"skip.txt":  randomBytes(t, 512<<10),
 	}}
 	for name, data := range torrent.files {
-		path := filepath.Join(env.sourceData, torrent.name, name)
-		writeShared(t, path, data)
+		file := filepath.Join(env.sourceData, torrent.name, name)
+		writeShared(t, file, data)
 	}
 
 	resp, err := src.do(ctx, http.MethodPost, "/api/v2/torrentcreator/addTask", nil, formBody(url.Values{
@@ -168,16 +170,17 @@ func formBody(form url.Values) func() (io.Reader, string, error) {
 
 // writeShared writes a file the qBittorrent containers, which run as another
 // user, must be able to read
-func writeShared(t *testing.T, path string, data []byte) {
+func writeShared(t *testing.T, file string, data []byte) {
 	t.Helper()
-	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755)) // #nosec G301 -- read by the container's own user
-	require.NoError(t, os.WriteFile(path, data, 0o644))        // #nosec G306 -- read by the container's own user
+	require.NoError(t, os.MkdirAll(filepath.Dir(file), 0o755)) // #nosec G301 -- read by the container's own user
+	require.NoError(t, os.WriteFile(file, data, 0o644))        // #nosec G306 -- read by the container's own user
 }
 
-func readTestFile(t *testing.T, path string) []byte {
+// readTestFile reads name within root, which cannot escape it
+func readTestFile(t *testing.T, root, name string) []byte {
 	t.Helper()
-	data, err := os.ReadFile(path) // #nosec G304 -- a path under the test's own data directory
-	require.NoError(t, err, path)
+	data, err := fs.ReadFile(os.DirFS(root), name)
+	require.NoError(t, err, name)
 	return data
 }
 
@@ -260,7 +263,7 @@ func TestE2EMigratePrivateTorrent(t *testing.T) {
 
 	// The data on the destination disk is byte-identical
 	for name, want := range map[string][]byte{"a.bin": torrent.files["a.bin"], "sub/b-renamed.bin": torrent.files["sub/b.bin"]} {
-		data := readTestFile(t, filepath.Join(env.destinationData, torrent.name, name))
+		data := readTestFile(t, env.destinationData, path.Join(torrent.name, name))
 		assert.True(t, bytes.Equal(want, data), "%s differs on the destination", name)
 	}
 
@@ -299,7 +302,7 @@ func TestE2EPartialDataAtDestinationIsLeftUntouched(t *testing.T) {
 	assert.Equal(t, CodeDestinationHasData, m.ErrorCode, m.Error)
 	t.Logf("migration: %+v", m)
 
-	data := readTestFile(t, foreignPath)
+	data := readTestFile(t, env.destinationData, path.Join(torrent.name, "a.bin"))
 	assert.True(t, bytes.Equal(foreign, data), "the foreign file was not modified")
 	left, err := dst.torrent(context.Background(), torrent.hash)
 	require.NoError(t, err)
