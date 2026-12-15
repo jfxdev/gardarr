@@ -186,9 +186,8 @@ func TestFetchImageURL(t *testing.T) {
 // A host name that resolves to a loopback address must be refused by the
 // dialer itself, not only by the literal-IP check on the URL.
 func TestImageURLClientRefusesInternalAddresses(t *testing.T) {
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write(testPNGBytes())
-	}))
+	// The handler never runs: the dialer refuses the connection first
+	server := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer server.Close()
 
 	client := newImageURLClient()
