@@ -28,7 +28,9 @@ const instructions = `Gardarr manages torrents across one or more qBittorrent in
 Torrents are identified by worker_id (UUID) plus hash (info-hash). Use list_workers to discover
 worker IDs and list_torrents to find torrents. Torrent metadata (title, description, cover) comes from
 providers such as TGDB (games) and TMDB (movies, series): list_torrents has_metadata=false finds torrents
-without it, search_metadata and set_metadata pick the right entry, update_metadata edits it by hand. Write tools are only listed when the API token
+without it, search_metadata and set_metadata pick the right entry, update_metadata edits it by hand. list_tags and
+list_categories show Gardarr's view; list_worker_tags and list_worker_categories show what exists inside one worker's
+qBittorrent, by exact name. Write tools are only listed when the API token
 has the write scope; worker lifecycle tools additionally require an admin token owner.`
 
 // maxRequestBodyBytes lets add_torrent receive a 5 MiB .torrent file: base64
@@ -133,6 +135,7 @@ func (s *Server) Build(identity Identity) *mcp.Server {
 	registerMetadataTools(r)
 	registerTagTools(r)
 	registerCategoryTools(r)
+	registerWorkerLabelTools(r)
 	registerEventTools(r)
 	registerRSSTools(r)
 	registerScheduleTools(r)
