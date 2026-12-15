@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/jfxdev/gardarr/internal/entities"
 	"github.com/jfxdev/gardarr/internal/mappers"
 	"github.com/jfxdev/gardarr/internal/models"
 	"github.com/jfxdev/gardarr/internal/schemas"
@@ -13,6 +14,38 @@ import (
 
 type workerIDInput struct {
 	WorkerID string `json:"worker_id" jsonschema:"worker UUID, from list_workers"`
+}
+
+type workerStatsOutput struct {
+	models.TaskStatsResponse
+	CategoryStoredBytes map[string]*int64        `json:"category_stored_bytes"`
+	LargestTorrents     []entities.RankedTorrent `json:"largest_torrents"`
+}
+
+type workerNetwork struct {
+	ConnectionStatus *string `json:"connection_status"`
+	DHTNodes         *int    `json:"dht_nodes"`
+}
+
+type workerOverviewOutput struct {
+	models.WorkerOverviewResponse
+	workerNetwork
+	ListenPort        *int                 `json:"listen_port"`
+	GlobalShareLimits entities.ShareLimits `json:"global_share_limits"`
+}
+
+func networkOf(worker *entities.Worker) workerNetwork {
+	var network workerNetwork
+	if worker.Instance != nil {
+		server := worker.Instance.Server
+		if server.ConnectionStatus != "" {
+			network.ConnectionStatus = &server.ConnectionStatus
+		}
+		if server.DHTNodes != nil && *server.DHTNodes >= 0 {
+			network.DHTNodes = server.DHTNodes
+		}
+	}
+	return network
 }
 
 type workerLogsInput struct {
@@ -69,22 +102,26 @@ func registerWorkerTools(r *registry) {
 
 	addTool(r, accessRead, &mcp.Tool{
 		Name:        "list_workers",
-		Description: "List registered qBittorrent workers with their live status.",
+		Description: "List registered qBittorrent workers with their live status and their last reported peer connection status and DHT node count.",
 	}, func(ctx context.Context, _ noInput) (any, error) {
 		result, err := workers.ListWorkers()
 		if err != nil {
 			return nil, err
 		}
-		resp := make([]*models.WorkerResponse, len(result))
+		type listedWorker struct {
+			*models.WorkerResponse
+			workerNetwork
+		}
+		resp := make([]listedWorker, len(result))
 		for i, worker := range result {
-			resp[i] = mappers.ToWorkerResponse(worker)
+			resp[i] = listedWorker{mappers.ToWorkerResponse(worker), networkOf(worker)}
 		}
 		return map[string]any{"workers": resp}, nil
 	})
 
 	addTool(r, accessRead, &mcp.Tool{
 		Name:        "get_worker",
-		Description: "Get a worker's health, instance info and headline metrics. metrics.download_speed and metrics.upload_speed are in bytes per second, metrics.stored_bytes in bytes.",
+		Description: "Get a worker's health, peer connection status, DHT node count, configured listen port, global share limits and headline metrics. Speeds are in bytes per second, stored_bytes in bytes, and seeding time limits in minutes.",
 	}, func(ctx context.Context, in workerIDInput) (any, error) {
 		result, err := workers.Overview(ctx, in.WorkerID)
 		if err != nil {
@@ -104,12 +141,19 @@ func registerWorkerTools(r *registry) {
 				UploadSpeed:    &stats.CurrentUploadSpeed,
 			}
 		}
-		return resp, nil
+		output := workerOverviewOutput{WorkerOverviewResponse: resp, workerNetwork: networkOf(result.Worker)}
+		if result.Worker.Status == entities.WorkerStatusActive {
+			if settings, err := workers.GetWorkerDiagnosticSettings(ctx, in.WorkerID); err == nil {
+				output.ListenPort = settings.ListenPort
+				output.GlobalShareLimits = settings.ShareLimits
+			}
+		}
+		return output, nil
 	})
 
 	addTool(r, accessRead, &mcp.Tool{
 		Name:        "get_worker_stats",
-		Description: "Get aggregate torrent statistics for a worker: speeds, ratios, counts, category and tag usage. current_download_speed and current_upload_speed are the sums over its torrents in bytes per second; total_disk_size is in bytes.",
+		Description: "Get aggregate torrent statistics for a worker, including completed content bytes by category and its 10 largest torrents by size. Sizes and counts of stored bytes are in bytes; download and upload speeds are in bytes per second.",
 	}, func(ctx context.Context, in workerIDInput) (any, error) {
 		stats, err := workers.GetWorkerTasksStats(ctx, in.WorkerID)
 		if err != nil {
@@ -117,7 +161,11 @@ func registerWorkerTools(r *registry) {
 		}
 		resp := mappers.ToTaskStatsResponse(stats)
 		resp.WordCloud = nil
-		return resp, nil
+		return workerStatsOutput{
+			TaskStatsResponse:   resp,
+			CategoryStoredBytes: stats.CategoryStoredBytes,
+			LargestTorrents:     stats.LargestTorrents,
+		}, nil
 	})
 
 	addTool(r, accessRead, &mcp.Tool{

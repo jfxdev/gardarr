@@ -52,7 +52,13 @@ func (s *Repository) Get(hash string) (*entities.Task, error) {
 
 	for _, item := range items {
 		if item.Hash == hash {
-			return toTask(item), nil
+			task := toTask(item)
+			if !slices.ContainsFunc(items, func(other *qbt.TorrentResponse) bool {
+				return other.Hash != hash && other.Name == item.Name
+			}) {
+				task.LogName = item.Name
+			}
+			return task, nil
 		}
 	}
 
@@ -757,24 +763,27 @@ func toTask(item *qbt.TorrentResponse) *entities.Task {
 	}
 
 	return &entities.Task{
-		ID:             item.Hash,
-		Name:           torrentDisplayName(item.Name),
-		Hash:           item.Hash,
-		InfoHashV1:     item.InfoHashV1,
-		InfoHashV2:     item.InfoHashV2,
-		CreatedAt:      time.Unix(int64(item.AddedOn), 0),
-		CompletedAt:    completedAt,
-		Category:       item.Category,
-		Path:           item.SavePath,
-		State:          status,
-		Size:           item.Size,
-		CompletedBytes: item.Completed,
-		Priority:       item.Priority,
-		Ratio:          item.Ratio,
-		Progress:       item.Progress * 100,
-		Popularity:     item.Popularity,
-		MagnetURI:      item.MagnetURI,
-		Active:         active,
+		ID:               item.Hash,
+		Name:             torrentDisplayName(item.Name),
+		Hash:             item.Hash,
+		InfoHashV1:       item.InfoHashV1,
+		InfoHashV2:       item.InfoHashV2,
+		CreatedAt:        time.Unix(int64(item.AddedOn), 0),
+		CompletedAt:      completedAt,
+		SeedingTime:      nonnegative(item.SeedingTime),
+		LastActivity:     torrentTimestamp(item.LastActivity),
+		LastSeenComplete: torrentTimestamp(item.LastSeenComplete),
+		Category:         item.Category,
+		Path:             item.SavePath,
+		State:            status,
+		Size:             item.Size,
+		CompletedBytes:   item.Completed,
+		Priority:         item.Priority,
+		Ratio:            item.Ratio,
+		Progress:         item.Progress * 100,
+		Popularity:       item.Popularity,
+		MagnetURI:        item.MagnetURI,
+		Active:           active,
 		MagnetLink: entities.TaskMagnetLink{
 			Hash:        item.MagnetLink.Hash,
 			DisplayName: item.MagnetLink.DisplayName,
@@ -801,5 +810,32 @@ func toTask(item *qbt.TorrentResponse) *entities.Task {
 				Amount: item.Uploaded,
 			},
 		},
+		ShareLimits: entities.ShareLimits{
+			RatioLimit:               observedLimit(item.ShareLimits.Ratio),
+			SeedingTimeLimit:         observedLimit(item.ShareLimits.SeedingTime),
+			InactiveSeedingTimeLimit: observedLimit(item.ShareLimits.InactiveSeedingTime),
+		},
 	}
+}
+
+func torrentTimestamp(seconds *int64) *time.Time {
+	if seconds == nil || *seconds <= 0 {
+		return nil
+	}
+	timestamp := time.Unix(*seconds, 0).UTC()
+	return &timestamp
+}
+
+func nonnegative(value *int64) *int64 {
+	if value == nil || *value < 0 {
+		return nil
+	}
+	return value
+}
+
+func observedLimit[T int | float64](limit *T) *T {
+	if limit == nil || *limit < -2 {
+		return nil
+	}
+	return limit
 }

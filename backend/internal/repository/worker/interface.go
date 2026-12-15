@@ -20,6 +20,7 @@ type RepositoryInterface interface {
 	GetInstance(worker *entities.Worker) (*entities.Instance, error)
 	GetInstanceWithoutDecrypt(worker *entities.Worker) (*entities.Instance, error)
 	GetWorkerPreferences(worker *entities.Worker) (*entities.InstancePreferences, error)
+	GetWorkerDiagnosticSettings(worker *entities.Worker) (*entities.WorkerDiagnosticSettings, error)
 	ListWorkerTasks(worker *entities.Worker) ([]*entities.Task, error)
 	CreateWorkerTask(worker *entities.Worker, schema schemas.TaskCreateSchema) (*entities.Task, error)
 	CreateWorkerTaskFromFile(worker *entities.Worker, fileName string, fileData []byte, schema schemas.TaskCreateFromFileSchema) (*entities.Task, error)

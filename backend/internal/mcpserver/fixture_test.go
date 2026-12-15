@@ -53,7 +53,7 @@ func (f *fakeQBittorrent) called(path string) int {
 	return f.calls[path]
 }
 
-func newFakeQBittorrent(t *testing.T) *fakeQBittorrent {
+func newFakeQBittorrent(t *testing.T, handlers map[string]http.HandlerFunc) *fakeQBittorrent {
 	t.Helper()
 	fake := &fakeQBittorrent{calls: map[string]int{}}
 	torrent := map[string]any{
@@ -68,6 +68,10 @@ func newFakeQBittorrent(t *testing.T) *fakeQBittorrent {
 		fake.calls[r.URL.Path]++
 		fake.mu.Unlock()
 
+		if handler := handlers[r.URL.Path]; handler != nil {
+			handler.ServeHTTP(w, r)
+			return
+		}
 		switch r.URL.Path {
 		case "/api/v2/auth/login":
 			http.SetCookie(w, &http.Cookie{Name: "SID", Value: "test", Path: "/", HttpOnly: true, Secure: true})
@@ -138,6 +142,11 @@ type fixture struct {
 // database and a fake qBittorrent instance registered as a worker.
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
+	return newFixtureWithQBittorrent(t, newFakeQBittorrent(t, nil))
+}
+
+func newFixtureWithQBittorrent(t *testing.T, qbt *fakeQBittorrent) *fixture {
+	t.Helper()
 	t.Setenv("ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
 
 	// Foreign keys on, like production, so deletion tools hit real constraints
@@ -150,7 +159,6 @@ func newFixture(t *testing.T) *fixture {
 	workers, err := workermanager.NewService(db, cryptoSvc, "", t.TempDir(), eventSvc)
 	require.NoError(t, err)
 
-	qbt := newFakeQBittorrent(t)
 	worker, err := workers.CreateWorker(context.Background(), &schemas.WorkerCreateSchema{
 		Name: "Fixture", Type: "qbittorrent", URL: qbt.URL, Username: "fixture", Password: "fixture",
 	})

@@ -7,33 +7,38 @@ import (
 )
 
 type Task struct {
-	ID             string
-	WorkerID       uuid.UUID
-	CreatedAt      time.Time
-	CompletedAt    *time.Time
-	Name           string
-	Hash           string
-	InfoHashV1     string
-	InfoHashV2     string
-	State          string
-	Category       string
-	Path           string
-	Size           int
-	CompletedBytes *int64
-	Active         bool
-	Priority       int
-	Ratio          float64
-	Progress       float64
-	Popularity     float64
-	MagnetLink     TaskMagnetLink
-	Tags           []string
-	MagnetURI      string
-	Pairs          TaskPairs
-	NumSeeds       int
-	SuperSeeding   bool
-	Network        TaskNetwork
-	Metadata       *TaskMetadata // Optional task metadata
-	WasCreated     bool
+	ID               string
+	WorkerID         uuid.UUID
+	CreatedAt        time.Time
+	CompletedAt      *time.Time
+	SeedingTime      *int64
+	LastActivity     *time.Time
+	LastSeenComplete *time.Time
+	Name             string
+	Hash             string
+	InfoHashV1       string
+	InfoHashV2       string
+	State            string
+	Category         string
+	Path             string
+	Size             int
+	CompletedBytes   *int64
+	Active           bool
+	Priority         int
+	Ratio            float64
+	Progress         float64
+	Popularity       float64
+	MagnetLink       TaskMagnetLink
+	Tags             []string
+	MagnetURI        string
+	Pairs            TaskPairs
+	NumSeeds         int
+	SuperSeeding     bool
+	Network          TaskNetwork
+	Metadata         *TaskMetadata // Optional task metadata
+	WasCreated       bool
+	ShareLimits      ShareLimits
+	LogName          string // Exact qBittorrent name, when unique on the worker.
 }
 
 type TaskMagnetLink struct {
@@ -177,8 +182,18 @@ type TaskStats struct {
 	SwarmSeeders         int
 	SwarmLeechers        int
 	CategoryUsage        map[string]int
+	CategoryStoredBytes  map[string]*int64
+	LargestTorrents      []RankedTorrent
 	TagsUsage            map[string]int
 	WordCloud            map[string]int
+}
+
+type RankedTorrent struct {
+	Hash        string `json:"hash"`
+	Name        string `json:"name"`
+	Category    string `json:"category"`
+	Size        int    `json:"size"`
+	StoredBytes *int64 `json:"stored_bytes"`
 }
 
 type TaskLimits struct {
@@ -194,6 +209,13 @@ type TaskShareLimit struct {
 	RatioLimit               float64
 	SeedingTimeLimit         int
 	InactiveSeedingTimeLimit int
+}
+
+// ShareLimits are the observable limits. A missing value means unknown.
+type ShareLimits struct {
+	RatioLimit               *float64 `json:"ratio_limit"`
+	SeedingTimeLimit         *int     `json:"seeding_time_limit"`
+	InactiveSeedingTimeLimit *int     `json:"inactive_seeding_time_limit"`
 }
 
 type TaskListResult struct {
