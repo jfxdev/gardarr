@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jfxdev/gardarr/internal/entities"
 	"github.com/jfxdev/gardarr/internal/infra/database"
+	categoryrepository "github.com/jfxdev/gardarr/internal/repository/category"
 	workerrepository "github.com/jfxdev/gardarr/internal/repository/worker"
 	"github.com/jfxdev/gardarr/internal/schemas"
 	"github.com/jfxdev/gardarr/internal/services/crypto"
@@ -24,6 +25,7 @@ import (
 
 type Service struct {
 	repository      workerrepository.RepositoryInterface
+	categories      *categoryrepository.Repository
 	metadataService *metadata.Service
 	health          *workerhealth.Service
 }
@@ -41,6 +43,7 @@ func NewService(db *database.Database, c *crypto.CryptoService, baseURL, uploadD
 
 	return &Service{
 		repository:      repository,
+		categories:      categoryrepository.NewRepository(db),
 		metadataService: meta,
 		health:          workerhealth.NewService(repository, eventSvc),
 	}, nil
@@ -387,6 +390,12 @@ func (s *Service) CreateWorkerTask(ctx context.Context, id string, schema schema
 		return nil, err
 	}
 
+	directory, err := s.resolveAddDirectory(ctx, schema.Category, schema.Directory)
+	if err != nil {
+		return nil, err
+	}
+	schema.Directory = directory
+
 	task, err := s.repository.CreateWorkerTask(worker, schema)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create task: %w", err)
@@ -401,12 +410,49 @@ func (s *Service) CreateWorkerTaskFromFile(ctx context.Context, id string, fileN
 		return nil, err
 	}
 
+	directory, err := s.resolveAddDirectory(ctx, schema.Category, schema.Directory)
+	if err != nil {
+		return nil, err
+	}
+	schema.Directory = directory
+
 	task, err := s.repository.CreateWorkerTaskFromFile(worker, fileName, fileData, schema)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create task from file: %w", err)
 	}
 
 	return task, nil
+}
+
+// resolveAddDirectory returns the save path for a new torrent. An explicit
+// directory wins. Without one, the first default directory of the Gardarr
+// category matching category (ignoring case, as for metadata) is used, as the
+// add dialog does. Otherwise the result is empty and qBittorrent decides: the
+// qBittorrent category path under automatic torrent management, or its
+// default save path. qBittorrent adds torrents in manual mode by default and
+// then ignores the category path, so leaving the directory empty put them in
+// the default save path.
+func (s *Service) resolveAddDirectory(ctx context.Context, category, directory string) (string, error) {
+	if strings.TrimSpace(directory) != "" {
+		return directory, nil
+	}
+	name := strings.TrimSpace(category)
+	if name == "" {
+		return "", nil
+	}
+	found, err := s.categories.FindCategoryByName(ctx, name)
+	if err != nil {
+		return "", fmt.Errorf("failed to read category %q: %w", name, err)
+	}
+	if found == nil {
+		return "", nil
+	}
+	for _, dir := range found.DefaultDirectories {
+		if strings.TrimSpace(dir) != "" {
+			return dir, nil
+		}
+	}
+	return "", nil
 }
 
 func (s *Service) GetPreferences(ctx context.Context, worker *entities.Worker) (*entities.InstancePreferences, error) {

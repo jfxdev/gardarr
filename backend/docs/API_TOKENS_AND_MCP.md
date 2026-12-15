@@ -107,7 +107,12 @@ Notes:
 - `torrent_action` applies one action to up to 500 torrents across workers: `stop`, `start`, `force_resume`, `force_recheck`, `force_reannounce`, `set_category`, `add_tags`, `add_tracker`, `remove_tracker`, `queue_top`, `queue_up`, `queue_down`, `queue_bottom`. Deletion is only available through `delete_torrents`, which needs an explicit `delete_files` flag to remove data from disk. Both take listed `items` or a `filter`, accept `dry_run` and report every torrent: see [Bulk actions, dry run and read-back](#bulk-actions-dry-run-and-read-back).
 - Speeds in tool results (`download_speed`, `upload_speed`, `current_download_speed`, `current_upload_speed`, `network.*.speed`, peer `dl_speed`/`up_speed`) are in bytes per second, as reported by qBittorrent, and speed limits are set in bytes per second too. Sizes and transferred amounts are in bytes.
 - Torrent tags are returned trimmed, without empty entries, and torrent names as plain text: HTML entities that some sites put in magnet `dn` names (`&amp;`, `&#039;`) are decoded.
-- `add_torrent` accepts a magnet link or a base64-encoded `.torrent` file (max 5 MB).
+- `add_torrent` accepts a magnet link or a base64-encoded `.torrent` file (max 5 MB). The save path follows the same rule as the add dialog and the REST endpoints (`POST /v1/worker/:id/task`, `POST /v1/worker/:id/task/file`):
+  1. An explicit `directory` always wins.
+  2. Without one, Gardarr uses the first default directory of the Gardarr category named in `category` (**Categories → Default directories**), matched ignoring case and surrounding spaces. A `Games` category with `/data/downloads/games` sends a torrent added with `category: "Games"` there.
+  3. When the category has no default directory, or Gardarr does not manage it, the save path is sent empty and qBittorrent decides: the qBittorrent category's save path when automatic torrent management applies, otherwise its default save path. qBittorrent adds torrents in manual mode by default, so set a default directory on the Gardarr category to be sure where they land.
+
+  The category is sent to qBittorrent as given. A storage error while reading the category fails the call before anything is added.
 - Every write tool call is logged with the tool name, the user and the token prefix.
 
 ### Torrent listing and worker diagnostics
