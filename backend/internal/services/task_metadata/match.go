@@ -35,7 +35,7 @@ var (
 	subtitleSeparatorRE = regexp.MustCompile(`\s*:\s*|\s+[-–—]\s+`)
 	leadingArticles     = map[string]bool{"the": true, "a": true, "an": true}
 	romanNumerals       = map[string]string{
-		"ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9", "x": "10",
+		"i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9", "x": "10",
 		"xi": "11", "xii": "12", "xiii": "13", "xiv": "14", "xv": "15", "xvi": "16", "xvii": "17", "xviii": "18", "xix": "19", "xx": "20",
 	}
 )
@@ -177,12 +177,12 @@ func normalizedSimilarity(a, b string) float64 {
 	return score
 }
 
-var removeAccents = transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
-
 // normalizeTitle lowercases title and reduces it to words separated by single
 // spaces, without accents, apostrophes or a leading article, with roman
 // numerals written as digits.
 func normalizeTitle(title string) string {
+	// A chain keeps state between calls, so each call builds its own
+	removeAccents := transform.Chain(norm.NFD, runes.Remove(runes.In(unicode.Mn)), norm.NFC)
 	if folded, _, err := transform.String(removeAccents, title); err == nil {
 		title = folded
 	}

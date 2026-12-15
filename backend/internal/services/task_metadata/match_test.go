@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -51,6 +52,9 @@ func TestTitleSimilarity(t *testing.T) {
 		{query: "Pokemon Emerald", title: "Pokémon Emerald", close: true},
 		{query: "Ratchet & Clank", title: "Ratchet and Clank", close: true},
 		{query: "Final Fantasy X", title: "Final Fantasy 10", close: true},
+		{query: "Final Fantasy I", title: "Final Fantasy 1", close: true},
+		{query: "Final Fantasy 1", title: "Final Fantasy I", close: true},
+		{query: "I Am Alive", title: "I Am Alive", close: true},
 		{query: "Grand Theft Auto 05", title: "Grand Theft Auto V", close: true},
 		{query: "Halo Infinite", title: "Halo Infinit", close: true},
 		{query: "", title: "Hades"},
@@ -66,6 +70,23 @@ func TestTitleSimilarity(t *testing.T) {
 			t.Errorf("TitleSimilarity(%q, %q) = %.2f, close match %v, want %v", tt.query, tt.title, score, got, tt.close)
 		}
 	}
+}
+
+func TestTitleSimilarityIsSafeForConcurrentUse(t *testing.T) {
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 200 {
+				if got := normalizeTitle("Pokémon Émeraude Édition Spéciale II"); got != "pokemon emeraude edition speciale 2" {
+					t.Errorf("unexpected normalized title %q", got)
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
 }
 
 func TestSearchProviderTitleRanksCloseMatchesFirst(t *testing.T) {
