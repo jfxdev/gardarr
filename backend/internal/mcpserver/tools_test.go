@@ -107,6 +107,8 @@ func TestWorkerAndTorrentTools(t *testing.T) {
 			assert.Equal(t, fixtureHash, out["hash"])
 			assert.Equal(t, "Ubuntu & Debian ISO", out["name"])
 			assert.Equal(t, []any{"iso", "linux"}, out["tags"])
+			// display_name comes from the magnet's dn, which is decoded like the name
+			assert.Equal(t, "Ubuntu & Kain's ISO", out["magnet_link"].(map[string]any)["display_name"])
 		}},
 		{name: "list_torrent_files", args: torrent, check: func(t *testing.T, out map[string]any) {
 			assert.Len(t, out["files"], 1)
@@ -123,7 +125,11 @@ func TestWorkerAndTorrentTools(t *testing.T) {
 		{name: "torrent_action", args: map[string]any{"action": "stop", "items": []any{torrent}}, check: func(t *testing.T, out map[string]any) {
 			assert.EqualValues(t, 1, out["succeeded"])
 		}},
-		{name: "torrent_action", args: map[string]any{"action": "add_tags", "items": []any{torrent}, "tags": []string{"keep"}}},
+		{name: "torrent_action", args: map[string]any{"action": "add_tags", "items": []any{torrent}, "tags": []string{"keep", "extra"}}},
+		{name: "get_torrent", args: torrent, check: func(t *testing.T, out map[string]any) {
+			// every tag reaches qBittorrent, not only the last one
+			assert.Equal(t, []any{"iso", "linux", "keep", "extra"}, out["tags"])
+		}},
 		{name: "torrent_action", args: map[string]any{"action": "explode", "items": []any{torrent}}, wantErr: "Action"},
 		{name: "torrent_action", args: map[string]any{"action": "delete", "items": []any{torrent}}, wantErr: "delete_torrents"},
 		{name: "delete_torrents", args: map[string]any{"items": []any{torrent}, "delete_files": true}, check: func(t *testing.T, out map[string]any) {
@@ -133,7 +139,15 @@ func TestWorkerAndTorrentTools(t *testing.T) {
 		{name: "set_torrent_location", args: with(map[string]any{"location": ""}), wantErr: "Location"},
 		{name: "rename_torrent", args: with(map[string]any{"new_name": "Ubuntu 24.04"})},
 		{name: "rename_torrent", args: with(map[string]any{"new_name": ""}), wantErr: "NewName"},
-		{name: "set_torrent_tags", args: with(map[string]any{"tags": []string{"iso"}})},
+		{name: "set_torrent_tags", args: with(map[string]any{"tags": []string{"game", "pc", "version::1.1.5"}}), check: func(t *testing.T, out map[string]any) {
+			// the result carries the tags read back from qBittorrent
+			assert.Equal(t, "tags set", out["message"])
+			assert.Equal(t, []any{"game", "pc", "version::1.1.5"}, out["tags"])
+		}},
+		{name: "set_torrent_tags", args: with(map[string]any{"tags": []string{"iso"}}), check: func(t *testing.T, out map[string]any) {
+			assert.Equal(t, []any{"iso"}, out["tags"])
+		}},
+		{name: "set_torrent_tags", args: with(map[string]any{"tags": []string{"a,b"}}), wantErr: "comma"},
 		{name: "set_torrent_limits", args: with(map[string]any{"download_limit": 1024, "upload_limit": 2048, "ratio_limit": 2.0})},
 		{name: "set_torrent_limits", args: with(map[string]any{"seeding_time_limit": -5}), wantErr: "SeedingTimeLimit"},
 		{name: "set_file_priority", args: with(map[string]any{"indexes": []int{0}, "priority": 6})},

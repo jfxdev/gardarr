@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -57,8 +58,10 @@ func newFakeQBittorrent(t *testing.T) *fakeQBittorrent {
 	t.Helper()
 	fake := &fakeQBittorrent{calls: map[string]int{}}
 	torrent := map[string]any{
-		"hash": fixtureHash, "name": "Ubuntu &amp; Debian ISO", "magnet_uri": "magnet:?xt=urn:btih:" + fixtureHash,
-		"size": 1000, "completed": 1000, "state": "uploading", "category": "linux", "tags": "iso, linux",
+		"hash": fixtureHash, "name": "Ubuntu &amp; Debian ISO",
+		// the dn is HTML-escaped too, as in magnet links copied from web pages
+		"magnet_uri": "magnet:?xt=urn:btih:" + fixtureHash + "&dn=Ubuntu+%26amp%3B+Kain%26%23039%3Bs+ISO",
+		"size":       1000, "completed": 1000, "state": "uploading", "category": "linux", "tags": "iso, linux",
 		"dlspeed": 0, "upspeed": 200, "ratio": 1.5, "progress": 1, "save_path": "/downloads", "added_on": 1700000000,
 		// lets uploads of minimalTorrent find "their" torrent after adding it
 		"infohash_v1": minimalTorrentInfoHash(),
@@ -81,12 +84,18 @@ func newFakeQBittorrent(t *testing.T) *fakeQBittorrent {
 		case "/api/v2/sync/maindata":
 			_, _ = w.Write([]byte(`{"server_state":{"free_space_on_disk":9999,"global_ratio":"1.5"}}`))
 		case "/api/v2/torrents/info":
-			listed := torrent
+			fake.mu.Lock()
+			listed := maps.Clone(torrent)
+			fake.mu.Unlock()
 			if hashes := r.URL.Query().Get("hashes"); hashes != "" && hashes != fixtureHash {
-				listed = maps.Clone(torrent)
 				listed["hash"] = hashes
 			}
 			_ = json.NewEncoder(w).Encode([]map[string]any{listed})
+		case "/api/v2/torrents/addTags", "/api/v2/torrents/removeTags":
+			fake.mu.Lock()
+			torrent["tags"] = applyTagRequest(r, torrent["tags"].(string))
+			fake.mu.Unlock()
+			_, _ = w.Write([]byte("Ok."))
 		case "/api/v2/transfer/downloadLimit", "/api/v2/transfer/uploadLimit":
 			_, _ = w.Write([]byte("0"))
 		case "/api/v2/transfer/info":
@@ -111,6 +120,31 @@ func newFakeQBittorrent(t *testing.T) *fakeQBittorrent {
 	}))
 	t.Cleanup(fake.Close)
 	return fake
+}
+
+// applyTagRequest applies an addTags or removeTags request to a torrent's
+// tags the way qBittorrent does: it reads one "tags" field (the last one when
+// the field is repeated) and splits it on commas.
+func applyTagRequest(r *http.Request, current string) string {
+	if err := r.ParseForm(); err != nil || len(r.PostForm["tags"]) == 0 {
+		return current
+	}
+	fields := r.PostForm["tags"]
+	tags := strings.Split(current, ", ")
+	if current == "" {
+		tags = nil
+	}
+	for _, tag := range strings.Split(fields[len(fields)-1], ",") {
+		tag = strings.TrimSpace(tag)
+		at := slices.Index(tags, tag)
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/addTags") && at < 0:
+			tags = append(tags, tag)
+		case strings.HasSuffix(r.URL.Path, "/removeTags") && at >= 0:
+			tags = slices.Delete(tags, at, at+1)
+		}
+	}
+	return strings.Join(tags, ", ")
 }
 
 // minimalTorrent is a valid single-file .torrent (bencoded metainfo)

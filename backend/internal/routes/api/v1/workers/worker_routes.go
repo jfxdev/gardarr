@@ -698,12 +698,13 @@ func (m *Module) setWorkerTaskTags(c *gin.Context) {
 		return
 	}
 
-	if err := m.service.SetWorkerTaskTags(c.Request.Context(), workerID, taskID, body); err != nil {
+	tags, err := m.service.SetWorkerTaskTags(c.Request.Context(), workerID, taskID, body)
+	if err != nil {
 		errors.HandleError(c, err)
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "Task tags updated successfully"})
+	c.JSON(http.StatusOK, gin.H{"message": "Task tags updated successfully", "tags": tags})
 }
 
 func (m *Module) setWorkerTaskCategory(c *gin.Context) {

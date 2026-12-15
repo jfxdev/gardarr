@@ -36,7 +36,7 @@ type RepositoryInterface interface {
 	ForceReannounceWorkerTask(worker *entities.Worker, taskID string) error
 	SetWorkerTaskDownloadLimit(worker *entities.Worker, taskID string, schema schemas.TaskSetDownloadLimitSchema) error
 	SetWorkerTaskUploadLimit(worker *entities.Worker, taskID string, schema schemas.TaskSetUploadLimitSchema) error
-	SetWorkerTaskTags(worker *entities.Worker, taskID string, schema schemas.TaskSetTagsSchema) error
+	SetWorkerTaskTags(worker *entities.Worker, taskID string, schema schemas.TaskSetTagsSchema) ([]string, error)
 	AddWorkerTaskTags(worker *entities.Worker, taskID string, tags []string) error
 	CreateWorkerTags(worker *entities.Worker, tags []string) error
 	DeleteWorkerTags(worker *entities.Worker, tags []string) error

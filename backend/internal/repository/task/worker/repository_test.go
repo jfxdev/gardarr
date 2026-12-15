@@ -13,7 +13,7 @@ import (
 func TestRepositoryAddBase32Magnet(t *testing.T) {
 	const hash = "5a0cdacbd5571efcdd5e279fcb0e913b6c36cb36"
 	const magnet = "magnet:?xt=urn:btih:lignvs6vk4ppzxk6e6p4wdurhnwdnszw&dn=Example"
-	var addedMagnet, taggedHash string
+	var addedMagnet, taggedHash, tags string
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/v2/torrents/add":
@@ -24,13 +24,14 @@ func TestRepositoryAddBase32Magnet(t *testing.T) {
 		case "/api/v2/torrents/info":
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode([]map[string]any{{
-				"hash": hash, "name": "Example", "magnet_uri": "magnet:?xt=urn:btih:" + hash,
+				"hash": hash, "name": "Example", "magnet_uri": "magnet:?xt=urn:btih:" + hash, "tags": tags,
 			}})
 		case "/api/v2/torrents/addTags":
 			if err := r.ParseForm(); err != nil {
 				t.Error(err)
 			}
 			taggedHash = r.Form.Get("hashes")
+			tags = r.Form.Get("tags")
 		default:
 			w.WriteHeader(http.StatusOK)
 		}

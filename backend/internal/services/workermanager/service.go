@@ -945,10 +945,12 @@ func (s *Service) GetWorkerVersion(ctx context.Context, id string) (*entities.Wo
 	return version, nil
 }
 
-func (s *Service) SetWorkerTaskTags(ctx context.Context, workerID, taskID string, schema schemas.TaskSetTagsSchema) error {
+// SetWorkerTaskTags replaces a torrent's tags and returns the tags it has
+// afterwards, as read back from the worker.
+func (s *Service) SetWorkerTaskTags(ctx context.Context, workerID, taskID string, schema schemas.TaskSetTagsSchema) ([]string, error) {
 	worker, err := s.fetchWorker(workerID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	return s.repository.SetWorkerTaskTags(worker, taskID, schema)
