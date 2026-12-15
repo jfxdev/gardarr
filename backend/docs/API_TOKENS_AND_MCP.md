@@ -95,8 +95,8 @@ The tool list depends on the token: `read` tokens only see read tools, and worke
 
 | Access | Tools |
 |---|---|
-| read | `list_workers`, `get_worker`, `get_worker_stats`, `get_worker_logs`, `list_torrents`, `get_torrent`, `list_torrent_files`, `list_torrent_trackers`, `list_torrent_peers`, `get_metadata`, `search_metadata`, `list_tags`, `list_categories`, `list_events`, `get_event`, `list_rss_feeds`, `list_rss_rules`, `list_schedules` |
-| write | `add_torrent`, `torrent_action`, `delete_torrents`, `set_torrent_location`, `rename_torrent`, `set_torrent_tags`, `set_torrent_limits`, `set_file_priority`, `set_metadata`, `refresh_metadata`, `update_metadata`, `create_tag`, `update_tag`, `rename_tag`, `merge_tags`, `delete_tag`, `create_category`, `update_category`, `delete_category`, `add_rss_feed`, `remove_rss_feed`, `refresh_rss_feed`, `set_rss_rule`, `delete_rss_rule`, `create_schedule`, `update_schedule`, `delete_schedule` |
+| read | `list_workers`, `get_worker`, `get_worker_stats`, `get_worker_logs`, `list_torrents`, `get_torrent`, `list_torrent_files`, `list_torrent_trackers`, `list_torrent_peers`, `get_metadata`, `search_metadata`, `list_tags`, `list_categories`, `list_worker_tags`, `list_worker_categories`, `list_events`, `get_event`, `list_rss_feeds`, `list_rss_rules`, `list_schedules` |
+| write | `add_torrent`, `torrent_action`, `delete_torrents`, `set_torrent_location`, `rename_torrent`, `set_torrent_tags`, `set_torrent_limits`, `set_file_priority`, `set_metadata`, `refresh_metadata`, `update_metadata`, `create_tag`, `update_tag`, `rename_tag`, `merge_tags`, `delete_tag`, `delete_worker_tags`, `create_category`, `update_category`, `delete_category`, `delete_worker_categories`, `apply_category_default_tags`, `add_rss_feed`, `remove_rss_feed`, `refresh_rss_feed`, `set_rss_rule`, `delete_rss_rule`, `create_schedule`, `update_schedule`, `delete_schedule` |
 | write + admin owner | `create_worker`, `update_worker`, `delete_worker`, `set_worker_speed_limits`, `set_worker_active_limits`, `ban_peer` |
 
 Notes:
@@ -123,6 +123,25 @@ For a paused or stopped torrent, `stop_reason` is `limit_reached` when the curre
 `get_worker` includes the configured BitTorrent `listen_port` from qBittorrent preferences. Port zero means qBittorrent is configured to choose a port. `get_worker` and `list_workers` report `connection_status` (`connected`, `firewalled` or `disconnected`) and `dht_nodes` from the worker's latest health snapshot. This connection status describes peer connectivity. The existing worker status describes Web UI reachability. Unavailable network values are `null` and a reported zero DHT nodes is valid.
 
 `get_worker_stats` reports `category_stored_bytes`, the sum of qBittorrent's `completed` content bytes for the torrents in each category, including incomplete torrents. The empty-string key represents uncategorized torrents. If any item in a category has unknown completed bytes, that category's total is `null`. This is an estimate of torrent content present. Filesystem allocation, preallocation, hard links and shared files can make physical usage differ. `largest_torrents` ranks the 10 largest torrents on the worker by qBittorrent's `size` in bytes (total size of selected files, including bytes yet to be downloaded). Each entry includes `hash`, `name`, `category`, `size` and `stored_bytes`. Equal sizes sort by hash. The legacy `total_disk_size` remains the sum of torrent sizes.
+
+### Categories and tags inside each worker
+
+`list_tags` and `list_categories` describe Gardarr's view: `list_categories` only returns the categories Gardarr manages, and `delete_tag` removes a tag from every worker and from Gardarr. The tools below act on what exists inside one worker's qBittorrent instead, by exact name. Nothing is trimmed and case is kept, so `games` and `Games`, or `linux` and ` linux`, are different names.
+
+| Tool | Access | What it does |
+|---|---|---|
+| `list_worker_categories` | read | Categories registered on the worker (`worker_id`), sorted by name, with `save_path`, the number of the worker's `torrents` in exactly that category and `untrimmed` for names with surrounding spaces. Includes categories Gardarr does not manage. |
+| `list_worker_tags` | read | Tags registered on the worker, sorted by name, with `untrimmed`. Includes tags no torrent carries. |
+| `delete_worker_categories` | write | Removes up to 100 categories (`names`) from that worker only. Their torrents stay, without a category, and no file is deleted. |
+| `delete_worker_tags` | write | Removes up to 100 tags (`names`) from that worker only, detaching them from its torrents. |
+| `apply_category_default_tags` | write | Adds the default tags of a Gardarr category (`category_id`) to the existing torrents in that qBittorrent category, on `worker_id` or, when omitted, on every worker. |
+
+- The delete tools leave Gardarr's own tags and categories and the other workers alone. Names the worker does not have are returned in `not_found`. All names are validated before anything changes: blank names, commas in tag names and line breaks in category names are refused.
+- Both delete tools list the worker again afterwards. `deleted` holds the names that are really gone. `failed` maps a name to why it was refused or why it is still there. `also_removed` lists names that disappeared without being requested, so a removal qBittorrent widened is never silent.
+- qBittorrent removes the subcategories of a removed category (`media/old` with `media`). A category with subcategories that are not also in `names` is refused.
+- qBittorrent trims the tag names it receives. A tag with surrounding spaces is therefore refused while its trimmed form also exists and is not in `names`, since the request could delete the trimmed tag instead. When qBittorrent cannot delete an untrimmed tag by its exact name, the tag is reported in `failed` as still present.
+- `apply_category_default_tags` matches torrents whose qBittorrent category equals the Gardarr category's name ignoring case and surrounding spaces, as Gardarr does when it sets categories. It only adds tags: manual tags stay, a torrent that already has a default tag is left alone, and a scoped default tag (`quality::1080p`) is skipped on a torrent that already holds another value of that scope (`quality::4k`) instead of replacing it. Running it again changes nothing.
+- Its result has `category`, the normalized `tags` and one entry per worker with `matched`, `updated` (`hash`, `name` and the tags `added`), `unchanged`, `skipped` (`hash`, `name`, `tag`, `reason`) and `failed` (`hash`, `name`, `error`). Updates are checked by listing the worker's torrents again, so a torrent that did not receive its tags is reported in `failed`. `error` is set when a worker could not be processed, for example when it is offline. The call fails when the category has no default tags.
 
 ### Torrent metadata
 
