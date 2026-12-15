@@ -18,6 +18,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/services/events"
 	"github.com/jfxdev/gardarr/internal/services/tag"
 	task_metadata "github.com/jfxdev/gardarr/internal/services/task_metadata"
+	"github.com/jfxdev/gardarr/internal/services/torrentmigration"
 	"github.com/jfxdev/gardarr/internal/services/workermanager"
 	"github.com/jfxdev/gardarr/pkg/logger"
 	"github.com/jfxdev/gardarr/pkg/version"
@@ -30,7 +31,8 @@ worker IDs and list_torrents to find torrents. Torrent metadata (title, descript
 providers such as TGDB (games) and TMDB (movies, series): list_torrents has_metadata=false finds torrents
 without it, search_metadata and set_metadata pick the right entry, update_metadata edits it by hand. list_tags and
 list_categories show Gardarr's view; list_worker_tags and list_worker_categories show what exists inside one worker's
-qBittorrent, by exact name. Write tools are only listed when the API token
+qBittorrent, by exact name. migrate_torrent moves a torrent to another worker over BitTorrent and get_migration
+follows it. Write tools are only listed when the API token
 has the write scope; worker lifecycle tools additionally require an admin token owner.`
 
 // maxRequestBodyBytes lets add_torrent receive a 5 MiB .torrent file: base64
@@ -51,6 +53,7 @@ type Dependencies struct {
 	Categories *category.Service
 	Events     *events.Service
 	Metadata   *task_metadata.Service
+	Migrations *torrentmigration.Service
 }
 
 // Identity is the authenticated caller of an MCP request
@@ -139,6 +142,7 @@ func (s *Server) Build(identity Identity) *mcp.Server {
 	registerEventTools(r)
 	registerRSSTools(r)
 	registerScheduleTools(r)
+	registerMigrationTools(r)
 	return server
 }
 

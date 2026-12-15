@@ -99,6 +99,8 @@ The tool list depends on the token: `read` tokens only see read tools, and worke
 | write | `add_torrent`, `torrent_action`, `delete_torrents`, `set_torrent_location`, `rename_torrent`, `set_torrent_tags`, `set_torrent_limits`, `set_file_priority`, `set_metadata`, `refresh_metadata`, `update_metadata`, `create_tag`, `update_tag`, `rename_tag`, `merge_tags`, `delete_tag`, `delete_worker_tags`, `create_category`, `update_category`, `delete_category`, `delete_worker_categories`, `apply_category_default_tags`, `add_rss_feed`, `remove_rss_feed`, `refresh_rss_feed`, `set_rss_rule`, `delete_rss_rule`, `create_schedule`, `update_schedule`, `delete_schedule` |
 | write + admin owner | `create_worker`, `update_worker`, `delete_worker`, `set_worker_speed_limits`, `set_worker_active_limits`, `ban_peer` |
 
+The torrent migration tools are described in [Torrent migration](#torrent-migration).
+
 Notes:
 
 - Torrents are identified by `worker_id` (UUID) plus `hash`. `list_torrents` returns a compact summary with filters (`worker_id`, `state`, `category`, `tag`, `search`, `has_metadata`) and pagination (`limit` up to 500, `offset`). Each summary carries `display_name` (the title Gardarr shows: the metadata title, or the torrent name without one), `has_metadata` and, exactly when `has_metadata` is true, a `metadata` summary with `source`, `external_id` and whether it has a cover.
@@ -172,6 +174,17 @@ Statuses after a real run:
 - `not_found`: the worker has no torrent with that hash; nothing was sent for it.
 
 `set_torrent_tags` and `rename_torrent` also read the torrent back. Besides their earlier fields (`message`, and `tags` for `set_torrent_tags`), they return `torrent`, the same summary `list_torrents` gives, with the name, state, category and tags qBittorrent reports after the change. When that read fails, the write still succeeded and `read_error` says why.
+
+### Torrent migration
+
+| Tool | Access | What it does |
+|---|---|---|
+| `migrate_torrent` | write | Moves a torrent to another worker over BitTorrent, without a shared filesystem, and removes it from the source once the destination is verified. Requires an explicit `delete_source_data`. Runs in the background; `dry_run` only checks and reports the plan. |
+| `get_migration`, `list_migrations` | read | Status, phase, progress, warnings and errors of migrations. |
+| `resume_migration` | write | Resumes a failed migration from the phase it stopped in. |
+| `cancel_migration` | write | Rolls back a running or failed migration before the source is touched. |
+
+See [TORRENT_MIGRATION.md](TORRENT_MIGRATION.md) for the phases, the full contract, the safety guarantees and the limitations.
 
 ### Torrent metadata
 
