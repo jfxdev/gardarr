@@ -140,7 +140,7 @@ func (s *service) SetTaskUploadLimit(ctx context.Context, hash string, schema sc
 	return s.repository.SetUploadLimit(hash, schema)
 }
 
-func (s *service) SetTaskTags(ctx context.Context, hash string, schema schemas.TaskSetTagsSchema) error {
+func (s *service) SetTaskTags(ctx context.Context, hash string, schema schemas.TaskSetTagsSchema) ([]string, error) {
 	return s.repository.SetTags(hash, schema.Tags)
 }
 

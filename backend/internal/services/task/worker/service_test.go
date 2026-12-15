@@ -129,12 +129,12 @@ func (m *mockRepository) Delete(id string, deleteFiles bool) error {
 	return errors.New("task not found")
 }
 
-func (m *mockRepository) SetTags(hash string, tags []string) error {
+func (m *mockRepository) SetTags(hash string, tags []string) ([]string, error) {
 	if task, exists := m.tasks[hash]; exists {
 		task.Tags = tags
-		return nil
+		return tags, nil
 	}
-	return errors.New("task not found")
+	return nil, errors.New("task not found")
 }
 
 func (m *mockRepository) AddTags(hash string, tags []string) error {

@@ -24,7 +24,7 @@ type TaskService interface {
 	ForceReannounceTask(context.Context, string) error
 	SetTaskDownloadLimit(context.Context, string, schemas.TaskSetDownloadLimitSchema) error
 	SetTaskUploadLimit(context.Context, string, schemas.TaskSetUploadLimitSchema) error
-	SetTaskTags(context.Context, string, schemas.TaskSetTagsSchema) error
+	SetTaskTags(context.Context, string, schemas.TaskSetTagsSchema) ([]string, error)
 	AddTaskTags(context.Context, string, []string) error
 	SetTaskCategory(context.Context, string, schemas.TaskSetCategorySchema) error
 	ListTaskFiles(context.Context, string) ([]*entities.TaskFile, error)
@@ -63,7 +63,7 @@ type TaskRepositoryInterface interface {
 	Start(hash string) error
 	ForceResume(hash string) error
 	Delete(id string, deleteFiles bool) error
-	SetTags(hash string, tags []string) error
+	SetTags(hash string, tags []string) ([]string, error)
 	AddTags(hash string, tags []string) error
 	SetCategory(hash string, category string) error
 	SetShareLimit(hash string, limits entities.TaskShareLimit) error

@@ -723,10 +723,10 @@ func (r *Repository) EditWorkerTaskTracker(worker *entities.Worker, taskID, orig
 	return taskservice.New(client).EditTaskTracker(context.Background(), taskID, origURL, newURL)
 }
 
-func (r *Repository) SetWorkerTaskTags(worker *entities.Worker, taskID string, schema schemas.TaskSetTagsSchema) error {
+func (r *Repository) SetWorkerTaskTags(worker *entities.Worker, taskID string, schema schemas.TaskSetTagsSchema) ([]string, error) {
 	client, err := r.getClient(worker)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	return taskservice.New(client).SetTaskTags(context.Background(), taskID, schema)

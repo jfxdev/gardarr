@@ -60,6 +60,15 @@ func (s *Repository) Get(hash string) (*entities.Task, error) {
 }
 
 func (s *Repository) Add(schema schemas.TaskCreateSchema) (*entities.Task, error) {
+	uri, err := ParseMagnetLink(schema.MagnetURI)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed to parse magnet link")
+	}
+	tags, err := validTags(schema.Tags)
+	if err != nil {
+		return nil, err
+	}
+
 	if err := s.client.AddTorrentLink(qbt.TorrentConfig{
 		MagnetURI: schema.MagnetURI,
 		Category:  schema.Category,
@@ -68,36 +77,9 @@ func (s *Repository) Add(schema schemas.TaskCreateSchema) (*entities.Task, error
 		return nil, errors.Wrap(err, "failed to add task")
 	}
 
-	list, err := s.client.ListTorrents(qbt.ListOptions{
-		Category: schema.Category,
+	return s.tagAdded(schema.Category, tags, func(item *qbt.TorrentResponse) bool {
+		return strings.EqualFold(item.Hash, uri.Hash) || strings.EqualFold(item.MagnetLink.Hash, uri.Hash)
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	uri, err := ParseMagnetLink(schema.MagnetURI)
-	if err != nil {
-		return nil, errors.Wrap(err, "failed to parse magnet link")
-	}
-
-	var task *qbt.TorrentResponse
-	for _, item := range list {
-		if strings.EqualFold(item.Hash, uri.Hash) || strings.EqualFold(item.MagnetLink.Hash, uri.Hash) {
-			task = item
-			if tags := normalizeDesiredTags(schema.Tags); len(tags) > 0 {
-				if err := s.client.AddTorrentTags(task.Hash, tags); err != nil {
-					return nil, err
-				}
-			}
-			break
-		}
-	}
-
-	if task == nil {
-		return nil, fmt.Errorf("failed to retrieve created task")
-	}
-
-	return toTask(task), nil
 }
 
 // AddFile adds a torrent from an uploaded .torrent file, mirroring Add's
@@ -105,6 +87,11 @@ func (s *Repository) Add(schema schemas.TaskCreateSchema) (*entities.Task, error
 // for the pre-add dedupe check) are used to locate the created task for tag
 // application and the response.
 func (s *Repository) AddFile(fileName string, fileData []byte, hashes []string, schema schemas.TaskCreateFromFileSchema) (*entities.Task, error) {
+	tags, err := validTags(schema.Tags)
+	if err != nil {
+		return nil, err
+	}
+
 	if err := s.client.AddTorrentFile(qbt.TorrentFileConfig{
 		FileName:  fileName,
 		FileData:  fileData,
@@ -114,25 +101,62 @@ func (s *Repository) AddFile(fileName string, fileData []byte, hashes []string, 
 		return nil, errors.Wrap(err, "failed to add task from file")
 	}
 
-	list, err := s.client.ListTorrents(qbt.ListOptions{
-		Category: schema.Category,
+	return s.tagAdded(schema.Category, tags, func(item *qbt.TorrentResponse) bool {
+		return torrentfile.MatchesInfoHash(hashes, item.InfoHashV1, item.InfoHashV2)
 	})
+}
+
+// addLookupAttempts and addLookupInterval bound how long Add waits for a new
+// torrent to show up: qBittorrent adds torrents asynchronously, so a magnet
+// may be missing from the list right after torrents/add returns.
+var (
+	addLookupAttempts = 10
+	addLookupInterval = 300 * time.Millisecond
+)
+
+// tagAdded locates a torrent that was just added, applies tags to it and
+// returns it as read back from qBittorrent, so the caller sees the tags
+// that were actually applied. It fails when a requested tag is missing.
+func (s *Repository) tagAdded(category string, tags []string, match func(*qbt.TorrentResponse) bool) (*entities.Task, error) {
+	item, err := s.findAdded(category, match)
 	if err != nil {
 		return nil, err
 	}
-
-	for _, item := range list {
-		if torrentfile.MatchesInfoHash(hashes, item.InfoHashV1, item.InfoHashV2) {
-			if tags := normalizeDesiredTags(schema.Tags); len(tags) > 0 {
-				if err := s.client.AddTorrentTags(item.Hash, tags); err != nil {
-					return nil, err
-				}
-			}
-			return toTask(item), nil
-		}
+	if len(tags) == 0 {
+		return toTask(item), nil
 	}
 
-	return nil, fmt.Errorf("failed to retrieve created task")
+	if err := s.addTorrentTags(item.Hash, tags); err != nil {
+		return nil, errors.Wrap(err, "torrent added but its tags could not be set")
+	}
+
+	task, err := s.Get(item.Hash)
+	if err != nil {
+		return nil, errors.Wrap(err, "torrent added but its tags could not be read back")
+	}
+	if missing := missingTags(tags, task.Tags); len(missing) > 0 {
+		return nil, fmt.Errorf("torrent added but qBittorrent did not apply the tags %v (it has %v)", missing, task.Tags)
+	}
+
+	return task, nil
+}
+
+func (s *Repository) findAdded(category string, match func(*qbt.TorrentResponse) bool) (*qbt.TorrentResponse, error) {
+	for attempt := 1; ; attempt++ {
+		list, err := s.client.ListTorrents(qbt.ListOptions{Category: category})
+		if err != nil {
+			return nil, err
+		}
+		for _, item := range list {
+			if match(item) {
+				return item, nil
+			}
+		}
+		if attempt >= addLookupAttempts {
+			return nil, fmt.Errorf("failed to retrieve created task")
+		}
+		time.Sleep(addLookupInterval)
+	}
 }
 
 func (s *Repository) Stop(hash string) error {
@@ -167,33 +191,83 @@ func (s *Repository) ForceResume(hash string) error {
 	return nil
 }
 
-func (s *Repository) SetTags(hash string, tags []string) error {
-	items, err := s.client.ListTorrents(qbt.ListOptions{})
+// setTagsAttempts is how many times SetTags writes the tag diff before
+// giving up on a torrent whose tags do not match the request.
+const setTagsAttempts = 2
+
+// SetTags replaces the complete tag set of a torrent and returns the tags it
+// has afterwards, as read back from qBittorrent. It fails unless they match
+// the request, so a write qBittorrent did not apply is never reported as done.
+func (s *Repository) SetTags(hash string, tags []string) ([]string, error) {
+	desired, err := validTags(tags)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	for _, item := range items {
-		if item.Hash == hash {
-			tagsToAdd, tagsToRemove := diffTaskTags(item.Tags, tags)
+	current, err := s.Get(hash)
+	if err != nil {
+		return nil, err
+	}
 
-			if len(tagsToRemove) > 0 {
-				if err := s.client.DeleteTorrentTags(hash, tagsToRemove); err != nil {
-					return errors.Wrap(err, "failed to remove torrent tags")
-				}
+	for attempt := 1; ; attempt++ {
+		tagsToAdd, tagsToRemove := diffTaskTags(strings.Join(current.Tags, ","), desired)
+		if len(tagsToAdd) == 0 && len(tagsToRemove) == 0 {
+			return current.Tags, nil
+		}
+		if attempt > setTagsAttempts {
+			return nil, fmt.Errorf("qBittorrent did not apply the tags: missing %v, not removed %v (it has %v)", tagsToAdd, tagsToRemove, current.Tags)
+		}
+
+		if len(tagsToRemove) > 0 {
+			if err := s.removeTorrentTags(hash, tagsToRemove); err != nil {
+				return nil, errors.Wrap(err, "failed to remove torrent tags")
 			}
-
-			if len(tagsToAdd) > 0 {
-				if err := s.client.AddTorrentTags(hash, tagsToAdd); err != nil {
-					return errors.Wrap(err, "failed to add torrent tags")
-				}
+		}
+		if len(tagsToAdd) > 0 {
+			if err := s.addTorrentTags(hash, tagsToAdd); err != nil {
+				return nil, errors.Wrap(err, "failed to add torrent tags")
 			}
+		}
 
-			return nil
+		if current, err = s.Get(hash); err != nil {
+			return nil, errors.Wrap(err, "failed to read back torrent tags")
 		}
 	}
+}
 
-	return errors.ErrTaskNotFound
+// addTorrentTags and removeTorrentTags send tags as the single
+// comma-separated field qBittorrent expects. go-qbt sends one "tags" field
+// per element, and qBittorrent keeps only the last value of a repeated
+// field, so passing the list as is applied (or removed) only the last tag.
+func (s *Repository) addTorrentTags(hash string, tags []string) error {
+	return s.client.AddTorrentTags(hash, []string{strings.Join(tags, ",")})
+}
+
+func (s *Repository) removeTorrentTags(hash string, tags []string) error {
+	return s.client.DeleteTorrentTags(hash, []string{strings.Join(tags, ",")})
+}
+
+// validTags normalizes tags and rejects names qBittorrent would split: a
+// comma separates tags in its API, so "a,b" would become two tags.
+func validTags(tags []string) ([]string, error) {
+	normalized := normalizeDesiredTags(tags)
+	for _, tag := range normalized {
+		if strings.Contains(tag, ",") {
+			return nil, fmt.Errorf("%w: tag %q must not contain a comma", errors.ErrInvalidInput, tag)
+		}
+	}
+	return normalized, nil
+}
+
+// missingTags returns the tags of want that are not in have.
+func missingTags(want, have []string) []string {
+	missing := make([]string, 0)
+	for _, tag := range want {
+		if !slices.Contains(have, tag) {
+			missing = append(missing, tag)
+		}
+	}
+	return missing
 }
 
 func diffTaskTags(current string, desired []string) ([]string, []string) {
@@ -305,12 +379,15 @@ func resolveScopeConflicts(tags []string) []string {
 // that old value first (removeConflictingScopedTags), so a torrent can't
 // end up holding two values for the same exclusive scope.
 func (s *Repository) AddTags(hash string, tags []string) error {
-	normalized := normalizeDesiredTags(tags)
+	normalized, err := validTags(tags)
+	if err != nil {
+		return err
+	}
 	if len(normalized) == 0 {
 		return nil
 	}
 
-	if err := s.client.AddTorrentTags(hash, normalized); err != nil {
+	if err := s.addTorrentTags(hash, normalized); err != nil {
 		return errors.Wrap(err, "failed to add torrent tags")
 	}
 
@@ -368,7 +445,7 @@ func (s *Repository) removeConflictingScopedTags(hash string, incoming []string)
 	}
 
 	for tagSet, hashes := range hashesByTagSet {
-		if err := s.client.DeleteTorrentTags(strings.Join(hashes, "|"), strings.Split(tagSet, ",")); err != nil {
+		if err := s.removeTorrentTags(strings.Join(hashes, "|"), strings.Split(tagSet, ",")); err != nil {
 			return err
 		}
 	}
@@ -508,7 +585,7 @@ func ParseMagnetLink(magnetURI string) (*entities.TaskMagnetLink, error) {
 
 	return &entities.TaskMagnetLink{
 		Hash:        uri.Hash,
-		DisplayName: uri.DisplayName,
+		DisplayName: torrentDisplayName(uri.DisplayName),
 		Trackers:    uri.Trackers,
 		ExactLength: uri.ExactLength,
 		ExactSource: uri.ExactSource,
@@ -734,7 +811,8 @@ var htmlEntityRef = regexp.MustCompile(`&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A
 // torrentDisplayName returns the plain-text name of a torrent. qBittorrent
 // keeps the name given when the torrent was added, and magnet links copied
 // from web pages often carry an HTML-escaped dn (e.g. "Soul Reaver 1 &amp; 2"),
-// so entities are decoded once here for every consumer.
+// so entities are decoded once here for every consumer. It is applied to the
+// name and to the magnet link's display_name, which both come from that dn.
 func torrentDisplayName(name string) string {
 	return strings.TrimSpace(htmlEntityRef.ReplaceAllStringFunc(name, html.UnescapeString))
 }
@@ -777,7 +855,7 @@ func toTask(item *qbt.TorrentResponse) *entities.Task {
 		Active:         active,
 		MagnetLink: entities.TaskMagnetLink{
 			Hash:        item.MagnetLink.Hash,
-			DisplayName: item.MagnetLink.DisplayName,
+			DisplayName: torrentDisplayName(item.MagnetLink.DisplayName),
 			Trackers:    item.MagnetLink.Trackers,
 			ExactLength: item.MagnetLink.ExactLength,
 			ExactSource: item.MagnetLink.ExactSource,

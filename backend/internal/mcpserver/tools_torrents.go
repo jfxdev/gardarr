@@ -100,6 +100,13 @@ type setTorrentTagsInput struct {
 	Tags []string `json:"tags" jsonschema:"complete tag set; replaces existing tags"`
 }
 
+// tagsSet is the result of set_torrent_tags: the tags the torrent has after
+// the change, read back from qBittorrent
+type tagsSet struct {
+	Message string   `json:"message"`
+	Tags    []string `json:"tags"`
+}
+
 type setTorrentLimitsInput struct {
 	torrentRef
 	DownloadLimit            *int     `json:"download_limit,omitempty" jsonschema:"bytes/s; -1 or 0 for unlimited"`
@@ -205,7 +212,7 @@ func registerTorrentTools(r *registry) {
 
 	addTool(r, accessWrite, &mcp.Tool{
 		Name:        "add_torrent",
-		Description: "Add a torrent to a worker from a magnet link or a base64-encoded .torrent file.",
+		Description: "Add a torrent to a worker from a magnet link or a base64-encoded .torrent file. The returned torrent carries the tags it has after the add, read back from qBittorrent; the call fails if a requested tag was not applied.",
 		Annotations: nonDestructive(),
 	}, func(ctx context.Context, in addTorrentInput) (any, error) {
 		hasMagnet, hasFile := in.MagnetURI != "", in.TorrentFileBase64 != ""
@@ -310,17 +317,18 @@ func registerTorrentTools(r *registry) {
 
 	addTool(r, accessWrite, &mcp.Tool{
 		Name:        "set_torrent_tags",
-		Description: "Replace the complete tag set of a torrent. Use torrent_action add_tags to only add tags.",
+		Description: "Replace the complete tag set of a torrent. Returns the tags the torrent has afterwards, read back from qBittorrent; the call fails if they do not match the request. Use torrent_action add_tags to only add tags.",
 		Annotations: nonDestructive(),
 	}, func(ctx context.Context, in setTorrentTagsInput) (any, error) {
 		tags := in.Tags
 		if tags == nil {
 			tags = []string{}
 		}
-		if err := workers.SetWorkerTaskTags(ctx, in.WorkerID, in.Hash, schemas.TaskSetTagsSchema{Tags: tags}); err != nil {
+		applied, err := workers.SetWorkerTaskTags(ctx, in.WorkerID, in.Hash, schemas.TaskSetTagsSchema{Tags: tags})
+		if err != nil {
 			return nil, err
 		}
-		return ok("tags set")
+		return tagsSet{Message: "tags set", Tags: applied}, nil
 	})
 
 	addTool(r, accessWrite, &mcp.Tool{
