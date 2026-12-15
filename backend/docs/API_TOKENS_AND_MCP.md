@@ -102,7 +102,7 @@ The tool list depends on the token: `read` tokens only see read tools, and worke
 Notes:
 
 - Torrents are identified by `worker_id` (UUID) plus `hash`. `list_torrents` returns a compact summary with filters (`worker_id`, `state`, `category`, `tag`, `search`, `has_metadata`) and pagination (`limit` up to 500, `offset`). Each summary carries `display_name` (the title Gardarr shows: the metadata title, or the torrent name without one), `has_metadata` and, exactly when `has_metadata` is true, a `metadata` summary with `source`, `external_id` and whether it has a cover.
-- `torrent_action` applies one action to up to 500 torrents across workers: `stop`, `start`, `force_resume`, `force_recheck`, `force_reannounce`, `set_category`, `add_tags`, `add_tracker`, `remove_tracker`, `queue_top`, `queue_up`, `queue_down`, `queue_bottom`. Deletion is only available through `delete_torrents`, which needs an explicit `delete_files` flag to remove data from disk.
+- `torrent_action` applies one action to up to 500 torrents across workers: `stop`, `start`, `force_resume`, `force_recheck`, `force_reannounce`, `set_category`, `add_tags`, `add_tracker`, `remove_tracker`, `queue_top`, `queue_up`, `queue_down`, `queue_bottom`. Deletion is only available through `delete_torrents`, which needs an explicit `delete_files` flag to remove data from disk. Both take listed `items` or a `filter`, accept `dry_run` and report every torrent: see [Bulk actions, dry run and read-back](#bulk-actions-dry-run-and-read-back).
 - Speeds in tool results (`download_speed`, `upload_speed`, `current_download_speed`, `current_upload_speed`, `network.*.speed`, peer `dl_speed`/`up_speed`) are in bytes per second, as reported by qBittorrent, and speed limits are set in bytes per second too. Sizes and transferred amounts are in bytes.
 - Torrent tags are returned trimmed, without empty entries, and torrent names as plain text: HTML entities that some sites put in magnet `dn` names (`&amp;`, `&#039;`) are decoded.
 - `add_torrent` accepts a magnet link or a base64-encoded `.torrent` file (max 5 MB).
@@ -118,7 +118,9 @@ Both `list_torrents` and `get_torrent` return cumulative `seeding_time` in secon
 
 `get_torrent` returns the torrent's `ratio_limit`, `seeding_time_limit` and `inactive_seeding_time_limit`. Ratios are unitless and time limits are in minutes. Local `-2` inherits the corresponding global value, `-1` is unlimited, and `null` means unknown. Both `get_torrent` and `get_worker` return the worker's configured `global_share_limits` with the same keys and units. Disabled global limits are `-1`. Missing settings and preferences reads that fail leave the corresponding values `null`.
 
-For a paused or stopped torrent, `stop_reason` is `limit_reached` when the current stop matches an explicit qBittorrent log entry. `stop_limit` names the recorded limit (`ratio`, `seeding_time`, `inactive_seeding_time`, or `share_limits` for a combined limit). Name-based attribution requires a unique current torrent name and a matching English log entry. Older entries can be lost to log retention. qBittorrent emits the same generic stop log for manual and automatic stops, so a generic or missing entry yields `stop_reason: "unknown"`. Current counters and settings describe the present and can differ from those at the time of the stop. Other states return `null` for both stop fields.
+For a paused or stopped torrent, `stop_reason` is `limit_reached` when the current stop matches an explicit qBittorrent log entry. `stop_limit` names the recorded limit (`ratio`, `seeding_time`, `inactive_seeding_time`, or `share_limits` for a combined limit). Name-based attribution requires a unique current torrent name and a matching English log entry. Older entries can be lost to log retention. qBittorrent emits the same generic stop log for manual and automatic stops, so a generic or missing entry yields `stop_reason: "unknown"`. Current counters and settings describe the present and can differ from those at the time of the stop. `stop_evidence` says what the log showed: `limit_logged` (the limit entry above), `stop_logged` (the latest entry for the torrent is a plain stop or pause, so qBittorrent did not log a share limit for it), `not_logged` (no stop entry since the torrent was added or last active, for example lost to log retention) or `log_unavailable` (the log could not be read or the name is not unique). Other states return `null` for the three stop fields.
+
+`stop_reason` is never `manual`. A manual stop needs evidence of who stopped the torrent, and none is available. qBittorrent writes the same plain stop entry for its Web UI, for any API client (Gardarr included) and for stop conditions such as "stop when files are checked". Gardarr's events record state changes seen by polling, without who caused them, and MCP write calls only reach the process log. `stop_logged` therefore rules out a logged share limit but still leaves `stop_reason: "unknown"`.
 
 `get_worker` includes the configured BitTorrent `listen_port` from qBittorrent preferences. Port zero means qBittorrent is configured to choose a port. `get_worker` and `list_workers` report `connection_status` (`connected`, `firewalled` or `disconnected`) and `dht_nodes` from the worker's latest health snapshot. This connection status describes peer connectivity. The existing worker status describes Web UI reachability. Unavailable network values are `null` and a reported zero DHT nodes is valid.
 
@@ -142,6 +144,34 @@ For a paused or stopped torrent, `stop_reason` is `limit_reached` when the curre
 - qBittorrent trims the tag names it receives. A tag with surrounding spaces is therefore refused while its trimmed form also exists and is not in `names`, since the request could delete the trimmed tag instead. When qBittorrent cannot delete an untrimmed tag by its exact name, the tag is reported in `failed` as still present.
 - `apply_category_default_tags` matches torrents whose qBittorrent category equals the Gardarr category's name ignoring case and surrounding spaces, as Gardarr does when it sets categories. It only adds tags: manual tags stay, a torrent that already has a default tag is left alone, and a scoped default tag (`quality::1080p`) is skipped on a torrent that already holds another value of that scope (`quality::4k`) instead of replacing it. Running it again changes nothing.
 - Its result has `category`, the normalized `tags` and one entry per worker with `matched`, `updated` (`hash`, `name` and the tags `added`), `unchanged`, `skipped` (`hash`, `name`, `tag`, `reason`) and `failed` (`hash`, `name`, `error`). Updates are checked by listing the worker's torrents again, so a torrent that did not receive its tags is reported in `failed`. `error` is set when a worker could not be processed, for example when it is offline. The call fails when the category has no default tags.
+
+### Bulk actions, dry run and read-back
+
+`torrent_action` and `delete_torrents` take exactly one of:
+
+- `items`: up to 500 `{worker_id, hash}` pairs, possibly across workers. Hashes match regardless of case and duplicates count once.
+- `filter`: the `list_torrents` criteria (`state`, `states`, `category`, `tag`, `without_tag`, `untagged`, `search`, `has_metadata`) plus a required `worker_id`. A filter acts on that one worker only and needs at least one criterion besides it, so an empty filter never selects a whole worker. A filter that matches more than 500 torrents is refused (narrow it), and so is a filter whose worker cannot be listed. For example, `{"action": "add_tags", "tags": ["archive"], "filter": {"worker_id": "…", "category": "games", "without_tag": "archive"}}` tags every torrent of the `games` category that lacks the tag.
+
+Every input is validated before anything is read or changed, dry runs included. With `dry_run: true` nothing changes in qBittorrent or in Gardarr's database: the worker is only listed. Each torrent comes back with its worker, hash, name, current state and the `effect` the action would have (`add tags: archive`, `set category "games" (was "")`, `remove the torrent and delete its files`). Its status is `would_apply`, or `unchanged` with a reason when the torrent already is as requested (already stopped, already in the category, already has the tags).
+
+Otherwise the action is sent in one batch per worker, and every worker that accepted it is listed again. The result keeps the earlier fields (`succeeded` counts the torrents the workers accepted, and `failed` maps a worker to why its batch failed) and adds:
+
+| Field | Meaning |
+|---|---|
+| `action`, `dry_run` | What was run. |
+| `scope` | The `worker_id` and `filter` used, when a filter selected the torrents. |
+| `matched` | Torrents the action applies to (found on their worker). |
+| `counts` | Number of results per status. |
+| `results` | One entry per torrent in request order (filter order: newest first): `worker_id`, `hash`, `name`, `status`, `effect`, `reason` and `torrent` (`name`, `state`, `category`, `tags`, `progress` as read back; absent once the torrent is gone). |
+
+Statuses after a real run:
+
+- `succeeded`: the read-back shows the effect. A stopped or paused state for `stop`, any other state for `start`, a forced state for `force_resume`, a checking state for `force_recheck`, the category for `set_category` (compared ignoring case and surrounding spaces, as it is applied), every requested tag for `add_tags`, and the torrent gone for `delete`.
+- `sent`: the worker accepted the request but the torrent list does not show the effect yet. qBittorrent applies state changes asynchronously and a recheck can finish or wait in the queue, and the list never shows reannounces, queue moves or tracker changes.
+- `failed`: the worker refused the batch, could not be read, or the read-back contradicts the request (another category, missing tags, the torrent disappeared).
+- `not_found`: the worker has no torrent with that hash; nothing was sent for it.
+
+`set_torrent_tags` and `rename_torrent` also read the torrent back. Besides their earlier fields (`message`, and `tags` for `set_torrent_tags`), they return `torrent`, the same summary `list_torrents` gives, with the name, state, category and tags qBittorrent reports after the change. When that read fails, the write still succeeded and `read_error` says why.
 
 ### Torrent metadata
 

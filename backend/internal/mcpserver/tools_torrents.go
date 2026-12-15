@@ -15,6 +15,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/entities"
 	"github.com/jfxdev/gardarr/internal/mappers"
 	"github.com/jfxdev/gardarr/internal/schemas"
+	"github.com/jfxdev/gardarr/internal/services/workermanager"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -83,16 +84,20 @@ type addTorrentInput struct {
 }
 
 type torrentActionInput struct {
-	Action   string       `json:"action" jsonschema:"one of: stop, start, force_resume, force_recheck, force_reannounce, set_category, add_tags, add_tracker, remove_tracker, queue_top, queue_up, queue_down, queue_bottom"`
-	Items    []torrentRef `json:"items" jsonschema:"torrents to act on (1-500), possibly across workers"`
-	Category *string      `json:"category,omitempty" jsonschema:"required for set_category; empty string removes the category"`
-	Tags     []string     `json:"tags,omitempty" jsonschema:"required for add_tags"`
-	Trackers []string     `json:"trackers,omitempty" jsonschema:"required for add_tracker and remove_tracker"`
+	Action   string         `json:"action" jsonschema:"one of: stop, start, force_resume, force_recheck, force_reannounce, set_category, add_tags, add_tracker, remove_tracker, queue_top, queue_up, queue_down, queue_bottom"`
+	Items    []torrentRef   `json:"items,omitempty" jsonschema:"torrents to act on (1-500), possibly across workers; provide this or filter"`
+	Filter   *torrentFilter `json:"filter,omitempty" jsonschema:"act on the torrents of one worker that match these list_torrents filters (at most 500); provide this or items"`
+	Category *string        `json:"category,omitempty" jsonschema:"required for set_category; empty string removes the category"`
+	Tags     []string       `json:"tags,omitempty" jsonschema:"required for add_tags"`
+	Trackers []string       `json:"trackers,omitempty" jsonschema:"required for add_tracker and remove_tracker"`
+	DryRun   bool           `json:"dry_run,omitempty" jsonschema:"true: change nothing and report the torrents and the effect the action would have"`
 }
 
 type deleteTorrentsInput struct {
-	Items       []torrentRef `json:"items" jsonschema:"torrents to delete (1-500)"`
-	DeleteFiles bool         `json:"delete_files,omitempty" jsonschema:"also delete downloaded data from disk"`
+	Items       []torrentRef   `json:"items,omitempty" jsonschema:"torrents to delete (1-500); provide this or filter"`
+	Filter      *torrentFilter `json:"filter,omitempty" jsonschema:"delete the torrents of one worker that match these list_torrents filters (at most 500); provide this or items"`
+	DeleteFiles bool           `json:"delete_files,omitempty" jsonschema:"also delete downloaded data from disk"`
+	DryRun      bool           `json:"dry_run,omitempty" jsonschema:"true: delete nothing and report the torrents that would be deleted"`
 }
 
 type setLocationInput struct {
@@ -111,10 +116,25 @@ type setTorrentTagsInput struct {
 }
 
 // tagsSet is the result of set_torrent_tags: the tags the torrent has after
-// the change, read back from qBittorrent
+// the change, read back from qBittorrent, and the torrent as read afterwards
 type tagsSet struct {
-	Message string   `json:"message"`
-	Tags    []string `json:"tags"`
+	Message string `json:"message"`
+	torrentReadBack
+	Tags []string `json:"tags"`
+}
+
+// torrentReadBack is the state of a torrent read again after a write, or why
+// it could not be read. The write itself succeeded either way.
+type torrentReadBack struct {
+	Torrent   *torrentSummary `json:"torrent,omitempty"`
+	ReadError string          `json:"read_error,omitempty"`
+}
+
+// writeResult is the result of a single-torrent write: a message plus the
+// torrent read back afterwards
+type writeResult struct {
+	Message string `json:"message"`
+	torrentReadBack
 }
 
 type setTorrentLimitsInput struct {
@@ -271,31 +291,42 @@ func registerTorrentTools(r *registry) {
 	})
 
 	addTool(r, accessWrite, &mcp.Tool{
-		Name:        "torrent_action",
-		Description: "Apply one action to many torrents at once, possibly across workers. Use delete_torrents to delete.",
+		Name: "torrent_action",
+		Description: "Apply one action to many torrents at once: listed items, possibly across workers, or the torrents of one worker " +
+			"that match a filter with the list_torrents criteria (for example add_tags to category X without tag Y). dry_run=true " +
+			"changes nothing and reports each torrent with the effect it would get. Otherwise the torrents are read back afterwards " +
+			"and results gives each one's status (succeeded, sent when the effect cannot be seen yet, failed, not_found), reason and " +
+			"observed state. Use delete_torrents to delete.",
 		Annotations: nonDestructive(),
 	}, func(ctx context.Context, in torrentActionInput) (any, error) {
 		if in.Action == "delete" {
 			return nil, errors.New("use the delete_torrents tool to delete torrents")
 		}
-		return runBulkAction(ctx, r, schemas.BulkTaskActionSchema{
-			Action:   in.Action,
-			Items:    toBulkItems(in.Items),
-			Category: in.Category,
-			Tags:     in.Tags,
-			Trackers: in.Trackers,
+		return runTorrentBulk(ctx, workers, bulkRequest{
+			schema: schemas.BulkTaskActionSchema{
+				Action:   in.Action,
+				Category: in.Category,
+				Tags:     in.Tags,
+				Trackers: in.Trackers,
+			},
+			items:  in.Items,
+			filter: in.Filter,
+			dryRun: in.DryRun,
 		})
 	})
 
 	addTool(r, accessWrite, &mcp.Tool{
-		Name:        "delete_torrents",
-		Description: "Delete torrents from their workers. Set delete_files to also remove downloaded data from disk.",
+		Name: "delete_torrents",
+		Description: "Delete listed torrents, or the torrents of one worker that match a filter with the list_torrents criteria. " +
+			"Set delete_files to also remove downloaded data from disk. dry_run=true deletes nothing and reports the worker, hash, " +
+			"name and effect of each torrent that would be deleted. Results are checked by listing the worker again.",
 		Annotations: destructive(),
 	}, func(ctx context.Context, in deleteTorrentsInput) (any, error) {
-		return runBulkAction(ctx, r, schemas.BulkTaskActionSchema{
-			Action: "delete",
-			Items:  toBulkItems(in.Items),
-			Purge:  in.DeleteFiles,
+		return runTorrentBulk(ctx, workers, bulkRequest{
+			schema: schemas.BulkTaskActionSchema{Action: "delete", Purge: in.DeleteFiles},
+			items:  in.Items,
+			filter: in.Filter,
+			dryRun: in.DryRun,
 		})
 	})
 
@@ -316,7 +347,7 @@ func registerTorrentTools(r *registry) {
 
 	addTool(r, accessWrite, &mcp.Tool{
 		Name:        "rename_torrent",
-		Description: "Rename a torrent.",
+		Description: "Rename a torrent. Returns the torrent read back afterwards, with the name qBittorrent now reports.",
 		Annotations: nonDestructive(),
 	}, func(ctx context.Context, in renameTorrentInput) (any, error) {
 		schema := schemas.TaskRenameSchema{NewName: in.NewName}
@@ -326,12 +357,12 @@ func registerTorrentTools(r *registry) {
 		if err := workers.RenameWorkerTask(ctx, in.WorkerID, in.Hash, schema); err != nil {
 			return nil, err
 		}
-		return ok("torrent renamed")
+		return writeResult{Message: "torrent renamed", torrentReadBack: readTorrent(ctx, workers, in.torrentRef)}, nil
 	})
 
 	addTool(r, accessWrite, &mcp.Tool{
 		Name:        "set_torrent_tags",
-		Description: "Replace the complete tag set of a torrent. Returns the tags the torrent has afterwards, read back from qBittorrent; the call fails if they do not match the request. Use torrent_action add_tags to only add tags.",
+		Description: "Replace the complete tag set of a torrent. Returns the tags the torrent has afterwards, read back from qBittorrent, and the torrent's state; the call fails if the tags do not match the request. Use torrent_action add_tags to only add tags.",
 		Annotations: nonDestructive(),
 	}, func(ctx context.Context, in setTorrentTagsInput) (any, error) {
 		tags := in.Tags
@@ -342,7 +373,7 @@ func registerTorrentTools(r *registry) {
 		if err != nil {
 			return nil, err
 		}
-		return tagsSet{Message: "tags set", Tags: applied}, nil
+		return tagsSet{Message: "tags set", Tags: applied, torrentReadBack: readTorrent(ctx, workers, in.torrentRef)}, nil
 	})
 
 	addTool(r, accessWrite, &mcp.Tool{
@@ -532,11 +563,14 @@ func summarize(task *entities.Task) torrentSummary {
 	return summary
 }
 
-func runBulkAction(ctx context.Context, r *registry, schema schemas.BulkTaskActionSchema) (any, error) {
-	if err := validate(schema); err != nil {
-		return nil, err
+// readTorrent reads a torrent again after a write
+func readTorrent(ctx context.Context, workers *workermanager.Service, ref torrentRef) torrentReadBack {
+	task, err := workers.GetWorkerTask(ctx, ref.WorkerID, ref.Hash)
+	if err != nil {
+		return torrentReadBack{ReadError: err.Error()}
 	}
-	return r.deps.Workers.BulkTaskAction(ctx, schema)
+	summary := summarize(task)
+	return torrentReadBack{Torrent: &summary}
 }
 
 func toBulkItems(refs []torrentRef) []schemas.BulkTaskItemSchema {
