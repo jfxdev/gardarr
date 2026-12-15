@@ -26,7 +26,8 @@ const diagnosticTorrents = `[
 
 func diagnosticReply(body string) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(body))
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(json.RawMessage(body))
 	}
 }
 
