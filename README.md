@@ -269,7 +269,7 @@ The MCP server is enabled by default; set `MCP_DISABLED=true` to turn it off. Se
 
 ## 📰 RSS Sources
 
-Mark an item in your RSS reader and Gardarr downloads its magnet. Any reader with the Google Reader API works (FreshRSS, Miniflux…): Gardarr polls a label or your starred items, or a custom UI calls a push endpoint per item. Rules per feed choose the worker, category and tags, and each item is downloaded once. See [RSS Sources](backend/docs/RSS_SOURCES.md).
+Mark an item in your RSS reader and Gardarr downloads its magnet. Any reader with the Google Reader API works (FreshRSS, Miniflux…): Gardarr polls a label or your starred items, or a custom UI calls a push endpoint per item. Rules per feed choose the worker, category, tags and preferred qualities (or label an item `gardarr:1080p` to pick while marking), and each item is downloaded once. See [RSS Sources](backend/docs/RSS_SOURCES.md).
 
 ## 📊 Metrics & Monitoring
 

@@ -2380,7 +2380,18 @@
       "no_magnet": "Sem magnet",
       "no_rule": "Sem regra",
       "failed": "Falhou",
-      "processing": "Processando"
-    }
+      "processing": "Processando",
+      "no_match": "Nenhuma qualidade casou",
+      "needs_choice": "Aguardando escolha"
+    },
+    "askShort": "pergunta a qualidade",
+    "chooseQuality": "Escolha qual baixar:",
+    "download": "Baixar",
+    "profiles": "Qualidades preferidas, da melhor para a pior",
+    "profilesHelp": "Um perfil por linha; todos os termos da linha precisam casar. Vazio: o primeiro magnet do item. Nada casando: não baixa.",
+    "excludes": "Nunca baixar (separado por vírgula)",
+    "ask": "Sempre perguntar quando houver várias qualidades",
+    "askHelp": "O item espera no histórico até você escolher.",
+    "labelProfileHelp": "Para escolher na hora de marcar, use a etiqueta \"gardarr:<qualidade>\" no leitor, por exemplo \"gardarr:1080p\"."
   }
 }

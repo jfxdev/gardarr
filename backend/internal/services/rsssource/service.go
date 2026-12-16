@@ -32,12 +32,16 @@ const (
 	maxNameLength    = 100
 	maxErrorLength   = 1000
 	maxTriggerLength = 600
+	maxProfiles      = 20
+	maxProfileLength = 100
 )
 
 var (
 	ErrInvalidInput   = errors.New("invalid RSS source")
 	ErrSourceDisabled = errors.New("RSS source is disabled")
 	ErrItemNotFound   = reader.ErrItemNotFound
+	// ErrInvalidChoice: the info-hash asked for is not a magnet of the item.
+	ErrInvalidChoice = errors.New("info_hash is not one of the item's magnets")
 )
 
 // TaskCreator adds a magnet to a worker; workermanager.Service implements it.
@@ -83,20 +87,26 @@ type PatchInput struct {
 }
 
 type RuleInput struct {
-	FeedID     string
-	FeedTitle  string
-	WorkerUUID uuid.UUID
-	Category   string
-	Tags       []string
-	Enabled    bool
+	FeedID          string
+	FeedTitle       string
+	WorkerUUID      uuid.UUID
+	Category        string
+	Tags            []string
+	QualityProfiles []string
+	ExcludeTerms    []string
+	ChoiceMode      string
+	Enabled         bool
 }
 
 type RulePatchInput struct {
-	FeedTitle  *string
-	WorkerUUID *uuid.UUID
-	Category   *string
-	Tags       *[]string
-	Enabled    *bool
+	FeedTitle       *string
+	WorkerUUID      *uuid.UUID
+	Category        *string
+	Tags            *[]string
+	QualityProfiles *[]string
+	ExcludeTerms    *[]string
+	ChoiceMode      *string
+	Enabled         *bool
 }
 
 // GrabResult is the outcome of one grab. Status is "duplicate" when the item
@@ -187,7 +197,29 @@ func (s *Service) pollSource(ctx context.Context, source *entities.RSSSource) er
 	if err != nil {
 		return err
 	}
-	items, err := client.ListTriggered(ctx, source.Trigger, pollBatchSize)
+	variants, variantErr := client.ListTriggerVariants(ctx, source.Trigger)
+	if len(variants) == 0 {
+		return variantErr
+	}
+	for _, variant := range variants {
+		sel := selection{selector: entities.RSSGrabSelectorAuto}
+		if variant.Profile != "" {
+			key := ProfileKey(variant.Profile)
+			if key == "" {
+				continue
+			}
+			sel = selection{selector: entities.RSSGrabSelectorLabelPrefix + key, profile: variant.Profile}
+		}
+		if err := s.pollStream(ctx, client, source, variant.Stream, sel); err != nil {
+			return err
+		}
+	}
+	// A failed variant listing still polled the base trigger; report it.
+	return variantErr
+}
+
+func (s *Service) pollStream(ctx context.Context, client reader.Reader, source *entities.RSSSource, stream string, sel selection) error {
+	items, err := client.ListTriggered(ctx, stream, pollBatchSize)
 	if err != nil {
 		return err
 	}
@@ -195,7 +227,7 @@ func (s *Service) pollSource(ctx context.Context, source *entities.RSSSource) er
 	for _, item := range items {
 		ids = append(ids, item.ID)
 	}
-	known, err := s.repo.KnownItemIDs(ctx, source.UUID, ids)
+	known, err := s.repo.KnownItemIDs(ctx, source.UUID, ids, sel.selector)
 	if err != nil {
 		return err
 	}
@@ -203,16 +235,25 @@ func (s *Service) pollSource(ctx context.Context, source *entities.RSSSource) er
 		if known[items[i].ID] {
 			continue
 		}
-		if _, err := s.grabItem(ctx, source, &items[i], entities.RSSGrabTriggerPoll, false); err != nil {
+		if _, err := s.grabItem(ctx, source, &items[i], sel, entities.RSSGrabTriggerPoll, false); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// Grab processes one item named by the caller (the push trigger). An item
-// whose earlier attempt failed or had no rule or magnet is tried again.
-func (s *Service) Grab(ctx context.Context, sourceID uuid.UUID, itemID string) (*GrabResult, error) {
+// selection is how the magnet of an item is chosen: by the rule (auto), by a
+// profile the user picked while marking the item, or by an explicit hash.
+type selection struct {
+	selector string
+	profile  string
+	infoHash string
+}
+
+// Grab processes one item named by the caller (the push trigger). With
+// infoHash, that magnet of the item is downloaded; it must be one of the
+// item's candidates. An attempt that ended without a download is tried again.
+func (s *Service) Grab(ctx context.Context, sourceID uuid.UUID, itemID, infoHash string) (*GrabResult, error) {
 	source, err := s.repo.Get(ctx, sourceID)
 	if err != nil {
 		return nil, err
@@ -228,23 +269,48 @@ func (s *Service) Grab(ctx context.Context, sourceID uuid.UUID, itemID string) (
 	if err != nil {
 		return nil, err
 	}
-	return s.grabItem(ctx, source, item, entities.RSSGrabTriggerPush, true)
+	sel := selection{selector: entities.RSSGrabSelectorAuto}
+	if hash := strings.ToLower(strings.TrimSpace(infoHash)); hash != "" {
+		sel = selection{selector: entities.RSSGrabSelectorHashPrefix + hash, infoHash: hash}
+	}
+	return s.grabItem(ctx, source, item, sel, entities.RSSGrabTriggerPush, true)
 }
 
-func (s *Service) grabItem(ctx context.Context, source *entities.RSSSource, item *reader.Item, trigger string, retry bool) (*GrabResult, error) {
-	claimed, err := s.repo.ClaimGrab(ctx, source.UUID, item.ID, trigger, retry)
+// Candidates lists the distinct magnets of an item, read from the reader.
+func (s *Service) Candidates(ctx context.Context, sourceID uuid.UUID, itemID string) ([]entities.RSSCandidate, error) {
+	source, err := s.repo.Get(ctx, sourceID)
+	if err != nil {
+		return nil, err
+	}
+	client, err := s.readerFor(source)
+	if err != nil {
+		return nil, err
+	}
+	item, err := client.GetItem(ctx, itemID)
+	if err != nil {
+		return nil, err
+	}
+	return candidateEntities(ExtractCandidates(item.Content)), nil
+}
+
+func (s *Service) grabItem(ctx context.Context, source *entities.RSSSource, item *reader.Item, sel selection, trigger string, retry bool) (*GrabResult, error) {
+	candidates := ExtractCandidates(item.Content)
+	if sel.infoHash != "" && findCandidate(candidates, sel.infoHash) == nil {
+		return nil, ErrInvalidChoice
+	}
+	claimed, err := s.repo.ClaimGrab(ctx, source.UUID, item.ID, sel.selector, trigger, retry)
 	if err != nil {
 		return nil, err
 	}
 	if !claimed {
-		existing, err := s.repo.GetGrab(ctx, source.UUID, item.ID)
+		existing, err := s.repo.GetGrab(ctx, source.UUID, item.ID, sel.selector)
 		if err != nil {
 			return nil, err
 		}
 		return &GrabResult{Status: entities.RSSGrabStatusDuplicate, Grab: existing}, nil
 	}
 
-	grab := s.process(ctx, source, item)
+	grab := s.process(ctx, source, item, sel, candidates)
 	stored, err := s.repo.FinishGrab(ctx, grab)
 	if err != nil {
 		return nil, err
@@ -252,8 +318,11 @@ func (s *Service) grabItem(ctx context.Context, source *entities.RSSSource, item
 	return &GrabResult{Status: stored.Status, Grab: stored}, nil
 }
 
-func (s *Service) process(ctx context.Context, source *entities.RSSSource, item *reader.Item) entities.RSSSourceGrab {
-	grab := entities.RSSSourceGrab{SourceUUID: source.UUID, ItemID: item.ID, FeedID: item.FeedID, Title: item.Title}
+func (s *Service) process(ctx context.Context, source *entities.RSSSource, item *reader.Item, sel selection, candidates []Candidate) entities.RSSSourceGrab {
+	grab := entities.RSSSourceGrab{
+		SourceUUID: source.UUID, ItemID: item.ID, Selector: sel.selector, FeedID: item.FeedID, Title: item.Title,
+		Candidates: candidateEntities(candidates),
+	}
 	rule, err := s.repo.FindEnabledRule(ctx, source.UUID, item.FeedID)
 	if errors.Is(err, repo.ErrRuleNotFound) {
 		grab.Status = entities.RSSGrabStatusNoRule
@@ -266,18 +335,73 @@ func (s *Service) process(ctx context.Context, source *entities.RSSSource, item 
 	workerID := rule.WorkerUUID
 	grab.WorkerUUID = &workerID
 
-	grab.MagnetURI = ExtractMagnet(item.Content)
-	if grab.MagnetURI == "" {
+	if len(candidates) == 0 {
 		grab.Status = entities.RSSGrabStatusNoMagnet
 		return grab
 	}
-	_, err = s.tasks.CreateWorkerTask(ctx, rule.WorkerUUID.String(), schemas.TaskCreateSchema{MagnetURI: grab.MagnetURI, Category: rule.Category, Tags: rule.Tags})
+	chosen, status := choose(rule, sel, candidates)
+	if chosen == nil {
+		grab.Status = status
+		return grab
+	}
+	grab.MagnetURI, grab.InfoHash, grab.Label = chosen.MagnetURI, chosen.InfoHash, chosen.Label
+
+	sent, err := s.repo.SentInfoHash(ctx, source.UUID, chosen.InfoHash)
+	if err != nil {
+		grab.Status, grab.Error = entities.RSSGrabStatusFailed, truncate(err.Error(), maxErrorLength)
+		return grab
+	}
+	if sent != nil {
+		grab.Status = entities.RSSGrabStatusDuplicate
+		grab.Error = truncate(fmt.Sprintf("already sent from %q", sent.Title), maxErrorLength)
+		return grab
+	}
+
+	_, err = s.tasks.CreateWorkerTask(ctx, rule.WorkerUUID.String(), schemas.TaskCreateSchema{MagnetURI: chosen.MagnetURI, Category: rule.Category, Tags: rule.Tags})
 	if err != nil {
 		grab.Status, grab.Error = entities.RSSGrabStatusFailed, truncate(err.Error(), maxErrorLength)
 		return grab
 	}
 	grab.Status = entities.RSSGrabStatusSent
 	return grab
+}
+
+// choose applies the selection to the item's candidates. An explicit hash
+// wins outright; otherwise exclusions apply, then the label's profile or the
+// rule's profiles. With a nil candidate, the status says why.
+func choose(rule *entities.RSSSourceRule, sel selection, candidates []Candidate) (*Candidate, string) {
+	if sel.infoHash != "" {
+		return findCandidate(candidates, sel.infoHash), entities.RSSGrabStatusNoMatch
+	}
+	remaining := FilterExcluded(candidates, rule.ExcludeTerms)
+	profiles := rule.QualityProfiles
+	if sel.profile != "" {
+		profiles = []string{sel.profile}
+	} else if rule.ChoiceMode == entities.RSSChoiceModeAsk && len(remaining) > 1 {
+		return nil, entities.RSSGrabStatusNeedsChoice
+	}
+	chosen, ok := SelectCandidate(remaining, profiles)
+	if !ok {
+		return nil, entities.RSSGrabStatusNoMatch
+	}
+	return &chosen, ""
+}
+
+func findCandidate(candidates []Candidate, infoHash string) *Candidate {
+	for i := range candidates {
+		if candidates[i].InfoHash == infoHash {
+			return &candidates[i]
+		}
+	}
+	return nil
+}
+
+func candidateEntities(candidates []Candidate) []entities.RSSCandidate {
+	out := make([]entities.RSSCandidate, 0, len(candidates))
+	for _, candidate := range candidates {
+		out = append(out, candidate.Entity())
+	}
+	return out
 }
 
 func (s *Service) readerFor(source *entities.RSSSource) (reader.Reader, error) {
@@ -436,9 +560,22 @@ func (s *Service) CreateRule(ctx context.Context, sourceID uuid.UUID, input Rule
 	if input.FeedID == "" || input.WorkerUUID == uuid.Nil {
 		return nil, fmt.Errorf("%w: feed_id and worker_id are required", ErrInvalidInput)
 	}
+	choiceMode, err := validChoiceMode(input.ChoiceMode)
+	if err != nil {
+		return nil, err
+	}
+	profiles, err := cleanProfiles(input.QualityProfiles, "quality_profiles")
+	if err != nil {
+		return nil, err
+	}
+	excludes, err := cleanProfiles(input.ExcludeTerms, "exclude_terms")
+	if err != nil {
+		return nil, err
+	}
 	return s.repo.CreateRule(ctx, entities.RSSSourceRule{
 		SourceUUID: sourceID, FeedID: input.FeedID, FeedTitle: strings.TrimSpace(input.FeedTitle),
-		WorkerUUID: input.WorkerUUID, Category: strings.TrimSpace(input.Category), Tags: cleanTags(input.Tags), Enabled: input.Enabled,
+		WorkerUUID: input.WorkerUUID, Category: strings.TrimSpace(input.Category), Tags: cleanTags(input.Tags),
+		QualityProfiles: profiles, ExcludeTerms: excludes, ChoiceMode: choiceMode, Enabled: input.Enabled,
 	})
 }
 
@@ -465,6 +602,27 @@ func (s *Service) PatchRule(ctx context.Context, sourceID, ruleID uuid.UUID, inp
 	}
 	if input.Tags != nil {
 		updates["tags"] = cleanTags(*input.Tags)
+	}
+	if input.QualityProfiles != nil {
+		profiles, err := cleanProfiles(*input.QualityProfiles, "quality_profiles")
+		if err != nil {
+			return nil, err
+		}
+		updates["quality_profiles"] = profiles
+	}
+	if input.ExcludeTerms != nil {
+		excludes, err := cleanProfiles(*input.ExcludeTerms, "exclude_terms")
+		if err != nil {
+			return nil, err
+		}
+		updates["exclude_terms"] = excludes
+	}
+	if input.ChoiceMode != nil {
+		choiceMode, err := validChoiceMode(*input.ChoiceMode)
+		if err != nil {
+			return nil, err
+		}
+		updates["choice_mode"] = choiceMode
 	}
 	if input.Enabled != nil {
 		updates["enabled"] = *input.Enabled
@@ -500,6 +658,40 @@ func validate(name, trigger string, interval int) error {
 		return fmt.Errorf("%w: poll interval must be 0 (push only) or between %d and %d seconds", ErrInvalidInput, minPollInterval, maxPollInterval)
 	}
 	return nil
+}
+
+func validChoiceMode(mode string) (string, error) {
+	switch strings.TrimSpace(mode) {
+	case "", entities.RSSChoiceModeAuto:
+		return entities.RSSChoiceModeAuto, nil
+	case entities.RSSChoiceModeAsk:
+		return entities.RSSChoiceModeAsk, nil
+	default:
+		return "", fmt.Errorf("%w: choice_mode must be %q or %q", ErrInvalidInput, entities.RSSChoiceModeAuto, entities.RSSChoiceModeAsk)
+	}
+}
+
+// cleanProfiles trims profile lines or exclusion terms, drops empty and
+// repeated ones (compared in canonical form) and enforces limits.
+func cleanProfiles(values []string, field string) ([]string, error) {
+	out := make([]string, 0, len(values))
+	seen := map[string]bool{}
+	for _, value := range values {
+		value = strings.Join(strings.Fields(value), " ")
+		key := ProfileKey(value)
+		if key == "" || seen[key] {
+			continue
+		}
+		if len(value) > maxProfileLength {
+			return nil, fmt.Errorf("%w: each %s entry must have at most %d characters", ErrInvalidInput, field, maxProfileLength)
+		}
+		seen[key] = true
+		out = append(out, value)
+	}
+	if len(out) > maxProfiles {
+		return nil, fmt.Errorf("%w: at most %d %s entries", ErrInvalidInput, maxProfiles, field)
+	}
+	return out, nil
 }
 
 func cleanTags(tags []string) []string {

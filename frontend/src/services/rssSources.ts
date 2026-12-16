@@ -1,6 +1,6 @@
 import { api, type ApiResponse } from '@/lib/api';
 import type {
-  RSSSource, RSSSourceFeed, RSSSourceGrab, RSSSourceGrabResult, RSSSourceInput, RSSSourceRule, RSSSourceRuleInput,
+  RSSCandidate, RSSSource, RSSSourceFeed, RSSSourceGrab, RSSSourceGrabResult, RSSSourceInput, RSSSourceRule, RSSSourceRuleInput,
 } from '@/types/rssSource';
 
 const base = '/rss-sources';
@@ -17,6 +17,9 @@ class RSSSourceService {
   updateRule(id: string, ruleId: string, input: RSSSourceRuleInput): Promise<ApiResponse<RSSSourceRule>> { return api.patch(`${base}/${id}/rules/${ruleId}`, input); }
   removeRule(id: string, ruleId: string): Promise<ApiResponse<null>> { return api.delete(`${base}/${id}/rules/${ruleId}`); }
   grabs(id: string, limit = 50, offset = 0): Promise<ApiResponse<{ items: RSSSourceGrab[]; total: number }>> { return api.get(`${base}/${id}/grabs?limit=${limit}&offset=${offset}`); }
-  grab(id: string, itemId: string): Promise<ApiResponse<RSSSourceGrabResult>> { return api.post(`${base}/${id}/grab`, { item_id: itemId }); }
+  grab(id: string, itemId: string, infoHash?: string): Promise<ApiResponse<RSSSourceGrabResult>> {
+    return api.post(`${base}/${id}/grab`, infoHash ? { item_id: itemId, info_hash: infoHash } : { item_id: itemId });
+  }
+  candidates(id: string, itemId: string): Promise<ApiResponse<RSSCandidate[]>> { return api.get(`${base}/${id}/items/${encodeURIComponent(itemId)}/candidates`); }
 }
 export const rssSourceService = new RSSSourceService();

@@ -31,6 +31,14 @@ type Item struct {
 	Published time.Time
 }
 
+// TriggerVariant is one stream the poll trigger reads. Profile is empty for
+// the base trigger, or the quality profile a variant asks for (for example
+// the label "gardarr:1080p" asks for "1080p").
+type TriggerVariant struct {
+	Stream  string
+	Profile string
+}
+
 // Reader is an RSS reader account.
 type Reader interface {
 	// Test checks the address and credentials.
@@ -40,6 +48,9 @@ type Reader interface {
 	// ListTriggered lists up to n of the newest items the user marked with
 	// trigger (a reader-specific selector such as a label).
 	ListTriggered(ctx context.Context, trigger string, n int) ([]Item, error)
+	// ListTriggerVariants returns the streams polled for trigger: the trigger
+	// itself first, then any variant that names a quality profile.
+	ListTriggerVariants(ctx context.Context, trigger string) ([]TriggerVariant, error)
 	// GetItem reads one item by ID, in any form the reader accepts.
 	GetItem(ctx context.Context, itemID string) (*Item, error)
 }

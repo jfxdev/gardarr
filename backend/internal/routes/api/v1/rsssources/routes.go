@@ -47,6 +47,7 @@ func (m *Module) Register() {
 	protected.DELETE("/:id/rules/:ruleId", m.deleteRule)
 	protected.GET("/:id/grabs", m.listGrabs)
 	protected.POST("/:id/grab", m.grab)
+	protected.GET("/:id/items/:itemId/candidates", m.candidates)
 }
 
 type createRequest struct {
@@ -71,24 +72,32 @@ type patchRequest struct {
 }
 
 type ruleRequest struct {
-	FeedID    string   `json:"feed_id" binding:"required"`
-	FeedTitle string   `json:"feed_title"`
-	WorkerID  string   `json:"worker_id" binding:"required"`
-	Category  string   `json:"category"`
-	Tags      []string `json:"tags"`
-	Enabled   *bool    `json:"enabled"`
+	FeedID          string   `json:"feed_id" binding:"required"`
+	FeedTitle       string   `json:"feed_title"`
+	WorkerID        string   `json:"worker_id" binding:"required"`
+	Category        string   `json:"category"`
+	Tags            []string `json:"tags"`
+	QualityProfiles []string `json:"quality_profiles"`
+	ExcludeTerms    []string `json:"exclude_terms"`
+	ChoiceMode      string   `json:"choice_mode"`
+	Enabled         *bool    `json:"enabled"`
 }
 
 type rulePatchRequest struct {
-	FeedTitle *string   `json:"feed_title"`
-	WorkerID  *string   `json:"worker_id"`
-	Category  *string   `json:"category"`
-	Tags      *[]string `json:"tags"`
-	Enabled   *bool     `json:"enabled"`
+	FeedTitle       *string   `json:"feed_title"`
+	WorkerID        *string   `json:"worker_id"`
+	Category        *string   `json:"category"`
+	Tags            *[]string `json:"tags"`
+	QualityProfiles *[]string `json:"quality_profiles"`
+	ExcludeTerms    *[]string `json:"exclude_terms"`
+	ChoiceMode      *string   `json:"choice_mode"`
+	Enabled         *bool     `json:"enabled"`
 }
 
+// grabRequest names an item and, optionally, which of its magnets to take.
 type grabRequest struct {
-	ItemID string `json:"item_id" binding:"required"`
+	ItemID   string `json:"item_id" binding:"required"`
+	InfoHash string `json:"info_hash"`
 }
 
 func sourceResponse(value *entities.RSSSource) gin.H {
@@ -109,15 +118,17 @@ func sourceResponse(value *entities.RSSSource) gin.H {
 func ruleResponse(value *entities.RSSSourceRule) gin.H {
 	return gin.H{
 		"id": value.UUID, "source_id": value.SourceUUID, "feed_id": value.FeedID, "feed_title": value.FeedTitle,
-		"worker_id": value.WorkerUUID, "category": value.Category, "tags": value.Tags, "enabled": value.Enabled,
-		"created_at": value.CreatedAt, "updated_at": value.UpdatedAt,
+		"worker_id": value.WorkerUUID, "category": value.Category, "tags": value.Tags,
+		"quality_profiles": value.QualityProfiles, "exclude_terms": value.ExcludeTerms, "choice_mode": value.ChoiceMode,
+		"enabled": value.Enabled, "created_at": value.CreatedAt, "updated_at": value.UpdatedAt,
 	}
 }
 
 func grabResponse(value *entities.RSSSourceGrab) gin.H {
 	return gin.H{
-		"id": value.UUID, "source_id": value.SourceUUID, "item_id": value.ItemID, "feed_id": value.FeedID,
-		"title": value.Title, "magnet_uri": value.MagnetURI, "worker_id": value.WorkerUUID, "status": value.Status,
+		"id": value.UUID, "source_id": value.SourceUUID, "item_id": value.ItemID, "selector": value.Selector,
+		"feed_id": value.FeedID, "title": value.Title, "magnet_uri": value.MagnetURI, "info_hash": value.InfoHash,
+		"label": value.Label, "candidates": value.Candidates, "worker_id": value.WorkerUUID, "status": value.Status,
 		"error": value.Error, "trigger": value.Trigger, "created_at": value.CreatedAt,
 	}
 }
@@ -129,7 +140,7 @@ func writeError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, repo.ErrNotFound), errors.Is(err, repo.ErrRuleNotFound), errors.Is(err, rsssource.ErrItemNotFound):
 		status = http.StatusNotFound
-	case errors.Is(err, rsssource.ErrInvalidInput):
+	case errors.Is(err, rsssource.ErrInvalidInput), errors.Is(err, rsssource.ErrInvalidChoice):
 		status = http.StatusUnprocessableEntity
 	case errors.Is(err, repo.ErrRuleExists), errors.Is(err, rsssource.ErrSourceDisabled):
 		status = http.StatusConflict
@@ -303,7 +314,8 @@ func (m *Module) createRule(c *gin.Context) {
 		enabled = *body.Enabled
 	}
 	rule, err := m.service.CreateRule(c.Request.Context(), id, rsssource.RuleInput{
-		FeedID: body.FeedID, FeedTitle: body.FeedTitle, WorkerUUID: workerID, Category: body.Category, Tags: body.Tags, Enabled: enabled,
+		FeedID: body.FeedID, FeedTitle: body.FeedTitle, WorkerUUID: workerID, Category: body.Category, Tags: body.Tags,
+		QualityProfiles: body.QualityProfiles, ExcludeTerms: body.ExcludeTerms, ChoiceMode: body.ChoiceMode, Enabled: enabled,
 	})
 	if err != nil {
 		writeError(c, err)
@@ -326,7 +338,10 @@ func (m *Module) patchRule(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": validationFailed, "details": err.Error()})
 		return
 	}
-	input := rsssource.RulePatchInput{FeedTitle: body.FeedTitle, Category: body.Category, Tags: body.Tags, Enabled: body.Enabled}
+	input := rsssource.RulePatchInput{
+		FeedTitle: body.FeedTitle, Category: body.Category, Tags: body.Tags, QualityProfiles: body.QualityProfiles,
+		ExcludeTerms: body.ExcludeTerms, ChoiceMode: body.ChoiceMode, Enabled: body.Enabled,
+	}
 	if body.WorkerID != nil {
 		workerID, err := uuid.Parse(*body.WorkerID)
 		if err != nil {
@@ -396,10 +411,25 @@ func (m *Module) grab(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": validationFailed, "details": err.Error()})
 		return
 	}
-	result, err := m.service.Grab(c.Request.Context(), id, body.ItemID)
+	result, err := m.service.Grab(c.Request.Context(), id, body.ItemID, body.InfoHash)
 	if err != nil {
 		writeError(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"status": result.Status, "grab": grabResponse(result.Grab)})
+}
+
+// candidates lists the magnets of one reader item, so a custom UI can offer
+// one button per quality and call the push trigger with info_hash.
+func (m *Module) candidates(c *gin.Context) {
+	id, ok := parseID(c)
+	if !ok {
+		return
+	}
+	candidates, err := m.service.Candidates(c.Request.Context(), id, c.Param("itemId"))
+	if err != nil {
+		writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, candidates)
 }

@@ -29,7 +29,13 @@ const (
 
 // retryableGrabStatuses are outcomes an explicit (push) grab may retry, for
 // example after the missing rule was created.
-var retryableGrabStatuses = []string{entities.RSSGrabStatusNoRule, entities.RSSGrabStatusNoMagnet, entities.RSSGrabStatusFailed}
+var retryableGrabStatuses = []string{
+	entities.RSSGrabStatusNoRule, entities.RSSGrabStatusNoMagnet, entities.RSSGrabStatusFailed,
+	entities.RSSGrabStatusNoMatch, entities.RSSGrabStatusNeedsChoice,
+}
+
+// itemSelectorCondition addresses one grab row.
+const itemSelectorCondition = "source_uuid = ? AND item_id = ? AND selector = ?"
 
 // grabStatusProcessing marks a claimed item while its grab runs.
 const grabStatusProcessing = "processing"
@@ -168,15 +174,17 @@ func (r *Repository) FindEnabledRule(ctx context.Context, sourceID uuid.UUID, fe
 	return ruleEntity(row), nil
 }
 
-// PatchRule updates only the given columns. A "tags" value must be a
-// []string; it is stored as JSON.
+// PatchRule updates only the given columns. List columns ("tags",
+// "quality_profiles", "exclude_terms") take a []string, stored as JSON.
 func (r *Repository) PatchRule(ctx context.Context, sourceID, ruleID uuid.UUID, updates map[string]interface{}) (*entities.RSSSourceRule, error) {
-	if tags, ok := updates["tags"].([]string); ok {
-		encoded, err := encodeTags(tags)
-		if err != nil {
-			return nil, err
+	for _, column := range []string{"tags", "quality_profiles", "exclude_terms"} {
+		if list, ok := updates[column].([]string); ok {
+			encoded, err := encodeTags(list)
+			if err != nil {
+				return nil, err
+			}
+			updates[column] = encoded
 		}
-		updates["tags"] = encoded
 	}
 	if len(updates) > 0 {
 		result := r.db.DB.WithContext(ctx).Model(&models.RSSSourceRule{}).Where("source_uuid = ? AND uuid = ?", sourceID, ruleID).Updates(updates)
@@ -201,11 +209,11 @@ func (r *Repository) DeleteRule(ctx context.Context, sourceID, ruleID uuid.UUID)
 	return nil
 }
 
-// ClaimGrab atomically reserves an item for processing. It returns false when
-// the item was already processed; with retry, an item whose earlier attempt
-// ended in a retryable status is claimed again.
-func (r *Repository) ClaimGrab(ctx context.Context, sourceID uuid.UUID, itemID, trigger string, retry bool) (bool, error) {
-	row := models.RSSSourceGrab{SourceUUID: sourceID, ItemID: itemID, Status: grabStatusProcessing, Trigger: trigger, CreatedAt: time.Now().UTC()}
+// ClaimGrab atomically reserves an item for processing with one selector. It
+// returns false when the item was already processed with that selector; with
+// retry, an attempt that ended in a retryable status is claimed again.
+func (r *Repository) ClaimGrab(ctx context.Context, sourceID uuid.UUID, itemID, selector, trigger string, retry bool) (bool, error) {
+	row := models.RSSSourceGrab{SourceUUID: sourceID, ItemID: itemID, Selector: selector, Status: grabStatusProcessing, Trigger: trigger, CreatedAt: time.Now().UTC()}
 	result := r.db.DB.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&row)
 	if result.Error != nil {
 		return false, result.Error
@@ -217,7 +225,7 @@ func (r *Repository) ClaimGrab(ctx context.Context, sourceID uuid.UUID, itemID, 
 		return false, nil
 	}
 	result = r.db.DB.WithContext(ctx).Model(&models.RSSSourceGrab{}).
-		Where("source_uuid = ? AND item_id = ? AND status IN ?", sourceID, itemID, retryableGrabStatuses).
+		Where(itemSelectorCondition+" AND status IN ?", sourceID, itemID, selector, retryableGrabStatuses).
 		Updates(map[string]interface{}{"status": grabStatusProcessing, "error": "", "trigger": trigger, "created_at": time.Now().UTC()})
 	if result.Error != nil {
 		return false, result.Error
@@ -227,39 +235,62 @@ func (r *Repository) ClaimGrab(ctx context.Context, sourceID uuid.UUID, itemID, 
 
 // FinishGrab stores the outcome of a claimed item.
 func (r *Repository) FinishGrab(ctx context.Context, grab entities.RSSSourceGrab) (*entities.RSSSourceGrab, error) {
+	candidates, err := json.Marshal(grab.Candidates)
+	if err != nil {
+		return nil, err
+	}
 	updates := map[string]interface{}{
 		"feed_id":     grab.FeedID,
 		"title":       grab.Title,
 		"magnet_uri":  grab.MagnetURI,
+		"info_hash":   grab.InfoHash,
+		"label":       grab.Label,
+		"candidates":  string(candidates),
 		"worker_uuid": grab.WorkerUUID,
 		"status":      grab.Status,
 		"error":       grab.Error,
 	}
 	if err := r.db.DB.WithContext(ctx).Model(&models.RSSSourceGrab{}).
-		Where("source_uuid = ? AND item_id = ?", grab.SourceUUID, grab.ItemID).Updates(updates).Error; err != nil {
+		Where(itemSelectorCondition, grab.SourceUUID, grab.ItemID, grab.Selector).Updates(updates).Error; err != nil {
 		return nil, err
 	}
-	return r.GetGrab(ctx, grab.SourceUUID, grab.ItemID)
+	return r.GetGrab(ctx, grab.SourceUUID, grab.ItemID, grab.Selector)
 }
 
-func (r *Repository) GetGrab(ctx context.Context, sourceID uuid.UUID, itemID string) (*entities.RSSSourceGrab, error) {
+func (r *Repository) GetGrab(ctx context.Context, sourceID uuid.UUID, itemID, selector string) (*entities.RSSSourceGrab, error) {
 	var row models.RSSSourceGrab
-	err := r.db.DB.WithContext(ctx).Where("source_uuid = ? AND item_id = ?", sourceID, itemID).First(&row).Error
+	err := r.db.DB.WithContext(ctx).Where(itemSelectorCondition, sourceID, itemID, selector).First(&row).Error
 	if err != nil {
 		return nil, err
 	}
 	return grabEntity(row), nil
 }
 
-// KnownItemIDs returns which of itemIDs already have a grab record.
-func (r *Repository) KnownItemIDs(ctx context.Context, sourceID uuid.UUID, itemIDs []string) (map[string]bool, error) {
+// SentInfoHash returns the grab that already sent infoHash for the source,
+// whatever item or selector it came from, or nil.
+func (r *Repository) SentInfoHash(ctx context.Context, sourceID uuid.UUID, infoHash string) (*entities.RSSSourceGrab, error) {
+	var rows []models.RSSSourceGrab
+	err := r.db.DB.WithContext(ctx).Where("source_uuid = ? AND info_hash = ? AND status = ?", sourceID, infoHash, entities.RSSGrabStatusSent).
+		Order("created_at ASC").Limit(1).Find(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return grabEntity(rows[0]), nil
+}
+
+// KnownItemIDs returns which of itemIDs already have a grab record with the
+// given selector.
+func (r *Repository) KnownItemIDs(ctx context.Context, sourceID uuid.UUID, itemIDs []string, selector string) (map[string]bool, error) {
 	known := make(map[string]bool, len(itemIDs))
 	if len(itemIDs) == 0 {
 		return known, nil
 	}
 	var ids []string
 	if err := r.db.DB.WithContext(ctx).Model(&models.RSSSourceGrab{}).
-		Where("source_uuid = ? AND item_id IN ?", sourceID, itemIDs).Pluck("item_id", &ids).Error; err != nil {
+		Where("source_uuid = ? AND selector = ? AND item_id IN ?", sourceID, selector, itemIDs).Pluck("item_id", &ids).Error; err != nil {
 		return nil, err
 	}
 	for _, id := range ids {
@@ -307,34 +338,63 @@ func ruleModel(value entities.RSSSourceRule) (models.RSSSourceRule, error) {
 	if err != nil {
 		return models.RSSSourceRule{}, err
 	}
+	profiles, err := encodeTags(value.QualityProfiles)
+	if err != nil {
+		return models.RSSSourceRule{}, err
+	}
+	excludes, err := encodeTags(value.ExcludeTerms)
+	if err != nil {
+		return models.RSSSourceRule{}, err
+	}
 	return models.RSSSourceRule{
 		UUID: value.UUID, SourceUUID: value.SourceUUID, FeedID: value.FeedID, FeedTitle: value.FeedTitle,
-		WorkerUUID: value.WorkerUUID, Category: value.Category, Tags: tags, Enabled: value.Enabled,
+		WorkerUUID: value.WorkerUUID, Category: value.Category, Tags: tags, QualityProfiles: profiles,
+		ExcludeTerms: excludes, ChoiceMode: value.ChoiceMode, Enabled: value.Enabled,
 	}, nil
 }
 
 func ruleEntity(row models.RSSSourceRule) *entities.RSSSourceRule {
-	var tags []string
-	if row.Tags != "" {
-		if err := json.Unmarshal([]byte(row.Tags), &tags); err != nil {
-			tags = nil
-		}
-	}
-	if tags == nil {
-		tags = []string{}
+	choiceMode := row.ChoiceMode
+	if choiceMode == "" {
+		choiceMode = entities.RSSChoiceModeAuto
 	}
 	return &entities.RSSSourceRule{
 		UUID: row.UUID, SourceUUID: row.SourceUUID, FeedID: row.FeedID, FeedTitle: row.FeedTitle,
-		WorkerUUID: row.WorkerUUID, Category: row.Category, Tags: tags, Enabled: row.Enabled,
-		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		WorkerUUID: row.WorkerUUID, Category: row.Category, Tags: decodeList(row.Tags),
+		QualityProfiles: decodeList(row.QualityProfiles), ExcludeTerms: decodeList(row.ExcludeTerms),
+		ChoiceMode: choiceMode, Enabled: row.Enabled, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
 }
 
+// decodeList reads a JSON string list, treating empty or invalid data as an
+// empty list.
+func decodeList(raw string) []string {
+	var list []string
+	if raw != "" {
+		if err := json.Unmarshal([]byte(raw), &list); err != nil {
+			list = nil
+		}
+	}
+	if list == nil {
+		list = []string{}
+	}
+	return list
+}
+
 func grabEntity(row models.RSSSourceGrab) *entities.RSSSourceGrab {
+	var candidates []entities.RSSCandidate
+	if row.Candidates != "" {
+		if err := json.Unmarshal([]byte(row.Candidates), &candidates); err != nil {
+			candidates = nil
+		}
+	}
+	if candidates == nil {
+		candidates = []entities.RSSCandidate{}
+	}
 	return &entities.RSSSourceGrab{
-		UUID: row.UUID, SourceUUID: row.SourceUUID, ItemID: row.ItemID, FeedID: row.FeedID, Title: row.Title,
-		MagnetURI: row.MagnetURI, WorkerUUID: row.WorkerUUID, Status: row.Status, Error: row.Error,
-		Trigger: row.Trigger, CreatedAt: row.CreatedAt,
+		UUID: row.UUID, SourceUUID: row.SourceUUID, ItemID: row.ItemID, Selector: row.Selector, FeedID: row.FeedID,
+		Title: row.Title, MagnetURI: row.MagnetURI, InfoHash: row.InfoHash, Label: row.Label, Candidates: candidates,
+		WorkerUUID: row.WorkerUUID, Status: row.Status, Error: row.Error, Trigger: row.Trigger, CreatedAt: row.CreatedAt,
 	}
 }
 

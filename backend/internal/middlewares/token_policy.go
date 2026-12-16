@@ -46,6 +46,7 @@ var apiTokenRoutes = []apiTokenRoute{
 	// and rules stay session-only.
 	{path: "/v1/rss-sources/:id/grab"},
 	{path: "/v1/rss-sources/:id/grabs", readOnly: true},
+	{path: "/v1/rss-sources/:id/items/:itemId/candidates", readOnly: true},
 	{path: MCPPath},
 }
 

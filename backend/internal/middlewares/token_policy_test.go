@@ -48,6 +48,7 @@ func TestAPITokenAllows(t *testing.T) {
 		{name: "rss source push grab", method: http.MethodPost, fullPath: "/v1/rss-sources/:id/grab", scope: "write", want: true},
 		{name: "rss source push grab needs write", method: http.MethodPost, fullPath: "/v1/rss-sources/:id/grab", scope: "read", want: false},
 		{name: "rss source grabs read", method: http.MethodGet, fullPath: "/v1/rss-sources/:id/grabs", scope: "read", want: true},
+		{name: "rss source candidates read", method: http.MethodGet, fullPath: "/v1/rss-sources/:id/items/:itemId/candidates", scope: "read", want: true},
 		{name: "rss sources list denied", method: http.MethodGet, fullPath: "/v1/rss-sources", scope: "write", want: false},
 		{name: "rss source update denied", method: http.MethodPatch, fullPath: "/v1/rss-sources/:id", scope: "write", want: false},
 		{name: "rss source rules denied", method: http.MethodPost, fullPath: "/v1/rss-sources/:id/rules", scope: "write", want: false},

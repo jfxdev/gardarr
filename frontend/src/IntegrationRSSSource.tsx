@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
 import { SelectCategory } from '@/components/SelectCategory'
 import { SelectTags } from '@/components/SelectTags'
 import { SelectWorker } from '@/components/SelectWorker'
@@ -18,7 +19,7 @@ import { categoryService } from '@/services/categories'
 import { rssSourceService } from '@/services/rssSources'
 import { workerService } from '@/services/workers'
 import type { Category } from '@/types/category'
-import type { RSSGrabStatus, RSSSource, RSSSourceFeed, RSSSourceGrab, RSSSourceInput, RSSSourceRule } from '@/types/rssSource'
+import type { RSSCandidate, RSSGrabStatus, RSSSource, RSSSourceFeed, RSSSourceGrab, RSSSourceInput, RSSSourceRule } from '@/types/rssSource'
 
 const LABEL_TRIGGER = 'user/-/label/gardarr'
 const STARRED_TRIGGER = 'user/-/state/com.google/starred'
@@ -42,6 +43,9 @@ interface RuleForm {
   categoryId: string
   category: string
   tags: string[]
+  profilesText: string
+  excludeText: string
+  ask: boolean
   enabled: boolean
 }
 
@@ -49,7 +53,21 @@ const blankSource = (): SourceForm => ({
   name: '', base_url: '', username: '', secret: '', triggerMode: 'label', customTrigger: '', poll_interval_seconds: 300, enabled: true,
 })
 
-const blankRule = (): RuleForm => ({ feed_id: '', worker_id: '', categoryId: '', category: '', tags: [], enabled: true })
+const blankRule = (): RuleForm => ({
+  feed_id: '', worker_id: '', categoryId: '', category: '', tags: [], profilesText: '', excludeText: '', ask: false, enabled: true,
+})
+
+const toLines = (value: string) => value.split('\n').map((item) => item.trim()).filter(Boolean)
+const toTerms = (value: string) => value.split(',').map((item) => item.trim()).filter(Boolean)
+
+const CHOOSABLE = new Set<RSSGrabStatus>(['no_match', 'needs_choice'])
+const RETRYABLE = new Set<RSSGrabStatus>(['no_rule', 'no_magnet', 'failed'])
+
+// candidateText describes a candidate even when the feed gave it no label.
+const candidateText = (candidate: RSSCandidate) => {
+  const quality = [candidate.resolution, candidate.source, candidate.codec, candidate.hdr].filter(Boolean).join(' ')
+  return candidate.label || quality || candidate.info_hash.slice(0, 12)
+}
 
 const triggerModeOf = (trigger: string): TriggerMode => {
   if (trigger === STARRED_TRIGGER) return 'starred'
@@ -68,6 +86,8 @@ const STATUS_VARIANTS = new Map<RSSGrabStatus, 'secondary' | 'outline' | 'destru
   ['duplicate', 'outline'],
   ['no_rule', 'outline'],
   ['no_magnet', 'outline'],
+  ['no_match', 'outline'],
+  ['needs_choice', 'secondary'],
   ['processing', 'outline'],
   ['failed', 'destructive'],
 ])
@@ -311,7 +331,8 @@ function SourceDetails({ source }: { source: RSSSource }) {
     setRuleForm({
       feed_id: rule.feed_id, worker_id: rule.worker_id, category: rule.category,
       categoryId: categories.find((category) => category.name === rule.category)?.id ?? '',
-      tags: rule.tags, enabled: rule.enabled,
+      tags: rule.tags, profilesText: rule.quality_profiles.join('\n'), excludeText: rule.exclude_terms.join(', '),
+      ask: rule.choice_mode === 'ask', enabled: rule.enabled,
     })
     setRuleOpen(true)
   }
@@ -319,7 +340,11 @@ function SourceDetails({ source }: { source: RSSSource }) {
   const saveRule = async () => {
     setSaving(true)
     try {
-      const payload = { worker_id: ruleForm.worker_id, category: ruleForm.category, tags: ruleForm.tags, enabled: ruleForm.enabled }
+      const payload = {
+        worker_id: ruleForm.worker_id, category: ruleForm.category, tags: ruleForm.tags, enabled: ruleForm.enabled,
+        quality_profiles: toLines(ruleForm.profilesText), exclude_terms: toTerms(ruleForm.excludeText),
+        choice_mode: ruleForm.ask ? 'ask' as const : 'auto' as const,
+      }
       const result = editingRule
         ? await rssSourceService.updateRule(source.id, editingRule.id, payload)
         : await rssSourceService.createRule(source.id, { ...payload, feed_id: ruleForm.feed_id, feed_title: feedTitles.get(ruleForm.feed_id) ?? '' })
@@ -356,9 +381,9 @@ function SourceDetails({ source }: { source: RSSSource }) {
     }
   }
 
-  const retry = async (grab: RSSSourceGrab) => {
+  const retry = async (grab: RSSSourceGrab, infoHash?: string) => {
     try {
-      const result = await rssSourceService.grab(source.id, grab.item_id)
+      const result = await rssSourceService.grab(source.id, grab.item_id, infoHash)
       if (result.data) {
         toast.message(t(`rssSources.status.${result.data.status}`, result.data.status))
         void loadRules()
@@ -389,6 +414,12 @@ function SourceDetails({ source }: { source: RSSSource }) {
                   {rule.category ? ` · ${rule.category}` : ''}
                   {rule.tags.length > 0 ? ` · ${rule.tags.join(', ')}` : ''}
                 </p>
+                {rule.quality_profiles.length > 0 || rule.choice_mode === 'ask' ? (
+                  <p className="truncate text-xs text-muted-foreground">
+                    {rule.quality_profiles.join(' → ')}
+                    {rule.choice_mode === 'ask' ? `${rule.quality_profiles.length > 0 ? ' · ' : ''}${t('rssSources.askShort', 'asks for a quality')}` : ''}
+                  </p>
+                ) : null}
               </div>
               <div className="flex items-center gap-2">
                 <Switch checked={rule.enabled} aria-label={t('rssSources.enabled', 'Enabled')} onCheckedChange={(enabled) => { void toggleRule(rule, enabled) }} />
@@ -408,17 +439,34 @@ function SourceDetails({ source }: { source: RSSSource }) {
         <CardContent className="space-y-2">
           {grabs.length === 0 ? <p className="text-sm text-muted-foreground">{t('rssSources.noHistory', 'Nothing processed yet.')}</p> : null}
           {grabs.map((grab) => (
-            <div key={grab.id} className="flex items-center justify-between gap-2 rounded-lg border p-3">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{grab.title || grab.item_id}</p>
-                <p className="truncate text-xs text-muted-foreground">{new Date(grab.created_at).toLocaleString()} · {grab.trigger}{grab.error ? ` · ${grab.error}` : ''}</p>
+            <div key={grab.id} className="space-y-2 rounded-lg border p-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{grab.title || grab.item_id}</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {new Date(grab.created_at).toLocaleString()} · {grab.trigger}
+                    {grab.label ? ` · ${grab.label}` : ''}
+                    {grab.error ? ` · ${grab.error}` : ''}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Badge variant={STATUS_VARIANTS.get(grab.status) ?? 'outline'}>{t(`rssSources.status.${grab.status}`, grab.status)}</Badge>
+                  {RETRYABLE.has(grab.status) ? (
+                    <Button size="sm" variant="outline" onClick={() => { void retry(grab) }}>{t('rssSources.retry', 'Retry')}</Button>
+                  ) : null}
+                </div>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <Badge variant={STATUS_VARIANTS.get(grab.status) ?? 'outline'}>{t(`rssSources.status.${grab.status}`, grab.status)}</Badge>
-                {grab.status === 'no_rule' || grab.status === 'no_magnet' || grab.status === 'failed' ? (
-                  <Button size="sm" variant="outline" onClick={() => { void retry(grab) }}>{t('rssSources.retry', 'Retry')}</Button>
-                ) : null}
-              </div>
+              {CHOOSABLE.has(grab.status) && grab.candidates.length > 0 ? (
+                <div className="space-y-1">
+                  <p className="text-xs text-muted-foreground">{t('rssSources.chooseQuality', 'Choose which one to download:')}</p>
+                  {grab.candidates.map((candidate) => (
+                    <div key={candidate.info_hash} className="flex items-center justify-between gap-2 rounded-md bg-muted/50 px-2 py-1">
+                      <span className="truncate text-xs">{candidateText(candidate)}</span>
+                      <Button size="sm" variant="outline" className="h-7 shrink-0" onClick={() => { void retry(grab, candidate.info_hash) }}>{t('rssSources.download', 'Download')}</Button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
             </div>
           ))}
         </CardContent>
@@ -452,6 +500,23 @@ function SourceDetails({ source }: { source: RSSSource }) {
               showAddButton={false}
             />
             <SelectTags tags={ruleForm.tags} onTagsChange={(tags) => { setRuleForm((value) => ({ ...value, tags })) }} label={t('rssSources.tags', 'Tags')} placeholder={t('rssSources.tagsPlaceholder', 'Type a tag and press Enter')} />
+            <div className="space-y-2">
+              <Label htmlFor="rss-rule-profiles">{t('rssSources.profiles', 'Preferred qualities, best first')}</Label>
+              <Textarea id="rss-rule-profiles" rows={3} placeholder={'2160p hevc\n1080p hevc\n1080p'} value={ruleForm.profilesText} onChange={(event) => { setRuleForm((value) => ({ ...value, profilesText: event.target.value })) }} />
+              <p className="text-xs text-muted-foreground">{t('rssSources.profilesHelp', 'One profile per line; every term of a line must match. Empty: the first magnet of the item. Nothing matching: not downloaded.')}</p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="rss-rule-excludes">{t('rssSources.excludes', 'Never download (comma-separated)')}</Label>
+              <Input id="rss-rule-excludes" placeholder="cam, ts, hdts" value={ruleForm.excludeText} onChange={(event) => { setRuleForm((value) => ({ ...value, excludeText: event.target.value })) }} />
+            </div>
+            <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+              <div>
+                <Label>{t('rssSources.ask', 'Always ask when there are several qualities')}</Label>
+                <p className="text-xs text-muted-foreground">{t('rssSources.askHelp', 'The item waits in the history until you choose.')}</p>
+              </div>
+              <Switch checked={ruleForm.ask} onCheckedChange={(ask) => { setRuleForm((value) => ({ ...value, ask })) }} />
+            </div>
+            <p className="text-xs text-muted-foreground">{t('rssSources.labelProfileHelp', 'To choose while marking, label the item "gardarr:<quality>" in the reader, for example "gardarr:1080p".')}</p>
             <div className="flex items-center justify-between rounded-lg border p-3"><Label>{t('rssSources.enabled', 'Enabled')}</Label><Switch checked={ruleForm.enabled} onCheckedChange={(enabled) => { setRuleForm((value) => ({ ...value, enabled })) }} /></div>
           </div>
           <DialogFooter>

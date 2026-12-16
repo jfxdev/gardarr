@@ -3,6 +3,7 @@ package rsssource
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -28,7 +29,16 @@ type fakeReader struct {
 	mu        sync.Mutex
 	items     map[string]reader.Item
 	triggered []string
-	lastCfg   reader.Config
+	// labelled maps a variant stream to the items marked with it.
+	labelled map[string][]string
+	variants []reader.TriggerVariant
+	lastCfg  reader.Config
+}
+
+func (f *fakeReader) ListTriggerVariants(_ context.Context, trigger string) ([]reader.TriggerVariant, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]reader.TriggerVariant{{Stream: trigger}}, f.variants...), nil
 }
 
 func (f *fakeReader) Test(context.Context) error { return nil }
@@ -37,11 +47,15 @@ func (f *fakeReader) ListFeeds(context.Context) ([]reader.Feed, error) {
 	return []reader.Feed{{ID: testFeed, Title: "Feed"}}, nil
 }
 
-func (f *fakeReader) ListTriggered(context.Context, string, int) ([]reader.Item, error) {
+func (f *fakeReader) ListTriggered(_ context.Context, stream string, _ int) ([]reader.Item, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	out := make([]reader.Item, 0, len(f.triggered))
-	for _, id := range f.triggered {
+	ids := f.triggered
+	if labelled, ok := f.labelled[stream]; ok {
+		ids = labelled
+	}
+	out := make([]reader.Item, 0, len(ids))
+	for _, id := range ids {
 		out = append(out, f.items[id])
 	}
 	return out, nil
@@ -163,7 +177,7 @@ func TestGrabSendsMagnetWithRule(t *testing.T) {
 	f := newFixture(t)
 	rule := f.addRule(t, testFeed)
 
-	result, err := f.service.Grab(context.Background(), f.source.UUID, testItemOne)
+	result, err := f.service.Grab(context.Background(), f.source.UUID, testItemOne, "")
 	if err != nil {
 		t.Fatalf("Grab: %v", err)
 	}
@@ -177,7 +191,7 @@ func TestGrabSendsMagnetWithRule(t *testing.T) {
 		t.Fatalf("unexpected tags or worker: %+v %v", f.tasks.calls[0].Tags, f.tasks.ids)
 	}
 
-	again, err := f.service.Grab(context.Background(), f.source.UUID, testItemOne)
+	again, err := f.service.Grab(context.Background(), f.source.UUID, testItemOne, "")
 	if err != nil {
 		t.Fatalf("second Grab: %v", err)
 	}
@@ -191,7 +205,7 @@ func TestGrabSendsMagnetWithRule(t *testing.T) {
 
 func TestGrabWithoutRuleCanBeRetriedByPush(t *testing.T) {
 	f := newFixture(t)
-	result, err := f.service.Grab(context.Background(), f.source.UUID, testItemOne)
+	result, err := f.service.Grab(context.Background(), f.source.UUID, testItemOne, "")
 	if err != nil {
 		t.Fatalf("Grab: %v", err)
 	}
@@ -199,7 +213,7 @@ func TestGrabWithoutRuleCanBeRetriedByPush(t *testing.T) {
 		t.Fatalf("expected no_rule without task, got %s", result.Status)
 	}
 	f.addRule(t, testFeed)
-	retried, err := f.service.Grab(context.Background(), f.source.UUID, testItemOne)
+	retried, err := f.service.Grab(context.Background(), f.source.UUID, testItemOne, "")
 	if err != nil {
 		t.Fatalf("retry: %v", err)
 	}
@@ -211,14 +225,14 @@ func TestGrabWithoutRuleCanBeRetriedByPush(t *testing.T) {
 func TestGrabNoMagnetAndTaskFailure(t *testing.T) {
 	f := newFixture(t)
 	f.addRule(t, testFeed)
-	result, err := f.service.Grab(context.Background(), f.source.UUID, "no-magnet")
+	result, err := f.service.Grab(context.Background(), f.source.UUID, "no-magnet", "")
 	if err != nil || result.Status != entities.RSSGrabStatusNoMagnet {
 		t.Fatalf("expected no_magnet, got %+v %v", result, err)
 	}
 
 	f.reader.items["fails"] = reader.Item{ID: "fails", FeedID: testFeed, Content: testMagnet}
 	f.tasks.err = errors.New("worker offline")
-	result, err = f.service.Grab(context.Background(), f.source.UUID, "fails")
+	result, err = f.service.Grab(context.Background(), f.source.UUID, "fails", "")
 	if err != nil || result.Status != entities.RSSGrabStatusFailed || result.Grab.Error != "worker offline" {
 		t.Fatalf("expected failed, got %+v %v", result, err)
 	}
@@ -226,17 +240,17 @@ func TestGrabNoMagnetAndTaskFailure(t *testing.T) {
 
 func TestGrabErrors(t *testing.T) {
 	f := newFixture(t)
-	if _, err := f.service.Grab(context.Background(), f.source.UUID, "missing"); !errors.Is(err, ErrItemNotFound) {
+	if _, err := f.service.Grab(context.Background(), f.source.UUID, "missing", ""); !errors.Is(err, ErrItemNotFound) {
 		t.Fatalf("expected item not found, got %v", err)
 	}
-	if _, err := f.service.Grab(context.Background(), uuid.New(), testItemOne); !errors.Is(err, repo.ErrNotFound) {
+	if _, err := f.service.Grab(context.Background(), uuid.New(), testItemOne, ""); !errors.Is(err, repo.ErrNotFound) {
 		t.Fatalf("expected source not found, got %v", err)
 	}
 	disabled := false
 	if _, err := f.service.Patch(context.Background(), f.source.UUID, PatchInput{Enabled: &disabled}); err != nil {
 		t.Fatalf("Patch: %v", err)
 	}
-	if _, err := f.service.Grab(context.Background(), f.source.UUID, testItemOne); !errors.Is(err, ErrSourceDisabled) {
+	if _, err := f.service.Grab(context.Background(), f.source.UUID, testItemOne, ""); !errors.Is(err, ErrSourceDisabled) {
 		t.Fatalf("expected disabled, got %v", err)
 	}
 }
@@ -267,7 +281,7 @@ func TestPollDueGrabsNewItemsOnceAndRespectsInterval(t *testing.T) {
 	}
 
 	// Not due yet: nothing happens even with a new item.
-	f.reader.items["new"] = reader.Item{ID: "new", FeedID: testFeed, Content: testMagnet + "1"}
+	f.reader.items["new"] = reader.Item{ID: "new", FeedID: testFeed, Content: "magnet:?xt=urn:btih:" + strings.Repeat("b", 40)}
 	f.reader.triggered = append(f.reader.triggered, "new")
 	f.service.PollDue(context.Background(), now.Add(30*time.Second))
 	if f.tasks.count() != 1 {
@@ -326,7 +340,7 @@ func TestRuleCRUD(t *testing.T) {
 func TestDeleteSourceWithRulesAndGrabsUnderForeignKeys(t *testing.T) {
 	f := newFixture(t)
 	f.addRule(t, testFeed)
-	if _, err := f.service.Grab(context.Background(), f.source.UUID, testItemOne); err != nil {
+	if _, err := f.service.Grab(context.Background(), f.source.UUID, testItemOne, ""); err != nil {
 		t.Fatalf("Grab: %v", err)
 	}
 	if err := f.service.Delete(context.Background(), f.source.UUID); err != nil {
@@ -337,5 +351,183 @@ func TestDeleteSourceWithRulesAndGrabsUnderForeignKeys(t *testing.T) {
 		if err := f.db.DB.Model(model).Count(&count).Error; err != nil || count != 0 {
 			t.Fatalf("expected %T rows to be deleted, got %d %v", model, count, err)
 		}
+	}
+}
+
+const multiQuality = `<ul>` +
+	`<li>720p WEB <a href="magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">Magnet</a></li>` +
+	`<li>1080p WEB-DL x265 <a href="magnet:?xt=urn:btih:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb">Magnet</a></li>` +
+	`<li>2160p HDR CAM <a href="magnet:?xt=urn:btih:cccccccccccccccccccccccccccccccccccccccc">Magnet</a></li>` +
+	`</ul>`
+
+func (f *fixture) addQualityRule(t *testing.T, profiles, excludes []string, mode string) {
+	t.Helper()
+	if _, err := f.service.CreateRule(context.Background(), f.source.UUID, RuleInput{
+		FeedID: testFeed, WorkerUUID: uuid.New(), QualityProfiles: profiles, ExcludeTerms: excludes, ChoiceMode: mode, Enabled: true,
+	}); err != nil {
+		t.Fatalf("create rule: %v", err)
+	}
+}
+
+func (f *fixture) lastMagnet(t *testing.T) string {
+	t.Helper()
+	f.tasks.mu.Lock()
+	defer f.tasks.mu.Unlock()
+	if len(f.tasks.calls) == 0 {
+		t.Fatalf("no task created")
+	}
+	return f.tasks.calls[len(f.tasks.calls)-1].MagnetURI
+}
+
+func TestGrabPicksQualityByProfilesAndExclusions(t *testing.T) {
+	f := newFixture(t)
+	f.reader.items["movie"] = reader.Item{ID: "movie", FeedID: testFeed, Title: "Movie", Content: multiQuality}
+	f.addQualityRule(t, []string{"2160p", "1080p hevc", "1080p"}, []string{"cam"}, entities.RSSChoiceModeAuto)
+
+	result, err := f.service.Grab(context.Background(), f.source.UUID, "movie", "")
+	if err != nil {
+		t.Fatalf("Grab: %v", err)
+	}
+	if result.Status != entities.RSSGrabStatusSent || result.Grab.InfoHash != strings.Repeat("b", 40) || result.Grab.Label != "1080p WEB-DL x265" {
+		t.Fatalf("expected the 1080p HEVC magnet, got %+v", result.Grab)
+	}
+	if len(result.Grab.Candidates) != 3 || result.Grab.Candidates[2].Resolution != "2160p" {
+		t.Fatalf("candidates not stored: %+v", result.Grab.Candidates)
+	}
+	if !strings.Contains(f.lastMagnet(t), strings.Repeat("b", 40)) {
+		t.Fatalf("wrong magnet sent: %s", f.lastMagnet(t))
+	}
+}
+
+func TestGrabNoMatchThenExplicitChoice(t *testing.T) {
+	f := newFixture(t)
+	f.reader.items["movie"] = reader.Item{ID: "movie", FeedID: testFeed, Title: "Movie", Content: multiQuality}
+	f.addQualityRule(t, []string{"480p"}, nil, entities.RSSChoiceModeAuto)
+
+	result, err := f.service.Grab(context.Background(), f.source.UUID, "movie", "")
+	if err != nil || result.Status != entities.RSSGrabStatusNoMatch || f.tasks.count() != 0 {
+		t.Fatalf("expected no_match without download, got %+v %v", result, err)
+	}
+	if _, err := f.service.Grab(context.Background(), f.source.UUID, "movie", strings.Repeat("f", 40)); !errors.Is(err, ErrInvalidChoice) {
+		t.Fatalf("expected invalid choice, got %v", err)
+	}
+	// An explicit choice ignores profiles and exclusions.
+	chosen, err := f.service.Grab(context.Background(), f.source.UUID, "movie", strings.ToUpper(strings.Repeat("a", 40)))
+	if err != nil || chosen.Status != entities.RSSGrabStatusSent || chosen.Grab.Selector != "hash:"+strings.Repeat("a", 40) {
+		t.Fatalf("expected explicit choice to be sent, got %+v %v", chosen, err)
+	}
+	again, err := f.service.Grab(context.Background(), f.source.UUID, "movie", strings.Repeat("a", 40))
+	if err != nil || again.Status != entities.RSSGrabStatusDuplicate || f.tasks.count() != 1 {
+		t.Fatalf("expected duplicate for the same choice, got %+v %v", again, err)
+	}
+}
+
+func TestAskModeWaitsForChoice(t *testing.T) {
+	f := newFixture(t)
+	f.reader.items["movie"] = reader.Item{ID: "movie", FeedID: testFeed, Title: "Movie", Content: multiQuality}
+	f.reader.items["single"] = reader.Item{ID: "single", FeedID: testFeed, Title: "Single", Content: testMagnet}
+	f.addQualityRule(t, nil, []string{"cam"}, entities.RSSChoiceModeAsk)
+
+	result, err := f.service.Grab(context.Background(), f.source.UUID, "movie", "")
+	if err != nil || result.Status != entities.RSSGrabStatusNeedsChoice || len(result.Grab.Candidates) != 3 {
+		t.Fatalf("expected needs_choice with candidates, got %+v %v", result, err)
+	}
+	single, err := f.service.Grab(context.Background(), f.source.UUID, "single", "")
+	if err != nil || single.Status != entities.RSSGrabStatusSent {
+		t.Fatalf("a single candidate is downloaded directly, got %+v %v", single, err)
+	}
+	picked, err := f.service.Grab(context.Background(), f.source.UUID, "movie", strings.Repeat("c", 40))
+	if err != nil || picked.Status != entities.RSSGrabStatusSent {
+		t.Fatalf("expected the pick to be sent, got %+v %v", picked, err)
+	}
+}
+
+func TestLabelProfilesPickQualityWhileMarking(t *testing.T) {
+	f := newFixture(t)
+	f.reader.items["movie"] = reader.Item{ID: "movie", FeedID: testFeed, Title: "Movie", Content: multiQuality}
+	f.addQualityRule(t, []string{"720p"}, []string{"cam"}, entities.RSSChoiceModeAuto)
+	f.reader.variants = []reader.TriggerVariant{
+		{Stream: "user/-/label/gardarr:1080p", Profile: "1080p"},
+		{Stream: "user/-/label/gardarr:2160p", Profile: "2160p"},
+		{Stream: "user/-/label/gardarr: ", Profile: " "},
+	}
+	f.reader.triggered = []string{"movie"}
+	f.reader.labelled = map[string][]string{
+		"user/-/label/gardarr:1080p": {"movie"},
+		"user/-/label/gardarr:2160p": {"movie"},
+	}
+	now := time.Now().UTC()
+	f.service.PollDue(context.Background(), now)
+
+	grabs, total, err := f.service.ListGrabs(context.Background(), f.source.UUID, 10, 0)
+	if err != nil || total != 3 {
+		t.Fatalf("expected 3 grabs (rule + two labels), got %d %v", total, err)
+	}
+	bySelector := map[string]*entities.RSSSourceGrab{}
+	for _, grab := range grabs {
+		bySelector[grab.Selector] = grab
+	}
+	if g := bySelector["auto"]; g == nil || g.Status != entities.RSSGrabStatusSent || g.InfoHash != strings.Repeat("a", 40) {
+		t.Fatalf("rule should pick 720p: %+v", g)
+	}
+	if g := bySelector["label:1080p"]; g == nil || g.Status != entities.RSSGrabStatusSent || g.InfoHash != strings.Repeat("b", 40) {
+		t.Fatalf("label should pick 1080p: %+v", g)
+	}
+	// Exclusions of the rule still apply to label profiles: the only 2160p is a CAM.
+	if g := bySelector["label:2160p"]; g == nil || g.Status != entities.RSSGrabStatusNoMatch {
+		t.Fatalf("label 2160p should be no_match: %+v", g)
+	}
+	if f.tasks.count() != 2 {
+		t.Fatalf("expected 2 downloads, got %d", f.tasks.count())
+	}
+
+	// Polling again later does not repeat anything, not even the no_match.
+	f.service.PollDue(context.Background(), now.Add(2*time.Minute))
+	if _, total, _ := f.service.ListGrabs(context.Background(), f.source.UUID, 10, 0); total != 3 || f.tasks.count() != 2 {
+		t.Fatalf("poll repeated work: %d grabs, %d tasks", total, f.tasks.count())
+	}
+}
+
+func TestSameTorrentFromAnotherItemIsDuplicate(t *testing.T) {
+	f := newFixture(t)
+	f.addRule(t, testFeed)
+	f.reader.items["repost"] = reader.Item{ID: "repost", FeedID: testFeed, Title: "Repost", Content: testMagnet}
+	if result, err := f.service.Grab(context.Background(), f.source.UUID, testItemOne, ""); err != nil || result.Status != entities.RSSGrabStatusSent {
+		t.Fatalf("first grab: %+v %v", result, err)
+	}
+	result, err := f.service.Grab(context.Background(), f.source.UUID, "repost", "")
+	if err != nil || result.Status != entities.RSSGrabStatusDuplicate || !strings.Contains(result.Grab.Error, "One") {
+		t.Fatalf("expected duplicate of the first item, got %+v %v", result, err)
+	}
+	if f.tasks.count() != 1 {
+		t.Fatalf("the same torrent was sent twice")
+	}
+}
+
+func TestRuleQualityValidationAndCandidates(t *testing.T) {
+	f := newFixture(t)
+	if _, err := f.service.CreateRule(context.Background(), f.source.UUID, RuleInput{FeedID: testFeed, WorkerUUID: uuid.New(), ChoiceMode: "sometimes"}); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("expected invalid choice mode, got %v", err)
+	}
+	rule, err := f.service.CreateRule(context.Background(), f.source.UUID, RuleInput{
+		FeedID: testFeed, WorkerUUID: uuid.New(), QualityProfiles: []string{" 2160p  HEVC", "4k h.265", "", "1080p"},
+	})
+	if err != nil {
+		t.Fatalf("CreateRule: %v", err)
+	}
+	if len(rule.QualityProfiles) != 2 || rule.QualityProfiles[0] != "2160p HEVC" || rule.ChoiceMode != entities.RSSChoiceModeAuto {
+		t.Fatalf("profiles not cleaned: %+v", rule)
+	}
+	ask := entities.RSSChoiceModeAsk
+	excludes := []string{"cam", "ts"}
+	patched, err := f.service.PatchRule(context.Background(), f.source.UUID, rule.UUID, RulePatchInput{ChoiceMode: &ask, ExcludeTerms: &excludes})
+	if err != nil || patched.ChoiceMode != ask || len(patched.ExcludeTerms) != 2 || len(patched.QualityProfiles) != 2 {
+		t.Fatalf("patch: %+v %v", patched, err)
+	}
+
+	f.reader.items["movie"] = reader.Item{ID: "movie", FeedID: testFeed, Content: multiQuality}
+	candidates, err := f.service.Candidates(context.Background(), f.source.UUID, "movie")
+	if err != nil || len(candidates) != 3 || candidates[1].Codec != "x265" {
+		t.Fatalf("candidates: %+v %v", candidates, err)
 	}
 }

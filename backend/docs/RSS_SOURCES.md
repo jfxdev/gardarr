@@ -26,7 +26,9 @@ reader (FreshRSS, Miniflux, …)            Gardarr                        qBitt
   item from a feed without an enabled rule is recorded as `no_rule` and not
   downloaded.
 - **Magnet only from the item content.** Gardarr never opens the article page.
-  An item without a magnet in its content is recorded as `no_magnet`.
+  An item without a magnet in its content is recorded as `no_magnet`. When an
+  item offers several magnets (one per quality), see
+  [Several qualities in one item](#several-qualities-in-one-item).
 - **The reader is never changed.** Gardarr does not unstar or relabel items.
   Every processed item is stored in Gardarr, so an item is downloaded once
   however many times it is triggered.
@@ -56,10 +58,54 @@ Set the interval to `0` for a push-only source.
 | `duplicate` | The item was already processed (response only; the earlier record is returned) | – |
 | `no_rule` | No enabled rule for the item's feed | push |
 | `no_magnet` | No magnet in the item content | push |
+| `no_match` | No magnet matched the rule's quality profiles (or the label's) | push, or pick a magnet |
+| `needs_choice` | The rule asks for a choice and the item has several qualities | pick a magnet |
 | `failed` | The worker refused the magnet or was unreachable | push |
+
+A magnet already sent from another item of the same source (a repost, or the
+same release in two feeds) is recorded as `duplicate` instead of being added
+again.
 
 Polling never retries an item it already recorded. Retry from the history in
 the UI or with the push endpoint, for example after creating the missing rule.
+
+## Several qualities in one item
+
+Some feeds publish one item per title with a magnet per quality (720p, 1080p,
+2160p…). Gardarr lists the item's **candidates**: its distinct magnets
+(deduplicated by info-hash, at most 20), each with a label taken from, in
+order, the magnet's `dn`, a descriptive link text, or the text around the link
+(its list item, paragraph or table row, or the heading above it). The quality
+(resolution, source, codec, HDR) is detected with the same release parser as
+the add-torrent dialog.
+
+### Rule preferences
+
+| Field | Example | Effect |
+|---|---|---|
+| `quality_profiles` | `["2160p hevc", "1080p hevc", "1080p"]` | Tried in order; every term of a line must match. The first candidate matching the best line wins. Empty: the item's first magnet. |
+| `exclude_terms` | `["cam", "ts"]` | A candidate matching any term is never downloaded automatically. |
+| `choice_mode` | `"ask"` | With more than one candidate left, nothing is downloaded: the item waits as `needs_choice` until a magnet is picked. Default `"auto"`. |
+
+Terms match whole words, case-insensitively, after normalising synonyms:
+`hevc`/`h.265`/`h265` → `x265`, `avc`/`h.264`/`h264` → `x264`, `4k`/`uhd` →
+`2160p`, `WEB-DL` → `webdl`, `WEB-Rip` → `webrip`, `Blu-ray` → `bluray`,
+`Dolby Vision` → `dv`, `HDR10+` → `hdr10plus`. So `hdr` does not match
+`HDRip`.
+
+### Choosing while marking
+
+When the trigger is a label (`user/-/label/gardarr`), Gardarr also polls every
+label named `gardarr:<profile>`. Label an item `gardarr:1080p` or
+`gardarr:2160p hevc` in the reader to pick its quality for this item only;
+worker, category, tags and exclusions still come from the feed's rule. Each
+label is processed once per item, so two labels download two qualities.
+
+### Choosing later
+
+Items `no_match` and `needs_choice` keep their candidates. Pick one in
+**Integrations → RSS sources → Rules** (history), or from a custom UI with
+the candidates endpoint and the push trigger's `info_hash`.
 
 ## Setup with FreshRSS (example)
 
@@ -78,7 +124,7 @@ For Miniflux, enable the Google Reader API in its settings and use
 ## API
 
 All endpoints need a session. API tokens (`gdr_…`) reach only the push trigger
-(write scope) and the grab history (read scope); source credentials and rules
+(write scope), the grab history and the item candidates (read scope); source credentials and rules
 stay session-only.
 
 | Method | Path | Notes |
@@ -88,10 +134,11 @@ stay session-only.
 | `GET` / `PATCH` / `DELETE` | `/v1/rss-sources/:id` | `PATCH` changes only the fields sent |
 | `POST` | `/v1/rss-sources/:id/test` | `{success, error?}` |
 | `GET` | `/v1/rss-sources/:id/feeds` | The reader's subscriptions `[{id, title, url}]` |
-| `GET` / `POST` | `/v1/rss-sources/:id/rules` | `{feed_id, feed_title?, worker_id, category?, tags?, enabled?}` |
+| `GET` / `POST` | `/v1/rss-sources/:id/rules` | `{feed_id, feed_title?, worker_id, category?, tags?, quality_profiles?, exclude_terms?, choice_mode?, enabled?}` |
 | `PATCH` / `DELETE` | `/v1/rss-sources/:id/rules/:ruleId` | |
 | `GET` | `/v1/rss-sources/:id/grabs?limit=&offset=` | `{items, total}` |
-| `POST` | `/v1/rss-sources/:id/grab` | Push trigger, `{item_id}` |
+| `GET` | `/v1/rss-sources/:id/items/:itemId/candidates` | `[{info_hash, label, resolution?, source?, codec?, hdr?}]` |
+| `POST` | `/v1/rss-sources/:id/grab` | Push trigger, `{item_id, info_hash?}` |
 
 ### Push trigger
 
@@ -101,6 +148,10 @@ curl -X POST "https://gardarr.example.com/v1/rss-sources/$SOURCE_ID/grab" \
   -H "Content-Type: application/json" \
   -d '{"item_id": "1735689600123456"}'
 ```
+
+Without `info_hash`, the rule chooses the magnet. With `info_hash`, that magnet
+of the item is downloaded (profiles and exclusions do not apply); a hash that
+is not one of the item's candidates is refused with `422`.
 
 `item_id` accepts the decimal ID readers show (FreshRSS uses it in its entry
 elements) or the long form `tag:google.com,2005:reader/item/<hex>`; both name
@@ -112,7 +163,7 @@ Response `200`:
 { "status": "sent", "grab": { "item_id": "tag:google.com,2005:reader/item/…", "title": "…", "status": "sent", "trigger": "push", "…": "…" } }
 ```
 
-Errors: `404` unknown source or item, `409` source disabled, `502` the reader
-failed.
+Errors: `404` unknown source or item, `409` source disabled, `422` invalid
+`info_hash`, `502` the reader failed.
 
 See `examples/rss-sources/` for a minimal button for a custom reader UI.

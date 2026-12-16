@@ -24,6 +24,14 @@ const source = {
 const grab = {
   id: 'g1', source_id: 'src-1', item_id: 'item-1', feed_id: 'feed/1', title: 'Some release', magnet_uri: '', worker_id: null,
   status: 'no_rule', error: '', trigger: 'poll', created_at: '2026-01-01T00:00:00Z',
+  selector: 'auto', info_hash: '', label: '', candidates: [],
+}
+const choiceGrab = {
+  ...grab, id: 'g2', item_id: 'item-2', title: 'Movie 2024', status: 'needs_choice',
+  candidates: [
+    { info_hash: 'aaa', label: '720p WEB', resolution: '720p' },
+    { info_hash: 'bbb', label: '', resolution: '2160p', codec: 'x265' },
+  ],
 }
 
 describe('IntegrationRSSSourcePage', () => {
@@ -34,7 +42,7 @@ describe('IntegrationRSSSourcePage', () => {
     service.update.mockResolvedValue({ data: source })
     service.remove.mockResolvedValue({ data: null })
     service.test.mockResolvedValue({ data: { success: true } })
-    service.rules.mockResolvedValue({ data: [{ id: 'r1', source_id: 'src-1', feed_id: 'feed/1', feed_title: 'Releases', worker_id: 'w1', category: 'Games', tags: ['rss'], enabled: true }] })
+    service.rules.mockResolvedValue({ data: [{ id: 'r1', source_id: 'src-1', feed_id: 'feed/1', feed_title: 'Releases', worker_id: 'w1', category: 'Games', tags: ['rss'], quality_profiles: ['2160p', '1080p'], exclude_terms: ['cam'], choice_mode: 'ask', enabled: true }] })
     service.grabs.mockResolvedValue({ data: { items: [grab], total: 1 } })
     service.grab.mockResolvedValue({ data: { status: 'sent', grab: { ...grab, status: 'sent' } } })
     listWorkers.mockResolvedValue({ data: [{ uuid: 'w1', name: 'Seedbox' }] })
@@ -84,7 +92,39 @@ describe('IntegrationRSSSourcePage', () => {
     expect(screen.getByText('Some release')).toBeInTheDocument()
     expect(screen.getByText('no_rule')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    await waitFor(() => { expect(service.grab).toHaveBeenCalledWith('src-1', 'item-1') })
+    await waitFor(() => { expect(service.grab).toHaveBeenCalledWith('src-1', 'item-1', undefined) })
     expect(toast.message).toHaveBeenCalledWith('sent')
+  })
+
+  it('downloads the quality picked for an item waiting for a choice', async () => {
+    service.list.mockResolvedValue({ data: [source] })
+    service.grabs.mockResolvedValue({ data: { items: [choiceGrab], total: 1 } })
+    render(<IntegrationRSSSourcePage />)
+    await screen.findByText('Home reader')
+    fireEvent.click(screen.getByRole('button', { name: 'Rules' }))
+    expect(await screen.findByText('2160p → 1080p · asks for a quality')).toBeInTheDocument()
+    expect(screen.getByText('720p WEB')).toBeInTheDocument()
+    expect(screen.getByText('2160p x265')).toBeInTheDocument()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Download' })[1])
+    await waitFor(() => { expect(service.grab).toHaveBeenCalledWith('src-1', 'item-2', 'bbb') })
+  })
+
+  it('saves quality profiles, exclusions and the ask mode of a rule', async () => {
+    service.list.mockResolvedValue({ data: [source] })
+    render(<IntegrationRSSSourcePage />)
+    await screen.findByText('Home reader')
+    fireEvent.click(screen.getByRole('button', { name: 'Rules' }))
+    await screen.findByText('Releases')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[1])
+    const profiles = screen.getByLabelText('Preferred qualities, best first')
+    expect(profiles).toHaveValue('2160p\n1080p')
+    fireEvent.change(profiles, { target: { value: '2160p hevc\n\n1080p\n' } })
+    fireEvent.change(screen.getByLabelText('Never download (comma-separated)'), { target: { value: 'cam, ts' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => {
+      expect(service.updateRule).toHaveBeenCalledWith('src-1', 'r1', expect.objectContaining({
+        quality_profiles: ['2160p hevc', '1080p'], exclude_terms: ['cam', 'ts'], choice_mode: 'ask',
+      }))
+    })
   })
 })

@@ -27,6 +27,12 @@ const (
 	DefaultTrigger = "user/-/label/gardarr"
 	// StarredTrigger selects the reader's starred items.
 	StarredTrigger = "user/-/state/com.google/starred"
+	// labelPrefix starts the stream ID of a label.
+	labelPrefix = "user/-/label/"
+	// ProfileSeparator separates a label from the quality profile it asks
+	// for: items labelled "gardarr:2160p hevc" are downloaded in 2160p HEVC.
+	ProfileSeparator   = ":"
+	maxTriggerVariants = 20
 )
 
 var errUnauthorized = errors.New("the RSS reader rejected the credentials")
@@ -122,6 +128,43 @@ func (c *Client) ListTriggered(ctx context.Context, trigger string, n int) ([]re
 		return nil, err
 	}
 	return convertItems(body.Items), nil
+}
+
+type tagList struct {
+	Tags []struct {
+		ID string `json:"id"`
+	} `json:"tags"`
+}
+
+// ListTriggerVariants returns the trigger and, when it is a label, every
+// label "<label>:<profile>" of the account, so the user picks a quality
+// while marking the item.
+func (c *Client) ListTriggerVariants(ctx context.Context, trigger string) ([]reader.TriggerVariant, error) {
+	trigger = strings.TrimSpace(trigger)
+	if trigger == "" {
+		trigger = DefaultTrigger
+	}
+	variants := []reader.TriggerVariant{{Stream: trigger}}
+	if !strings.HasPrefix(trigger, labelPrefix) {
+		return variants, nil
+	}
+	var body tagList
+	if err := c.do(ctx, http.MethodGet, "reader/api/0/tag/list", url.Values{"output": {"json"}}, nil, &body); err != nil {
+		return variants, err
+	}
+	prefix := trigger + ProfileSeparator
+	for _, tag := range body.Tags {
+		profile, found := strings.CutPrefix(tag.ID, prefix)
+		profile = strings.TrimSpace(profile)
+		if !found || profile == "" {
+			continue
+		}
+		if len(variants) > maxTriggerVariants {
+			break
+		}
+		variants = append(variants, reader.TriggerVariant{Stream: tag.ID, Profile: profile})
+	}
+	return variants, nil
 }
 
 func (c *Client) GetItem(ctx context.Context, itemID string) (*reader.Item, error) {

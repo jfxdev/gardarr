@@ -48,6 +48,10 @@ func (f *fakeServer) handler(t *testing.T) http.Handler {
 			f.lastForm.Store(r.PostForm.Get("i"))
 		}
 		switch {
+		case strings.HasSuffix(r.URL.Path, "/tag/list"):
+			_, _ = w.Write([]byte(`{"tags":[{"id":"user/-/state/com.google/starred"},{"id":"user/-/label/gardarr"},` +
+				`{"id":"user/-/label/gardarr:1080p"},{"id":"user/-/label/gardarr:2160p hevc"},{"id":"user/-/label/gardarr:"},` +
+				`{"id":"user/-/label/gardarrx:720p"},{"id":"user/-/label/other"}]}`))
 		case strings.HasSuffix(r.URL.Path, "/subscription/list"):
 			_, _ = w.Write([]byte(`{"subscriptions":[{"id":"feed/7","title":"Example feed","url":"https://example.com/rss"}]}`))
 		default:
@@ -163,5 +167,26 @@ func TestNormalizeItemID(t *testing.T) {
 		if _, err := NormalizeItemID(bad); err == nil {
 			t.Fatalf("expected %q to be rejected", bad)
 		}
+	}
+}
+
+func TestListTriggerVariants(t *testing.T) {
+	client, _ := newTestClient(t, "api-pass")
+	variants, err := client.ListTriggerVariants(context.Background(), "")
+	if err != nil {
+		t.Fatalf("ListTriggerVariants: %v", err)
+	}
+	want := []reader.TriggerVariant{
+		{Stream: "user/-/label/gardarr"},
+		{Stream: "user/-/label/gardarr:1080p", Profile: "1080p"},
+		{Stream: "user/-/label/gardarr:2160p hevc", Profile: "2160p hevc"},
+	}
+	if fmt.Sprint(variants) != fmt.Sprint(want) {
+		t.Fatalf("variants = %+v, want %+v", variants, want)
+	}
+
+	starred, err := client.ListTriggerVariants(context.Background(), StarredTrigger)
+	if err != nil || len(starred) != 1 || starred[0].Stream != StarredTrigger {
+		t.Fatalf("a non-label trigger has no variants: %+v %v", starred, err)
 	}
 }

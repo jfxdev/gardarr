@@ -2324,7 +2324,18 @@
       "no_magnet": "No magnet",
       "no_rule": "No rule",
       "failed": "Failed",
-      "processing": "Processing"
-    }
+      "processing": "Processing",
+      "no_match": "No matching quality",
+      "needs_choice": "Waiting for a choice"
+    },
+    "askShort": "asks for a quality",
+    "chooseQuality": "Choose which one to download:",
+    "download": "Download",
+    "profiles": "Preferred qualities, best first",
+    "profilesHelp": "One profile per line; every term of a line must match. Empty: the first magnet of the item. Nothing matching: not downloaded.",
+    "excludes": "Never download (comma-separated)",
+    "ask": "Always ask when there are several qualities",
+    "askHelp": "The item waits in the history until you choose.",
+    "labelProfileHelp": "To choose while marking, label the item \"gardarr:<quality>\" in the reader, for example \"gardarr:1080p\"."
   }
 }

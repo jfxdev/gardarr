@@ -9,7 +9,9 @@
   <article data-item-id="1735689600123456">
     <h2>Example article</h2>
     <button type="button" class="gardarr-grab">Download in Gardarr</button>
+    <button type="button" class="gardarr-qualities">Choose quality…</button>
     <span class="gardarr-status"></span>
+    <div class="gardarr-candidates"></div>
   </article>
 
   <script>
@@ -22,17 +24,22 @@
       duplicate: 'Already downloaded',
       no_rule: 'No rule for this feed',
       no_magnet: 'No magnet in this item',
+      no_match: 'No quality matched the rule',
+      needs_choice: 'Choose a quality',
       failed: 'The worker refused it',
     };
 
-    async function grab(article) {
+    const headers = { 'Authorization': `Bearer ${TOKEN}`, 'Content-Type': 'application/json' };
+
+    // grab lets the rule choose the magnet, unless infoHash names one.
+    async function grab(article, infoHash) {
       const status = article.querySelector('.gardarr-status');
       status.textContent = 'Sending…';
+      const body = { item_id: article.dataset.itemId };
+      if (infoHash) body.info_hash = infoHash;
       try {
         const response = await fetch(`${GARDARR_URL}/v1/rss-sources/${SOURCE_ID}/grab`, {
-          method: 'POST',
-          headers: { 'Authorization': `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ item_id: article.dataset.itemId }),
+          method: 'POST', headers, body: JSON.stringify(body),
         });
         const body = await response.json();
         status.textContent = response.ok ? (messages[body.status] || body.status) : (body.error || `Error ${response.status}`);
@@ -41,8 +48,32 @@
       }
     }
 
+    // showQualities lists the item's magnets with one button each.
+    async function showQualities(article) {
+      const list = article.querySelector('.gardarr-candidates');
+      list.textContent = 'Loading…';
+      try {
+        const itemId = encodeURIComponent(article.dataset.itemId);
+        const response = await fetch(`${GARDARR_URL}/v1/rss-sources/${SOURCE_ID}/items/${itemId}/candidates`, { headers });
+        const candidates = await response.json();
+        list.textContent = '';
+        for (const candidate of candidates) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = candidate.label || [candidate.resolution, candidate.codec].filter(Boolean).join(' ') || candidate.info_hash.slice(0, 12);
+          button.addEventListener('click', () => { void grab(article, candidate.info_hash); });
+          list.appendChild(button);
+        }
+      } catch (error) {
+        list.textContent = 'Gardarr is unreachable';
+      }
+    }
+
     for (const button of document.querySelectorAll('.gardarr-grab')) {
       button.addEventListener('click', () => { void grab(button.closest('article')); });
+    }
+    for (const button of document.querySelectorAll('.gardarr-qualities')) {
+      button.addEventListener('click', () => { void showQualities(button.closest('article')); });
     }
   </script>
 </body>

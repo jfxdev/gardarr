@@ -22,6 +22,7 @@ func TestWriteErrorStatus(t *testing.T) {
 		{repo.ErrRuleNotFound, http.StatusNotFound},
 		{rsssource.ErrItemNotFound, http.StatusNotFound},
 		{fmt.Errorf("%w: bad", rsssource.ErrInvalidInput), http.StatusUnprocessableEntity},
+		{rsssource.ErrInvalidChoice, http.StatusUnprocessableEntity},
 		{repo.ErrRuleExists, http.StatusConflict},
 		{rsssource.ErrSourceDisabled, http.StatusConflict},
 		{errors.New("RSS reader returned status 500"), http.StatusBadGateway},

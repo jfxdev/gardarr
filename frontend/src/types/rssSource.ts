@@ -1,6 +1,17 @@
 export type RSSSourceKind = 'greader'
 
-export type RSSGrabStatus = 'sent' | 'duplicate' | 'no_magnet' | 'no_rule' | 'failed' | 'processing'
+export type RSSGrabStatus = 'sent' | 'duplicate' | 'no_magnet' | 'no_rule' | 'no_match' | 'needs_choice' | 'failed' | 'processing'
+
+export type RSSChoiceMode = 'auto' | 'ask'
+
+export interface RSSCandidate {
+  info_hash: string
+  label: string
+  resolution?: string
+  source?: string
+  codec?: string
+  hdr?: string
+}
 
 export interface RSSSource {
   id: string
@@ -43,6 +54,9 @@ export interface RSSSourceRule {
   worker_id: string
   category: string
   tags: string[]
+  quality_profiles: string[]
+  exclude_terms: string[]
+  choice_mode: RSSChoiceMode
   enabled: boolean
 }
 
@@ -52,6 +66,9 @@ export interface RSSSourceRuleInput {
   worker_id?: string
   category?: string
   tags?: string[]
+  quality_profiles?: string[]
+  exclude_terms?: string[]
+  choice_mode?: RSSChoiceMode
   enabled?: boolean
 }
 
@@ -59,9 +76,13 @@ export interface RSSSourceGrab {
   id: string
   source_id: string
   item_id: string
+  selector: string
   feed_id: string
   title: string
   magnet_uri: string
+  info_hash: string
+  label: string
+  candidates: RSSCandidate[]
   worker_id: string | null
   status: RSSGrabStatus
   error: string
