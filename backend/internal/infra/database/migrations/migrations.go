@@ -996,6 +996,16 @@ func Register(m *migration.Migrator) {
 				return db.Migrator().DropTable(&models.TorrentMigration{})
 			},
 		},
+		{
+			Version:     "054_create_rss_sources",
+			Description: "Cria fontes RSS externas, regras por feed e histórico de itens baixados",
+			Up: func(db *gorm.DB) error {
+				return db.AutoMigrate(&models.RSSSource{}, &models.RSSSourceRule{}, &models.RSSSourceGrab{})
+			},
+			Down: func(db *gorm.DB) error {
+				return db.Migrator().DropTable(&models.RSSSourceGrab{}, &models.RSSSourceRule{}, &models.RSSSource{})
+			},
+		},
 	})
 }
 

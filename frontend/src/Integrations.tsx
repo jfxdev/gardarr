@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Webhook, Bell, Plug, Monitor, BookOpen, Joystick, Activity, Gamepad2, Clapperboard, MessageCircle } from 'lucide-react';
+import { Webhook, Bell, Plug, Monitor, BookOpen, Joystick, Activity, Gamepad2, Clapperboard, MessageCircle, Rss } from 'lucide-react';
 import { api } from '@/lib/api';
 import { EventList } from '@/components/EventList';
 import { useEventHistory } from '@/hooks/useEventHistory';
@@ -164,6 +164,14 @@ export default function IntegrationsPage() {
       description: t('integrations.discord.description', 'Send Gardarr events and transfer reports to Discord channels'),
       icon: MessageCircle,
       category: 'notifications',
+      status: 'available'
+    },
+    {
+      id: 'rss-sources',
+      name: t('integrations.rssSources.name', 'RSS sources'),
+      description: t('integrations.rssSources.description', 'Download the magnet of items you mark in your RSS reader (Google Reader API: FreshRSS, Miniflux…)'),
+      icon: Rss,
+      category: 'synchronizations',
       status: 'available'
     },
     {
@@ -406,10 +414,13 @@ export default function IntegrationsPage() {
                   <Button 
                     variant="outline" 
                     className="w-full"
-                    disabled={integration.id !== 'webhook'}
-                    onClick={() => integration.id === 'webhook' && navigate('/integrations/webhooks')}
+                    disabled={integration.id !== 'webhook' && integration.id !== 'rss-sources'}
+                    onClick={() => {
+                      if (integration.id === 'webhook') { void navigate('/integrations/webhooks') }
+                      if (integration.id === 'rss-sources') { void navigate('/integrations/rss-sources') }
+                    }}
                   >
-                    {integration.id === 'webhook' 
+                    {integration.id === 'webhook' || integration.id === 'rss-sources'
                       ? t('integrations.configure') 
                       : t('integrations.comingSoon')
                     }

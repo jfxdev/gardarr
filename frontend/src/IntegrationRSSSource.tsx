@@ -1,0 +1,465 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ArrowLeft, CheckCircle2, ListChecks, Plus, Rss, Send, Trash2 } from 'lucide-react'
+import { useNavigate } from 'react-router'
+import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
+import { SelectCategory } from '@/components/SelectCategory'
+import { SelectTags } from '@/components/SelectTags'
+import { SelectWorker } from '@/components/SelectWorker'
+import { categoryService } from '@/services/categories'
+import { rssSourceService } from '@/services/rssSources'
+import { workerService } from '@/services/workers'
+import type { Category } from '@/types/category'
+import type { RSSGrabStatus, RSSSource, RSSSourceFeed, RSSSourceGrab, RSSSourceInput, RSSSourceRule } from '@/types/rssSource'
+
+const LABEL_TRIGGER = 'user/-/label/gardarr'
+const STARRED_TRIGGER = 'user/-/state/com.google/starred'
+
+type TriggerMode = 'label' | 'starred' | 'custom'
+
+interface SourceForm {
+  name: string
+  base_url: string
+  username: string
+  secret: string
+  triggerMode: TriggerMode
+  customTrigger: string
+  poll_interval_seconds: number
+  enabled: boolean
+}
+
+interface RuleForm {
+  feed_id: string
+  worker_id: string
+  categoryId: string
+  category: string
+  tags: string[]
+  enabled: boolean
+}
+
+const blankSource = (): SourceForm => ({
+  name: '', base_url: '', username: '', secret: '', triggerMode: 'label', customTrigger: '', poll_interval_seconds: 300, enabled: true,
+})
+
+const blankRule = (): RuleForm => ({ feed_id: '', worker_id: '', categoryId: '', category: '', tags: [], enabled: true })
+
+const triggerModeOf = (trigger: string): TriggerMode => {
+  if (trigger === STARRED_TRIGGER) return 'starred'
+  if (trigger === LABEL_TRIGGER || trigger === '') return 'label'
+  return 'custom'
+}
+
+const triggerOf = (form: SourceForm): string => {
+  if (form.triggerMode === 'starred') return STARRED_TRIGGER
+  if (form.triggerMode === 'custom') return form.customTrigger.trim()
+  return LABEL_TRIGGER
+}
+
+const STATUS_VARIANTS = new Map<RSSGrabStatus, 'secondary' | 'outline' | 'destructive'>([
+  ['sent', 'secondary'],
+  ['duplicate', 'outline'],
+  ['no_rule', 'outline'],
+  ['no_magnet', 'outline'],
+  ['processing', 'outline'],
+  ['failed', 'destructive'],
+])
+
+export default function IntegrationRSSSourcePage() {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const [sources, setSources] = useState<RSSSource[]>([])
+  const [selected, setSelected] = useState<RSSSource | null>(null)
+  const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState<RSSSource | null>(null)
+  const [form, setForm] = useState<SourceForm>(blankSource())
+  const [saving, setSaving] = useState(false)
+
+  const load = useCallback(async () => {
+    try {
+      const result = await rssSourceService.list()
+      if (result.data) {
+        const data = result.data
+        setSources(data)
+        setSelected((current) => (current ? data.find((item) => item.id === current.id) ?? null : null))
+      } else toast.error(result.error || t('rssSources.loadFailed', 'Could not load RSS sources.'))
+    } catch {
+      toast.error(t('rssSources.loadFailed', 'Could not load RSS sources.'))
+    }
+  }, [t])
+
+  useEffect(() => { void load() }, [load])
+
+  const openCreate = () => {
+    setEditing(null)
+    setForm(blankSource())
+    setOpen(true)
+  }
+
+  const openEdit = (item: RSSSource) => {
+    setEditing(item)
+    setForm({
+      name: item.name, base_url: item.base_url, username: item.username, secret: '',
+      triggerMode: triggerModeOf(item.trigger), customTrigger: item.trigger,
+      poll_interval_seconds: item.poll_interval_seconds, enabled: item.enabled,
+    })
+    setOpen(true)
+  }
+
+  const save = async () => {
+    setSaving(true)
+    try {
+      const payload: RSSSourceInput = {
+        name: form.name, base_url: form.base_url, username: form.username, trigger: triggerOf(form),
+        poll_interval_seconds: form.poll_interval_seconds, enabled: form.enabled,
+      }
+      if (form.secret) payload.secret = form.secret
+      if (!editing) payload.kind = 'greader'
+      const result = editing ? await rssSourceService.update(editing.id, payload) : await rssSourceService.create(payload)
+      if (result.data) {
+        toast.success(t('rssSources.saved', 'RSS source saved.'))
+        setOpen(false)
+        void load()
+      } else toast.error(result.error || t('rssSources.saveFailed', 'Could not save RSS source.'))
+    } catch {
+      toast.error(t('rssSources.saveFailed', 'Could not save RSS source.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const remove = async (item: RSSSource) => {
+    if (!window.confirm(t('rssSources.confirmDelete', 'Remove this RSS source, its rules and history?'))) return
+    try {
+      const result = await rssSourceService.remove(item.id)
+      if (result.error) {
+        toast.error(result.error)
+        return
+      }
+      toast.success(t('rssSources.deleted', 'RSS source removed.'))
+      if (selected?.id === item.id) setSelected(null)
+      void load()
+    } catch {
+      toast.error(t('rssSources.deleteFailed', 'Could not remove RSS source.'))
+    }
+  }
+
+  const test = async (item: RSSSource) => {
+    try {
+      const result = await rssSourceService.test(item.id)
+      if (result.data?.success) toast.success(t('rssSources.testOk', 'Connected to the RSS reader.'))
+      else toast.error(result.data?.error || result.error || t('rssSources.testFailed', 'Could not connect to the RSS reader.'))
+    } catch {
+      toast.error(t('rssSources.testFailed', 'Could not connect to the RSS reader.'))
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" size="icon" onClick={() => { void navigate('/integrations') }}><ArrowLeft className="h-5 w-5" /></Button>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">{t('rssSources.title', 'RSS sources')}</h1>
+            <p className="text-sm text-muted-foreground">{t('rssSources.subtitle', 'Download the magnet of items you mark in your RSS reader.')}</p>
+          </div>
+        </div>
+        <Button onClick={openCreate}><Plus className="mr-2 h-4 w-4" />{t('rssSources.add', 'Add source')}</Button>
+      </div>
+
+      {sources.length === 0 ? (
+        <Card><CardContent className="py-12 text-center text-muted-foreground"><Rss className="mx-auto mb-3 h-10 w-10" />{t('rssSources.empty', 'No RSS sources configured yet.')}</CardContent></Card>
+      ) : (
+        <div className="grid gap-4">
+          {sources.map((item) => (
+            <Card key={item.id} className={`gap-0 py-0 transition-shadow hover:shadow-md ${selected?.id === item.id ? 'border-primary' : ''}`}>
+              <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+                <div className="flex min-w-0 items-start gap-3">
+                  <div className="rounded-lg bg-primary/10 p-2 text-primary"><Rss className="h-5 w-5" /></div>
+                  <div className="min-w-0">
+                    <CardTitle className="truncate">{item.name}</CardTitle>
+                    <CardDescription className="truncate">{item.base_url}</CardDescription>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {item.poll_interval_seconds > 0
+                        ? t('rssSources.pollEvery', 'Checks {{trigger}} every {{minutes}} min', { trigger: item.trigger, minutes: Math.round(item.poll_interval_seconds / 60) })
+                        : t('rssSources.pushOnly', 'Push trigger only')}
+                    </p>
+                    {item.last_error ? <p className="mt-1 text-xs text-destructive">{item.last_error}</p> : null}
+                  </div>
+                </div>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <Badge className="w-fit self-end sm:self-auto" variant={item.enabled ? 'secondary' : 'outline'}>{item.enabled ? t('rssSources.enabled', 'Enabled') : t('rssSources.disabled', 'Disabled')}</Badge>
+                  <div className="grid grid-cols-2 gap-2 sm:flex">
+                    <Button size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => { void test(item) }}><Send className="mr-2 h-4 w-4" />{t('rssSources.test', 'Test')}</Button>
+                    <Button size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => { setSelected(item) }}><ListChecks className="mr-2 h-4 w-4" />{t('rssSources.rulesAndHistory', 'Rules')}</Button>
+                    <Button size="sm" variant="outline" className="w-full sm:w-auto" onClick={() => { openEdit(item) }}>{t('common.edit', 'Edit')}</Button>
+                    <Button size="sm" variant="ghost" className="w-full text-destructive sm:w-auto" onClick={() => { void remove(item) }}><Trash2 className="mr-2 h-4 w-4" />{t('common.delete', 'Delete')}</Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {selected ? <SourceDetails key={selected.id} source={selected} /> : null}
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="scrollbar max-h-[90dvh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{editing ? t('rssSources.edit', 'Edit RSS source') : t('rssSources.create', 'Add RSS source')}</DialogTitle>
+            <DialogDescription>{t('rssSources.protocolHelp', 'Works with any reader that offers the Google Reader API, such as FreshRSS or Miniflux. Use the API URL and the API password of your account.')}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2"><Label htmlFor="rss-source-name">{t('rssSources.name', 'Name')}</Label><Input id="rss-source-name" value={form.name} onChange={(event) => { setForm((value) => ({ ...value, name: event.target.value })) }} /></div>
+            <div className="space-y-2"><Label htmlFor="rss-source-url">{t('rssSources.baseUrl', 'API URL')}</Label><Input id="rss-source-url" placeholder="https://reader.example.com/api/greader.php" value={form.base_url} onChange={(event) => { setForm((value) => ({ ...value, base_url: event.target.value })) }} /></div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2"><Label htmlFor="rss-source-user">{t('rssSources.username', 'Username')}</Label><Input id="rss-source-user" autoComplete="off" value={form.username} onChange={(event) => { setForm((value) => ({ ...value, username: event.target.value })) }} /></div>
+              <div className="space-y-2"><Label htmlFor="rss-source-secret">{t('rssSources.secret', 'API password')}</Label><Input id="rss-source-secret" type="password" autoComplete="new-password" placeholder={editing?.secret_configured ? t('rssSources.keepSecret', 'Leave blank to keep') : ''} value={form.secret} onChange={(event) => { setForm((value) => ({ ...value, secret: event.target.value })) }} /></div>
+            </div>
+            <div className="space-y-2">
+              <Label>{t('rssSources.trigger', 'Download items marked with')}</Label>
+              <Select value={form.triggerMode} onValueChange={(triggerMode: TriggerMode) => { setForm((value) => ({ ...value, triggerMode })) }}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="label">{t('rssSources.triggerLabel', 'The "gardarr" label')}</SelectItem>
+                  <SelectItem value="starred">{t('rssSources.triggerStarred', 'A star (favorites)')}</SelectItem>
+                  <SelectItem value="custom">{t('rssSources.triggerCustom', 'Another stream')}</SelectItem>
+                </SelectContent>
+              </Select>
+              {form.triggerMode === 'custom' ? (
+                <Input placeholder="user/-/label/downloads" value={form.customTrigger} onChange={(event) => { setForm((value) => ({ ...value, customTrigger: event.target.value })) }} />
+              ) : null}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="rss-source-interval">{t('rssSources.interval', 'Check every (minutes, 0 = push only)')}</Label>
+                <Input id="rss-source-interval" type="number" min={0} value={Math.round(form.poll_interval_seconds / 60)} onChange={(event) => { setForm((value) => ({ ...value, poll_interval_seconds: Math.max(0, Number(event.target.value) || 0) * 60 })) }} />
+              </div>
+              <div className="flex items-center justify-between rounded-lg border p-3"><Label>{t('rssSources.enabled', 'Enabled')}</Label><Switch checked={form.enabled} onCheckedChange={(enabled) => { setForm((value) => ({ ...value, enabled })) }} /></div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setOpen(false) }}>{t('common.cancel', 'Cancel')}</Button>
+            <Button onClick={() => { void save() }} disabled={saving}><CheckCircle2 className="mr-2 h-4 w-4" />{saving ? t('common.saving', 'Saving…') : t('common.save', 'Save')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}
+
+function SourceDetails({ source }: { source: RSSSource }) {
+  const { t } = useTranslation()
+  const [rules, setRules] = useState<RSSSourceRule[]>([])
+  const [grabs, setGrabs] = useState<RSSSourceGrab[]>([])
+  const [feeds, setFeeds] = useState<RSSSourceFeed[]>([])
+  const [workerNames, setWorkerNames] = useState<Map<string, string>>(new Map())
+  const [categories, setCategories] = useState<Category[]>([])
+  const [ruleOpen, setRuleOpen] = useState(false)
+  const [editingRule, setEditingRule] = useState<RSSSourceRule | null>(null)
+  const [ruleForm, setRuleForm] = useState<RuleForm>(blankRule())
+  const [saving, setSaving] = useState(false)
+
+  const loadRules = useCallback(async () => {
+    const [rulesResult, grabsResult] = await Promise.all([rssSourceService.rules(source.id), rssSourceService.grabs(source.id)])
+    if (rulesResult.data) setRules(rulesResult.data)
+    if (grabsResult.data) setGrabs(grabsResult.data.items)
+  }, [source.id])
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        await loadRules()
+        const [workersResult, categoriesResult] = await Promise.all([workerService.listWorkers(), categoryService.listCategories()])
+        if (workersResult.data) setWorkerNames(new Map(workersResult.data.map((worker) => [worker.uuid, worker.name])))
+        if (categoriesResult.data) setCategories(categoriesResult.data)
+      } catch {
+        toast.error(t('rssSources.loadFailed', 'Could not load RSS sources.'))
+      }
+    })()
+  }, [loadRules, t])
+
+  const feedTitles = useMemo(() => new Map(feeds.map((feed) => [feed.id, feed.title])), [feeds])
+
+  const loadFeeds = async () => {
+    try {
+      const result = await rssSourceService.feeds(source.id)
+      if (result.data) setFeeds(result.data)
+      else toast.error(result.error || t('rssSources.feedsFailed', 'Could not list the feeds of the RSS reader.'))
+    } catch {
+      toast.error(t('rssSources.feedsFailed', 'Could not list the feeds of the RSS reader.'))
+    }
+  }
+
+  const openCreateRule = () => {
+    setEditingRule(null)
+    setRuleForm(blankRule())
+    setRuleOpen(true)
+    void loadFeeds()
+  }
+
+  const openEditRule = (rule: RSSSourceRule) => {
+    setEditingRule(rule)
+    setRuleForm({
+      feed_id: rule.feed_id, worker_id: rule.worker_id, category: rule.category,
+      categoryId: categories.find((category) => category.name === rule.category)?.id ?? '',
+      tags: rule.tags, enabled: rule.enabled,
+    })
+    setRuleOpen(true)
+  }
+
+  const saveRule = async () => {
+    setSaving(true)
+    try {
+      const payload = { worker_id: ruleForm.worker_id, category: ruleForm.category, tags: ruleForm.tags, enabled: ruleForm.enabled }
+      const result = editingRule
+        ? await rssSourceService.updateRule(source.id, editingRule.id, payload)
+        : await rssSourceService.createRule(source.id, { ...payload, feed_id: ruleForm.feed_id, feed_title: feedTitles.get(ruleForm.feed_id) ?? '' })
+      if (result.data) {
+        toast.success(t('rssSources.ruleSaved', 'Rule saved.'))
+        setRuleOpen(false)
+        void loadRules()
+      } else toast.error(result.error || t('rssSources.ruleSaveFailed', 'Could not save rule.'))
+    } catch {
+      toast.error(t('rssSources.ruleSaveFailed', 'Could not save rule.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const toggleRule = async (rule: RSSSourceRule, enabled: boolean) => {
+    try {
+      const result = await rssSourceService.updateRule(source.id, rule.id, { enabled })
+      if (result.data) void loadRules()
+      else toast.error(result.error || t('rssSources.ruleSaveFailed', 'Could not save rule.'))
+    } catch {
+      toast.error(t('rssSources.ruleSaveFailed', 'Could not save rule.'))
+    }
+  }
+
+  const removeRule = async (rule: RSSSourceRule) => {
+    if (!window.confirm(t('rssSources.confirmDeleteRule', 'Remove this rule?'))) return
+    try {
+      const result = await rssSourceService.removeRule(source.id, rule.id)
+      if (result.error) toast.error(result.error)
+      else void loadRules()
+    } catch {
+      toast.error(t('rssSources.ruleDeleteFailed', 'Could not remove rule.'))
+    }
+  }
+
+  const retry = async (grab: RSSSourceGrab) => {
+    try {
+      const result = await rssSourceService.grab(source.id, grab.item_id)
+      if (result.data) {
+        toast.message(t(`rssSources.status.${result.data.status}`, result.data.status))
+        void loadRules()
+      } else toast.error(result.error || t('rssSources.grabFailed', 'Could not download the item.'))
+    } catch {
+      toast.error(t('rssSources.grabFailed', 'Could not download the item.'))
+    }
+  }
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-2">
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between gap-2">
+          <div>
+            <CardTitle>{t('rssSources.rules', 'Feed rules')}</CardTitle>
+            <CardDescription>{t('rssSources.rulesHelp', 'Items of feeds without a rule are not downloaded.')}</CardDescription>
+          </div>
+          <Button size="sm" onClick={openCreateRule}><Plus className="mr-2 h-4 w-4" />{t('rssSources.addRule', 'Add rule')}</Button>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {rules.length === 0 ? <p className="text-sm text-muted-foreground">{t('rssSources.noRules', 'No rules yet.')}</p> : null}
+          {rules.map((rule) => (
+            <div key={rule.id} className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="truncate font-medium">{rule.feed_title || rule.feed_id}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {workerNames.get(rule.worker_id) ?? rule.worker_id}
+                  {rule.category ? ` · ${rule.category}` : ''}
+                  {rule.tags.length > 0 ? ` · ${rule.tags.join(', ')}` : ''}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Switch checked={rule.enabled} aria-label={t('rssSources.enabled', 'Enabled')} onCheckedChange={(enabled) => { void toggleRule(rule, enabled) }} />
+                <Button size="sm" variant="outline" onClick={() => { openEditRule(rule) }}>{t('common.edit', 'Edit')}</Button>
+                <Button size="icon" variant="ghost" className="text-destructive" aria-label={t('common.delete', 'Delete')} onClick={() => { void removeRule(rule) }}><Trash2 className="h-4 w-4" /></Button>
+              </div>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('rssSources.history', 'Processed items')}</CardTitle>
+          <CardDescription>{t('rssSources.historyHelp', 'Each item is downloaded once. Items without a rule or magnet can be retried.')}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {grabs.length === 0 ? <p className="text-sm text-muted-foreground">{t('rssSources.noHistory', 'Nothing processed yet.')}</p> : null}
+          {grabs.map((grab) => (
+            <div key={grab.id} className="flex items-center justify-between gap-2 rounded-lg border p-3">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium">{grab.title || grab.item_id}</p>
+                <p className="truncate text-xs text-muted-foreground">{new Date(grab.created_at).toLocaleString()} · {grab.trigger}{grab.error ? ` · ${grab.error}` : ''}</p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <Badge variant={STATUS_VARIANTS.get(grab.status) ?? 'outline'}>{t(`rssSources.status.${grab.status}`, grab.status)}</Badge>
+                {grab.status === 'no_rule' || grab.status === 'no_magnet' || grab.status === 'failed' ? (
+                  <Button size="sm" variant="outline" onClick={() => { void retry(grab) }}>{t('rssSources.retry', 'Retry')}</Button>
+                ) : null}
+              </div>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      <Dialog open={ruleOpen} onOpenChange={setRuleOpen}>
+        <DialogContent className="scrollbar max-h-[90dvh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{editingRule ? t('rssSources.editRule', 'Edit rule') : t('rssSources.addRule', 'Add rule')}</DialogTitle>
+            <DialogDescription>{t('rssSources.ruleHelp', 'Marked items of this feed are added to the chosen worker.')}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            {editingRule ? (
+              <p className="text-sm font-medium">{editingRule.feed_title || editingRule.feed_id}</p>
+            ) : (
+              <div className="space-y-2">
+                <Label>{t('rssSources.feed', 'Feed')}</Label>
+                <Select value={ruleForm.feed_id} onValueChange={(feed_id) => { setRuleForm((value) => ({ ...value, feed_id })) }}>
+                  <SelectTrigger><SelectValue placeholder={t('rssSources.chooseFeed', 'Choose a feed')} /></SelectTrigger>
+                  <SelectContent>
+                    {feeds.map((feed) => <SelectItem key={feed.id} value={feed.id}>{feed.title || feed.url}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            <SelectWorker selectedWorkerId={ruleForm.worker_id || null} onWorkerChange={(worker_id) => { setRuleForm((value) => ({ ...value, worker_id })) }} label={t('rssSources.worker', 'Worker')} required />
+            <SelectCategory
+              selectedCategoryId={ruleForm.categoryId}
+              onCategoryChange={(categoryId, category) => { setRuleForm((value) => ({ ...value, categoryId, category: category?.name ?? '' })) }}
+              label={t('rssSources.category', 'Category')}
+              showAddButton={false}
+            />
+            <SelectTags tags={ruleForm.tags} onTagsChange={(tags) => { setRuleForm((value) => ({ ...value, tags })) }} label={t('rssSources.tags', 'Tags')} placeholder={t('rssSources.tagsPlaceholder', 'Type a tag and press Enter')} />
+            <div className="flex items-center justify-between rounded-lg border p-3"><Label>{t('rssSources.enabled', 'Enabled')}</Label><Switch checked={ruleForm.enabled} onCheckedChange={(enabled) => { setRuleForm((value) => ({ ...value, enabled })) }} /></div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setRuleOpen(false) }}>{t('common.cancel', 'Cancel')}</Button>
+            <Button onClick={() => { void saveRule() }} disabled={saving || (!editingRule && !ruleForm.feed_id) || !ruleForm.worker_id}><CheckCircle2 className="mr-2 h-4 w-4" />{saving ? t('common.saving', 'Saving…') : t('common.save', 'Save')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
+}

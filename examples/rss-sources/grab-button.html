@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Gardarr push trigger example</title>
+</head>
+<body>
+  <!-- In a real reader UI, render one article per item with its reader item ID. -->
+  <article data-item-id="1735689600123456">
+    <h2>Example article</h2>
+    <button type="button" class="gardarr-grab">Download in Gardarr</button>
+    <span class="gardarr-status"></span>
+  </article>
+
+  <script>
+    const GARDARR_URL = 'https://gardarr.example.com';
+    const SOURCE_ID = '00000000-0000-0000-0000-000000000000';
+    const TOKEN = 'gdr_replace_me';
+
+    const messages = {
+      sent: 'Sent to qBittorrent',
+      duplicate: 'Already downloaded',
+      no_rule: 'No rule for this feed',
+      no_magnet: 'No magnet in this item',
+      failed: 'The worker refused it',
+    };
+
+    async function grab(article) {
+      const status = article.querySelector('.gardarr-status');
+      status.textContent = 'Sending…';
+      try {
+        const response = await fetch(`${GARDARR_URL}/v1/rss-sources/${SOURCE_ID}/grab`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ item_id: article.dataset.itemId }),
+        });
+        const body = await response.json();
+        status.textContent = response.ok ? (messages[body.status] || body.status) : (body.error || `Error ${response.status}`);
+      } catch (error) {
+        status.textContent = 'Gardarr is unreachable';
+      }
+    }
+
+    for (const button of document.querySelectorAll('.gardarr-grab')) {
+      button.addEventListener('click', () => { void grab(button.closest('article')); });
+    }
+  </script>
+</body>
+</html>

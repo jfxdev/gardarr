@@ -96,6 +96,7 @@ Code quality and coverage are monitored with Codacy. The CI workflow publishes G
 - [🏆 Ratio Grading System](#-ratio-grading-system)
 - [🔌 Integrations & Events](#-integrations--events)
 - [🤖 API Tokens & MCP](#-api-tokens--mcp)
+- [📰 RSS Sources](#-rss-sources)
 - [📊 Metrics & Monitoring](#-metrics--monitoring)
 - [🎨 Customization](#-customization)
   - [Themes](#themes)
@@ -265,6 +266,10 @@ claude mcp add --transport http gardarr https://gardarr.example.com/v1/mcp \
 ```
 
 The MCP server is enabled by default; set `MCP_DISABLED=true` to turn it off. See [API Tokens and MCP Server](backend/docs/API_TOKENS_AND_MCP.md) for scopes, the endpoint allowlist and the full tool list.
+
+## 📰 RSS Sources
+
+Mark an item in your RSS reader and Gardarr downloads its magnet. Any reader with the Google Reader API works (FreshRSS, Miniflux…): Gardarr polls a label or your starred items, or a custom UI calls a push endpoint per item. Rules per feed choose the worker, category and tags, and each item is downloaded once. See [RSS Sources](backend/docs/RSS_SOURCES.md).
 
 ## 📊 Metrics & Monitoring
 

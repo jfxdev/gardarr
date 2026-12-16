@@ -31,6 +31,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/profile"
 	pushRoutes "github.com/jfxdev/gardarr/internal/routes/api/v1/push"
 	reportsRoutes "github.com/jfxdev/gardarr/internal/routes/api/v1/reports"
+	rssSourcesRoutes "github.com/jfxdev/gardarr/internal/routes/api/v1/rsssources"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/settings"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/setup"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/signup"
@@ -52,6 +53,7 @@ import (
 	tgdbintegration "github.com/jfxdev/gardarr/internal/services/integrations/tgdb"
 	tmdbintegration "github.com/jfxdev/gardarr/internal/services/integrations/tmdb"
 	pushService "github.com/jfxdev/gardarr/internal/services/push"
+	rssSourceService "github.com/jfxdev/gardarr/internal/services/rsssource"
 	settingsService "github.com/jfxdev/gardarr/internal/services/settings"
 	tagService "github.com/jfxdev/gardarr/internal/services/tag"
 	metadata "github.com/jfxdev/gardarr/internal/services/task_metadata"
@@ -80,6 +82,7 @@ type routeDependencies struct {
 	providerConfig    *integration.ProviderConfigService
 	transferReports   *transferreport.Service
 	discord           *discordService.Service
+	rssSources        *rssSourceService.Service
 	websocket         *websocketSvc.Hub
 	events            *eventsService.Service
 	push              *pushService.Service
@@ -216,6 +219,10 @@ func Run(cmd *cobra.Command, args []string) error {
 	migrationSvc := torrentmigration.NewService(db, workerSvc)
 	migrationSvc.Start(ctx)
 
+	// RSS sources — downloads items marked in external RSS readers
+	rssSourceSvc := rssSourceService.NewService(db, cryptoSvc, workerSvc, nil)
+	rssSourceSvc.Start(ctx)
+
 	// Periodic cleanup — enforces EVENT_RETENTION_DAYS and prunes stale task states
 	eventSvc.StartCleanupJob(ctx)
 
@@ -249,6 +256,7 @@ func Run(cmd *cobra.Command, args []string) error {
 		providerConfig:    providerConfigSvc,
 		transferReports:   transferReportSvc,
 		discord:           discordSvc,
+		rssSources:        rssSourceSvc,
 		websocket:         wsHub,
 		events:            eventSvc,
 		push:              pushSvc,
@@ -614,6 +622,9 @@ func setRoutes(dependencies routeDependencies, allowedOrigins []string) error {
 	settings.NewModule(v1, dependencies.db, dependencies.metadata).Register()
 	reportsRoutes.NewModule(v1, dependencies.db, dependencies.transferReports, dependencies.discord).Register()
 	discordRoutes.NewModule(v1, dependencies.db, dependencies.discord).Register()
+	if dependencies.rssSources != nil {
+		rssSourcesRoutes.NewModule(v1, dependencies.db, dependencies.rssSources).Register()
+	}
 	version.NewModule(v1, dependencies.db).Register()
 	eventsModule, err := eventsRoutes.NewModule(v1, dependencies.db)
 	if err != nil {

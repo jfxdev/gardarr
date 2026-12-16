@@ -1455,6 +1455,10 @@
         "loadFailed": "Falha ao carregar a configuração do TMDB",
         "saveFailed": "Falha ao salvar a configuração do TMDB"
       }
+    },
+    "rssSources": {
+      "name": "Fontes RSS",
+      "description": "Baixe o magnet dos itens que você marcar no seu leitor RSS (API do Google Reader: FreshRSS, Miniflux…)"
     }
   },
   "tgdb": {
@@ -1961,7 +1965,15 @@
     "noUpload": "Nenhuma movimentação de upload disponível no período.",
     "noDownload": "Nenhuma movimentação de download disponível no período.",
     "partial": "Alguns workers ficaram indisponíveis.",
-    "weekdays": { "0": "Domingo", "1": "Segunda-feira", "2": "Terça-feira", "3": "Quarta-feira", "4": "Quinta-feira", "5": "Sexta-feira", "6": "Sábado" }
+    "weekdays": {
+      "0": "Domingo",
+      "1": "Segunda-feira",
+      "2": "Terça-feira",
+      "3": "Quarta-feira",
+      "4": "Quinta-feira",
+      "5": "Sexta-feira",
+      "6": "Sábado"
+    }
   },
   "discord": {
     "subtitle": "Receba eventos e relatórios de transferência do Gardarr no Discord.",
@@ -2306,6 +2318,69 @@
       "description": "Adicione o Gardarr à tela inicial para uma experiência de app em tela cheia.",
       "action": "Instalar",
       "dismiss": "Dispensar"
+    }
+  },
+  "rssSources": {
+    "title": "Fontes RSS",
+    "subtitle": "Baixe o magnet dos itens que você marcar no seu leitor RSS.",
+    "add": "Adicionar fonte",
+    "empty": "Nenhuma fonte RSS configurada ainda.",
+    "loadFailed": "Não foi possível carregar as fontes RSS.",
+    "saved": "Fonte RSS salva.",
+    "saveFailed": "Não foi possível salvar a fonte RSS.",
+    "confirmDelete": "Remover esta fonte RSS, suas regras e o histórico?",
+    "deleted": "Fonte RSS removida.",
+    "deleteFailed": "Não foi possível remover a fonte RSS.",
+    "testOk": "Conectado ao leitor RSS.",
+    "testFailed": "Não foi possível conectar ao leitor RSS.",
+    "pollEvery": "Verifica {{trigger}} a cada {{minutes}} min",
+    "pushOnly": "Somente gatilho push",
+    "enabled": "Ativa",
+    "disabled": "Desativada",
+    "test": "Testar",
+    "rulesAndHistory": "Regras",
+    "edit": "Editar fonte RSS",
+    "create": "Adicionar fonte RSS",
+    "protocolHelp": "Funciona com qualquer leitor que ofereça a API do Google Reader, como FreshRSS ou Miniflux. Use a URL da API e a senha de API da sua conta.",
+    "name": "Nome",
+    "baseUrl": "URL da API",
+    "username": "Usuário",
+    "secret": "Senha de API",
+    "keepSecret": "Deixe em branco para manter",
+    "trigger": "Baixar itens marcados com",
+    "triggerLabel": "A etiqueta \"gardarr\"",
+    "triggerStarred": "Estrela (favoritos)",
+    "triggerCustom": "Outro stream",
+    "interval": "Verificar a cada (minutos, 0 = só push)",
+    "feedsFailed": "Não foi possível listar os feeds do leitor RSS.",
+    "ruleSaved": "Regra salva.",
+    "ruleSaveFailed": "Não foi possível salvar a regra.",
+    "confirmDeleteRule": "Remover esta regra?",
+    "ruleDeleteFailed": "Não foi possível remover a regra.",
+    "grabFailed": "Não foi possível baixar o item.",
+    "rules": "Regras por feed",
+    "rulesHelp": "Itens de feeds sem regra não são baixados.",
+    "addRule": "Adicionar regra",
+    "noRules": "Nenhuma regra ainda.",
+    "history": "Itens processados",
+    "historyHelp": "Cada item é baixado uma vez. Itens sem regra ou sem magnet podem ser tentados de novo.",
+    "noHistory": "Nada processado ainda.",
+    "retry": "Tentar de novo",
+    "editRule": "Editar regra",
+    "ruleHelp": "Itens marcados deste feed são adicionados ao worker escolhido.",
+    "feed": "Feed",
+    "chooseFeed": "Escolha um feed",
+    "worker": "Worker",
+    "category": "Categoria",
+    "tags": "Tags",
+    "tagsPlaceholder": "Digite uma tag e pressione Enter",
+    "status": {
+      "sent": "Enviado",
+      "duplicate": "Já processado",
+      "no_magnet": "Sem magnet",
+      "no_rule": "Sem regra",
+      "failed": "Falhou",
+      "processing": "Processando"
     }
   }
 }
