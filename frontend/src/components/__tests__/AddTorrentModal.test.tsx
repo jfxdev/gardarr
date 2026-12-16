@@ -5,7 +5,7 @@ import type {
   ReactNode,
   TextareaHTMLAttributes,
 } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -777,6 +777,23 @@ describe("AddTorrentModal worker affinity", () => {
     else categories.resolve({ data: [moviePreference] });
     await waitFor(() => { expectSelectedWorker("Worker 2"); });
     expect(mode === "magnet" ? parseReleaseMock : parseReleaseFileMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("applies affinity when categories arrive before React runs the parse result's effects", async () => {
+    const parsed = deferred<{ data: typeof movieSuggestion }>();
+    const categories = deferred<{ data: typeof moviePreference[] }>();
+    parseReleaseMock.mockReturnValue(parsed.promise);
+    listCategoriesMock.mockReturnValue(categories.promise);
+    renderModal(buildContext());
+    changeMagnet();
+    await waitFor(() => { expect(parseReleaseMock).toHaveBeenCalledTimes(1); });
+    // act() holds React's renders and effects until both responses are handled.
+    await act(async () => {
+      parsed.resolve({ data: movieSuggestion });
+      categories.resolve({ data: [moviePreference] });
+      await Promise.all([parsed.promise, categories.promise]);
+    });
+    await waitFor(() => { expectSelectedWorker("Worker 2"); });
   });
 
   it("preserves a manual choice made while inference is pending", async () => {

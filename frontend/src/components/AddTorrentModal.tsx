@@ -84,6 +84,8 @@ export function AddTorrentModal() {
   const categoriesRef = useRef(categories);
   const selectedCategoryIdRef = useRef(selectedCategoryId);
   const userEditedRef = useRef(userEdited);
+  // Written together with the state, not from an effect: the categories
+  // response can arrive before React runs the effects of the parse result.
   const releaseSuggestionRef = useRef(releaseSuggestion);
   useEffect(() => {
     categoriesRef.current = categories;
@@ -94,9 +96,6 @@ export function AddTorrentModal() {
   useEffect(() => {
     userEditedRef.current = userEdited;
   }, [userEdited]);
-  useEffect(() => {
-    releaseSuggestionRef.current = releaseSuggestion;
-  }, [releaseSuggestion]);
 
   const activeWorkers = useMemo(() => workers.filter((worker) => worker.status === "ACTIVE"), [workers]);
   const selectedWorker = useMemo(
@@ -236,6 +235,7 @@ export function AddTorrentModal() {
   // leave stale values attributed to the wrong release.
   const clearAutoFilledFields = () => {
     const userEdited = userEditedRef.current;
+    releaseSuggestionRef.current = null;
     setReleaseSuggestion(null);
     if (!userEdited.displayName) {
       setDisplayName("");
@@ -260,6 +260,7 @@ export function AddTorrentModal() {
     const categories = categoriesRef.current;
     const selectedCategoryId = selectedCategoryIdRef.current;
     const userEdited = userEditedRef.current;
+    releaseSuggestionRef.current = suggestion;
     setReleaseSuggestion(suggestion);
     if (!userEdited.displayName) {
       setDisplayName(suggestion.display_name);
