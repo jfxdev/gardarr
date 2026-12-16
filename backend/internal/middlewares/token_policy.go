@@ -42,6 +42,11 @@ var apiTokenRoutes = []apiTokenRoute{
 	{path: "/v1/version", prefix: true, readOnly: true},
 	{path: "/v1/auth/me", readOnly: true},
 	{path: "/media", prefix: true, readOnly: true},
+	// RSS sources: only the push trigger and its history. Source credentials
+	// and rules stay session-only.
+	{path: "/v1/rss-sources/:id/grab"},
+	{path: "/v1/rss-sources/:id/grabs", readOnly: true},
+	{path: "/v1/rss-sources/:id/items/:itemId/candidates", readOnly: true},
 	{path: MCPPath},
 }
 

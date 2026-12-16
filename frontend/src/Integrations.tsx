@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Webhook, Bell, Plug, Monitor, BookOpen, Joystick, Activity, Gamepad2, Clapperboard, MessageCircle } from 'lucide-react';
+import { Webhook, Bell, Plug, Monitor, BookOpen, Joystick, Activity, Gamepad2, Clapperboard, MessageCircle, Rss } from 'lucide-react';
 import { api } from '@/lib/api';
 import { EventList } from '@/components/EventList';
 import { useEventHistory } from '@/hooks/useEventHistory';
@@ -44,6 +44,11 @@ function getProviderStatusText(
 export default function IntegrationsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const integrationPages = new Map([['webhook', '/integrations/webhooks'], ['rss-sources', '/integrations/rss-sources']]);
+  const openIntegration = async (id: string) => {
+    const page = integrationPages.get(id);
+    if (page) await navigate(page);
+  };
   const [showEvents, setShowEvents] = useState(false);
   const eventHistory = useEventHistory('all', 10, showEvents);
   const [showTGDBConfig, setShowTGDBConfig] = useState(false);
@@ -164,6 +169,14 @@ export default function IntegrationsPage() {
       description: t('integrations.discord.description', 'Send Gardarr events and transfer reports to Discord channels'),
       icon: MessageCircle,
       category: 'notifications',
+      status: 'available'
+    },
+    {
+      id: 'rss-sources',
+      name: t('integrations.rssSources.name', 'RSS sources'),
+      description: t('integrations.rssSources.description', 'Download the magnet of items you mark in your RSS reader (Google Reader API: FreshRSS, Miniflux…)'),
+      icon: Rss,
+      category: 'synchronizations',
       status: 'available'
     },
     {
@@ -406,10 +419,12 @@ export default function IntegrationsPage() {
                   <Button 
                     variant="outline" 
                     className="w-full"
-                    disabled={integration.id !== 'webhook'}
-                    onClick={() => integration.id === 'webhook' && navigate('/integrations/webhooks')}
+                    disabled={integration.id !== 'webhook' && integration.id !== 'rss-sources'}
+                    onClick={() => {
+                      void openIntegration(integration.id)
+                    }}
                   >
-                    {integration.id === 'webhook' 
+                    {integration.id === 'webhook' || integration.id === 'rss-sources'
                       ? t('integrations.configure') 
                       : t('integrations.comingSoon')
                     }

@@ -1429,6 +1429,10 @@
         "loadFailed": "Failed to load TMDB configuration",
         "saveFailed": "Failed to save TMDB configuration"
       }
+    },
+    "rssSources": {
+      "name": "RSS sources",
+      "description": "Download the magnet of items you mark in your RSS reader (Google Reader API: FreshRSS, Miniflux…)"
     }
   },
   "tgdb": {
@@ -1905,7 +1909,15 @@
     "noUpload": "No upload movement available for this period.",
     "noDownload": "No download movement available for this period.",
     "partial": "Some workers were unavailable.",
-    "weekdays": { "0": "Sunday", "1": "Monday", "2": "Tuesday", "3": "Wednesday", "4": "Thursday", "5": "Friday", "6": "Saturday" }
+    "weekdays": {
+      "0": "Sunday",
+      "1": "Monday",
+      "2": "Tuesday",
+      "3": "Wednesday",
+      "4": "Thursday",
+      "5": "Friday",
+      "6": "Saturday"
+    }
   },
   "discord": {
     "subtitle": "Receive Gardarr events and transfer reports in Discord.",
@@ -2251,5 +2263,82 @@
       "action": "Install",
       "dismiss": "Dismiss"
     }
+  },
+  "rssSources": {
+    "title": "RSS sources",
+    "subtitle": "Download the magnet of items you mark in your RSS reader.",
+    "add": "Add source",
+    "empty": "No RSS sources configured yet.",
+    "loadFailed": "Could not load RSS sources.",
+    "saved": "RSS source saved.",
+    "saveFailed": "Could not save RSS source.",
+    "confirmDelete": "Remove this RSS source, its rules and history?",
+    "deleted": "RSS source removed.",
+    "deleteFailed": "Could not remove RSS source.",
+    "testOk": "Connected to the RSS reader.",
+    "testFailed": "Could not connect to the RSS reader.",
+    "pollEvery": "Checks {{trigger}} every {{minutes}} min",
+    "pushOnly": "Push trigger only",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "test": "Test",
+    "rulesAndHistory": "Rules",
+    "edit": "Edit RSS source",
+    "create": "Add RSS source",
+    "protocolHelp": "Works with any reader that offers the Google Reader API, such as FreshRSS or Miniflux. Use the API URL and the API password of your account.",
+    "name": "Name",
+    "baseUrl": "API URL",
+    "username": "Username",
+    "secret": "API password",
+    "keepSecret": "Leave blank to keep",
+    "trigger": "Download items marked with",
+    "triggerLabel": "The \"gardarr\" label",
+    "triggerStarred": "A star (favorites)",
+    "triggerCustom": "Another stream",
+    "interval": "Check every (minutes, 0 = push only)",
+    "feedsFailed": "Could not list the feeds of the RSS reader.",
+    "ruleSaved": "Rule saved.",
+    "ruleSaveFailed": "Could not save rule.",
+    "confirmDeleteRule": "Remove this rule?",
+    "ruleDeleteFailed": "Could not remove rule.",
+    "grabFailed": "Could not download the item.",
+    "rules": "Feed rules",
+    "rulesHelp": "Items of feeds without a rule are not downloaded.",
+    "addRule": "Add rule",
+    "noRules": "No rules yet.",
+    "history": "Processed items",
+    "historyHelp": "Each item is downloaded once. Items without a rule or magnet can be retried.",
+    "noHistory": "Nothing processed yet.",
+    "retry": "Retry",
+    "editRule": "Edit rule",
+    "ruleHelp": "Marked items of this feed are added to the chosen worker.",
+    "feed": "Feed",
+    "chooseFeed": "Choose a feed",
+    "worker": "Worker",
+    "category": "Category",
+    "tags": "Tags",
+    "tagsPlaceholder": "Type a tag and press Enter",
+    "status": {
+      "sent": "Sent",
+      "duplicate": "Already processed",
+      "no_magnet": "No magnet",
+      "no_rule": "No rule",
+      "failed": "Failed",
+      "processing": "Processing",
+      "no_match": "No matching quality",
+      "needs_choice": "Waiting for a choice"
+    },
+    "askShort": "asks for a quality",
+    "chooseQuality": "Choose which one to download:",
+    "download": "Download",
+    "profiles": "Preferred qualities, best first",
+    "profilesHelp": "One profile per line; every term of a line must match. Empty: the first magnet of the item. Nothing matching: not downloaded.",
+    "excludes": "Never download (comma-separated)",
+    "ask": "Always ask when there are several qualities",
+    "askHelp": "The item waits in the history until you choose.",
+    "labelProfileHelp": "To choose while marking, label the item in the reader with gardarr, a colon and the quality, for example \"gardarr:1080p\" or \"gardarr:2160p hevc\".",
+    "noCategory": "No category",
+    "loadMore": "Load more ({{shown}} of {{total}})",
+    "historyFailed": "Could not load more items."
   }
 }
