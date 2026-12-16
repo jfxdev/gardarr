@@ -43,6 +43,11 @@ func registerTrackerTools(r *registry) {
 		if err := validate(schemas.TaskAddTrackersSchema{Urls: in.Urls}); err != nil {
 			return nil, err
 		}
+		// qBittorrent 5.2 skips unknown hashes when adding and reports success,
+		// so make sure the torrent exists first.
+		if _, err := trackerURLs(ctx, workers, in.torrentRef); err != nil {
+			return nil, err
+		}
 		if err := workers.AddWorkerTaskTrackers(ctx, in.WorkerID, in.Hash, in.Urls); err != nil {
 			return nil, err
 		}
