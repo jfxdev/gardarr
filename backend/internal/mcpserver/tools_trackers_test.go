@@ -38,11 +38,11 @@ func (f *fakeTrackers) handlers() map[string]http.HandlerFunc {
 		"/api/v2/torrents/trackers": func(w http.ResponseWriter, _ *http.Request) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			entries := []string{`{"url":"** [DHT] **","status":2,"tier":-1}`}
+			entries := []map[string]any{{"url": "** [DHT] **", "status": 2, "tier": -1}}
 			for _, url := range f.urls {
-				entries = append(entries, `{"url":"`+url+`","status":4,"tier":0,"msg":"timed out"}`)
+				entries = append(entries, map[string]any{"url": url, "status": 4, "tier": 0, "msg": "timed out"})
 			}
-			_, _ = w.Write([]byte("[" + strings.Join(entries, ",") + "]"))
+			_ = json.NewEncoder(w).Encode(entries)
 		},
 		"/api/v2/torrents/addTrackers": write(func(r *http.Request) {
 			f.urls = append(f.urls, strings.Split(r.PostFormValue("urls"), "\n")...)
