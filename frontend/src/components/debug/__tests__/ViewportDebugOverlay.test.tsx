@@ -4,7 +4,10 @@ import { ViewportDebugOverlay } from "../ViewportDebugOverlay";
 import { isViewportDebugEnabled, setViewportDebugEnabled, syncViewportDebugFromSearch, VIEWPORT_STRIPES } from "@/lib/viewportDebug";
 
 describe("viewportDebug store", () => {
-  afterEach(() => { window.localStorage.clear(); });
+  afterEach(() => {
+    setViewportDebugEnabled(false);
+    window.localStorage.clear();
+  });
 
   it.each([
     ["?debug=viewport", true],
@@ -13,6 +16,14 @@ describe("viewportDebug store", () => {
     setViewportDebugEnabled(!expected);
     syncViewportDebugFromSearch(search);
     expect(isViewportDebugEnabled()).toBe(expected);
+  });
+
+  it("keeps the state on this page when storage refuses writes", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
+    setViewportDebugEnabled(true);
+    expect(isViewportDebugEnabled()).toBe(true);
+    vi.restoreAllMocks();
+    setViewportDebugEnabled(false);
   });
 
   it("ignores unrelated query strings", () => {
@@ -61,6 +72,19 @@ describe("ViewportDebugOverlay", () => {
     expect(screen.queryByTestId("viewport-debug")).toBeNull();
     expect(document.documentElement.style.backgroundColor).toBe("");
     expect(isViewportDebugEnabled()).toBe(false);
+  });
+
+  it.each([
+    ["missing", undefined],
+    ["rejecting", { writeText: () => Promise.reject(new Error("denied")) }],
+  ])("explains when the clipboard is %s", async (_name, clipboard) => {
+    Object.defineProperty(navigator, "clipboard", { value: clipboard, configurable: true });
+    render(<ViewportDebugOverlay />);
+    act(() => { setViewportDebugEnabled(true); });
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(await screen.findByRole("status")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
   });
 
   it("turns on from ?debug=viewport", () => {

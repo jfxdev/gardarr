@@ -9,13 +9,15 @@ interface UseSwipeToDismissOptions {
   velocityThreshold?: number;
 }
 
-type GestureState = "idle" | "pending" | "dragging";
+type GestureState = "idle" | "pending" | "dragging" | "dismissing";
 
 /** Movement (px) needed before the gesture picks an axis. */
 const AXIS_LOCK_DISTANCE = 10;
 /** Shortest drag (px) a fast flick needs to dismiss. */
 const MIN_FLICK_DISTANCE = 40;
 const SETTLE_MS = 220;
+/** A release this long after the last move is a hold, not a flick. */
+const VELOCITY_MAX_AGE_MS = 100;
 const EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
 const IGNORED_TARGETS = "input, textarea, select, [contenteditable=''], [contenteditable='true'], [role='slider'], [data-swipe-ignore]";
 
@@ -106,15 +108,34 @@ export function useSwipeToDismiss<T extends HTMLElement>({
       velocity = 0;
     };
 
-    const handleTouchStart = (event: TouchEvent) => {
-      const touch = event.touches.item(0);
-      const target = event.target;
-      if (event.touches.length !== 1 || !touch || !(target instanceof Element)) {
-        state = "idle";
+    const settleTransition = () => (prefersReducedMotion() ? "none" : `transform ${String(SETTLE_MS)}ms ${EASING}`);
+
+    /** Slides the sheet back into place without closing it. */
+    const restore = () => {
+      const wasDragging = state === "dragging";
+      reset();
+      if (!wasDragging) {
         return;
       }
-      if (target.closest(IGNORED_TARGETS) || canScrollLeft(target, element)) {
-        state = "idle";
+      setSwipeState(null);
+      applyOffset(0, settleTransition());
+      settleTimer = window.setTimeout(() => {
+        element.style.transition = "";
+        if (overlay) {
+          overlay.style.transition = "";
+        }
+      }, SETTLE_MS);
+    };
+
+    const handleTouchStart = (event: TouchEvent) => {
+      if (state === "dismissing") {
+        return;
+      }
+      const touch = event.touches.item(0);
+      const target = event.target;
+      if (event.touches.length !== 1 || !touch || !(target instanceof Element)
+        || target.closest(IGNORED_TARGETS) || canScrollLeft(target, element)) {
+        restore();
         return;
       }
 
@@ -129,8 +150,12 @@ export function useSwipeToDismiss<T extends HTMLElement>({
     };
 
     const handleTouchMove = (event: TouchEvent) => {
+      if (state !== "pending" && state !== "dragging") {
+        return;
+      }
       const touch = event.touches.item(0);
-      if (state === "idle" || !touch) {
+      if (event.touches.length !== 1 || !touch) {
+        restore();
         return;
       }
 
@@ -167,44 +192,47 @@ export function useSwipeToDismiss<T extends HTMLElement>({
       setSwipeState(offset >= width * threshold ? "armed" : "dragging");
     };
 
-    const handleTouchEnd = () => {
-      if (state !== "dragging") {
-        reset();
+    const handleTouchEnd = (event: TouchEvent) => {
+      if (state !== "dragging" || event.touches.length > 0) {
+        restore();
         return;
       }
 
+      const recentVelocity = event.timeStamp - lastTime <= VELOCITY_MAX_AGE_MS ? velocity : 0;
       const shouldDismiss = offset >= width * threshold
-        || (velocity >= velocityThreshold && offset >= MIN_FLICK_DISTANCE);
-      const transition = prefersReducedMotion() ? "none" : `transform ${String(SETTLE_MS)}ms ${EASING}`;
-      reset();
-      setSwipeState(null);
-
-      if (shouldDismiss) {
-        applyOffset(width, transition);
-        settleTimer = window.setTimeout(() => { onDismissRef.current(); }, transition === "none" ? 0 : SETTLE_MS);
+        || (recentVelocity >= velocityThreshold && offset >= MIN_FLICK_DISTANCE);
+      if (!shouldDismiss) {
+        restore();
         return;
       }
 
-      applyOffset(0, transition);
-      settleTimer = window.setTimeout(() => {
-        element.style.transition = "";
-        if (overlay) {
-          overlay.style.transition = "";
-        }
-      }, SETTLE_MS);
+      // Ignore new touches until the sheet is gone, so nothing cancels an accepted dismissal.
+      const transition = settleTransition();
+      reset();
+      state = "dismissing";
+      setSwipeState(null);
+      applyOffset(width, transition);
+      settleTimer = window.setTimeout(() => { onDismissRef.current(); }, transition === "none" ? 0 : SETTLE_MS);
+    };
+
+    // An interrupted gesture (incoming call, system gesture) never closes the sheet.
+    const handleTouchCancel = () => {
+      if (state !== "dismissing") {
+        restore();
+      }
     };
 
     element.addEventListener("touchstart", handleTouchStart, { passive: true });
     element.addEventListener("touchmove", handleTouchMove, { passive: false });
     element.addEventListener("touchend", handleTouchEnd);
-    element.addEventListener("touchcancel", handleTouchEnd);
+    element.addEventListener("touchcancel", handleTouchCancel);
 
     return () => {
       window.clearTimeout(settleTimer);
       element.removeEventListener("touchstart", handleTouchStart);
       element.removeEventListener("touchmove", handleTouchMove);
       element.removeEventListener("touchend", handleTouchEnd);
-      element.removeEventListener("touchcancel", handleTouchEnd);
+      element.removeEventListener("touchcancel", handleTouchCancel);
       setSwipeState(null);
     };
   }, [enabled, element, threshold, velocityThreshold]);

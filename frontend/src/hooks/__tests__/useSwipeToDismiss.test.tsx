@@ -20,11 +20,12 @@ function Harness({ onDismiss, enabled = true }: { onDismiss: () => void; enabled
   );
 }
 
-function touch(target: Element, type: string, x: number, y: number, timeStamp: number) {
+function touch(target: Element, type: string, x: number, y: number, timeStamp: number, fingers = 1) {
   const event = new Event(type, { bubbles: true, cancelable: true });
-  const touches = type === "touchend" || type === "touchcancel" ? [] : [{ clientX: x, clientY: y }];
+  const lifted = type === "touchend" || type === "touchcancel";
+  const touches = Array.from({ length: lifted ? fingers - 1 : fingers }, () => ({ clientX: x, clientY: y }));
   Object.defineProperty(event, "touches", {
-    value: { length: touches.length, item: (index: number) => touches[index] ?? null },
+    value: { length: touches.length, item: (index: number) => touches.at(index) ?? null },
   });
   Object.defineProperty(event, "timeStamp", { value: timeStamp });
   act(() => { target.dispatchEvent(event); });
@@ -42,7 +43,7 @@ function drag(target: Element, distance: number, { dy = 0, duration = 500 } = {}
 describe("useSwipeToDismiss", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width: WIDTH } as DOMRect);
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ width: WIDTH } as DOMRect);
   });
 
   afterEach(() => {
@@ -135,6 +136,67 @@ describe("useSwipeToDismiss", () => {
     drag(screen.getByTestId("scroll-child"), 300);
     expect(screen.getByTestId("sheet").style.transform).toBe("");
     expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it("restores the sheet when a second finger interrupts the drag", () => {
+    const onDismiss = vi.fn();
+    render(<Harness onDismiss={onDismiss} />);
+    const sheet = screen.getByTestId("sheet");
+
+    drag(sheet, 200);
+    touch(sheet, "touchmove", 220, 100, 600, 2);
+    act(() => { vi.runAllTimers(); });
+
+    expect(sheet.style.transform).toBe("");
+    expect(screen.getByTestId("overlay").style.opacity).toBe("");
+    expect(sheet.hasAttribute(SWIPE_STATE_ATTRIBUTE)).toBe(false);
+
+    touch(sheet, "touchend", 0, 0, 700, 2);
+    touch(sheet, "touchend", 0, 0, 710);
+    act(() => { vi.runAllTimers(); });
+    expect(onDismiss).not.toHaveBeenCalled();
+  });
+
+  it("does not let a new touch cancel an accepted dismissal", () => {
+    const onDismiss = vi.fn();
+    render(<Harness onDismiss={onDismiss} />);
+    const sheet = screen.getByTestId("sheet");
+
+    drag(sheet, 200);
+    touch(sheet, "touchend", 0, 0, 600);
+    touch(sheet, "touchstart", 10, 100, 650);
+    touch(sheet, "touchmove", 40, 100, 660);
+    touch(sheet, "touchend", 0, 0, 670);
+    act(() => { vi.runAllTimers(); });
+
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a flick velocity that went stale before release", () => {
+    const onDismiss = vi.fn();
+    render(<Harness onDismiss={onDismiss} />);
+    const sheet = screen.getByTestId("sheet");
+
+    drag(sheet, 100, { duration: 50 });
+    touch(sheet, "touchend", 0, 0, 1000);
+    act(() => { vi.runAllTimers(); });
+
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(sheet.style.transform).toBe("");
+  });
+
+  it("restores instead of dismissing when the gesture is cancelled", () => {
+    const onDismiss = vi.fn();
+    render(<Harness onDismiss={onDismiss} />);
+    const sheet = screen.getByTestId("sheet");
+
+    drag(sheet, 300);
+    touch(sheet, "touchcancel", 0, 0, 600);
+    act(() => { vi.runAllTimers(); });
+
+    expect(onDismiss).not.toHaveBeenCalled();
+    expect(sheet.style.transform).toBe("");
+    expect(sheet.hasAttribute(SWIPE_STATE_ATTRIBUTE)).toBe(false);
   });
 
   it("does nothing while disabled", () => {
