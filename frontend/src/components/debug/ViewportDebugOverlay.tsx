@@ -16,6 +16,8 @@ export function ViewportDebugOverlay() {
   const [enabled, setEnabled] = useState(isViewportDebugEnabled);
   const [metrics, setMetrics] = useState<Metrics>([]);
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
+  // Bumped whenever the panel closes, so a copy that finishes later cannot touch a reopened panel.
+  const sessionRef = useRef(0);
   const stripesRef = useRef(new Map<string, Element>());
   const insetProbeRef = useRef<HTMLDivElement>(null);
 
@@ -46,6 +48,8 @@ export function ViewportDebugOverlay() {
     const timer = window.setInterval(refresh, 1000);
 
     return () => {
+      sessionRef.current += 1;
+      setCopyStatus("idle");
       root.style.backgroundColor = previousBackground;
       window.removeEventListener("resize", refresh);
       window.removeEventListener("orientationchange", refresh);
@@ -58,7 +62,12 @@ export function ViewportDebugOverlay() {
   if (!enabled) return null;
 
   const copy = () => {
-    void copyText(formatMetrics(metrics)).then((ok) => { setCopyStatus(ok ? "copied" : "failed"); });
+    const session = sessionRef.current;
+    void copyText(formatMetrics(metrics)).then((ok) => {
+      if (session === sessionRef.current) {
+        setCopyStatus(ok ? "copied" : "failed");
+      }
+    });
   };
 
   return (

@@ -193,6 +193,9 @@ export function useSwipeToDismiss<T extends HTMLElement>({
     };
 
     const handleTouchEnd = (event: TouchEvent) => {
+      if (state === "dismissing") {
+        return;
+      }
       if (state !== "dragging" || event.touches.length > 0) {
         restore();
         return;

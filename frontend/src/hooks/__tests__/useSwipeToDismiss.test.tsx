@@ -164,9 +164,11 @@ describe("useSwipeToDismiss", () => {
 
     drag(sheet, 200);
     touch(sheet, "touchend", 0, 0, 600);
+    // Two taps during the slide-out: the second one must not clear the pending dismissal.
     touch(sheet, "touchstart", 10, 100, 650);
-    touch(sheet, "touchmove", 40, 100, 660);
-    touch(sheet, "touchend", 0, 0, 670);
+    touch(sheet, "touchend", 0, 0, 660);
+    touch(sheet, "touchstart", 10, 100, 670);
+    touch(sheet, "touchend", 0, 0, 680);
     act(() => { vi.runAllTimers(); });
 
     expect(onDismiss).toHaveBeenCalledTimes(1);
