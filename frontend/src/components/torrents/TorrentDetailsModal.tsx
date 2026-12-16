@@ -89,18 +89,19 @@ export function TorrentDetailsModal({
           event.preventDefault();
           onRestoreFocus();
         }}
-        className="group/sheet h-[100dvh] w-full touch-pan-y gap-0 overflow-hidden border-l-0 outline-none data-[swipe-state]:rounded-l-2xl data-[swipe-state]:shadow-2xl sm:max-w-none md:w-[40rem] md:border-l"
+        className="group/sheet h-[100dvh] w-full touch-pan-y gap-0 overflow-hidden border-l-0 outline-none data-[swipe-state]:overflow-visible data-[swipe-state]:rounded-l-2xl data-[swipe-state]:shadow-2xl sm:max-w-none md:w-[40rem] md:border-l"
       >
-        {/* Swipe feedback: on the sheet's leading edge, the part that stays on screen while it is dragged right. */}
+        {/* Swipe feedback: a vertical tab just outside the sheet's leading edge, in the area the drag reveals,
+            so it never covers the sheet's content. The sheet stops clipping overflow only while it is dragged. */}
         <div
           aria-hidden="true"
           data-testid="swipe-dismiss-indicator"
-          className="pointer-events-none absolute top-1/2 left-3 z-20 flex size-11 -translate-y-1/2 items-center justify-center rounded-lg border bg-background/90 text-muted-foreground opacity-0 shadow-lg backdrop-blur-sm transition-[opacity,background-color,border-color,color] duration-150 group-data-[swipe-state]/sheet:opacity-100 group-data-[swipe-state=armed]/sheet:border-primary group-data-[swipe-state=armed]/sheet:bg-primary group-data-[swipe-state=armed]/sheet:text-primary-foreground"
+          className="pointer-events-none absolute top-1/2 right-full mr-3 flex h-20 w-9 -translate-y-1/2 items-center justify-center rounded-lg border bg-background/90 text-muted-foreground opacity-0 shadow-lg backdrop-blur-sm transition-[opacity,background-color,border-color,color] duration-150 group-data-[swipe-state]/sheet:opacity-100 group-data-[swipe-state=armed]/sheet:border-primary group-data-[swipe-state=armed]/sheet:bg-primary group-data-[swipe-state=armed]/sheet:text-primary-foreground"
         >
           <ChevronsRight className="size-5 group-data-[swipe-state=armed]/sheet:hidden" />
           <X className="hidden size-5 group-data-[swipe-state=armed]/sheet:block" />
         </div>
-        <header className="relative isolate shrink-0 overflow-hidden border-b px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:px-5">
+        <header className="relative isolate shrink-0 overflow-hidden border-b px-4 group-data-[swipe-state]/sheet:rounded-tl-2xl pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:px-5">
           {artwork && (
             <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[clamp(8rem,27dvh,15rem)]">
               <img
