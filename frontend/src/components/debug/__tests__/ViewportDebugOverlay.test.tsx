@@ -87,6 +87,30 @@ describe("ViewportDebugOverlay", () => {
     expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
   });
 
+  it("starts a reopened panel without the previous copy result", async () => {
+    render(<ViewportDebugOverlay />);
+    act(() => { setViewportDebugEnabled(true); });
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
+
+    act(() => { setViewportDebugEnabled(false); });
+    act(() => { setViewportDebugEnabled(true); });
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+  });
+
+  it("ignores a copy that finishes after the panel was closed and reopened", async () => {
+    let finish: () => void = () => undefined;
+    writeText.mockReturnValue(new Promise<void>((resolve) => { finish = resolve; }));
+    render(<ViewportDebugOverlay />);
+    act(() => { setViewportDebugEnabled(true); });
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+
+    act(() => { setViewportDebugEnabled(false); });
+    act(() => { setViewportDebugEnabled(true); });
+    await act(async () => { finish(); await Promise.resolve(); });
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+  });
+
   it("turns on from ?debug=viewport", () => {
     window.history.replaceState(null, "", "/?debug=viewport");
     render(<ViewportDebugOverlay />);
