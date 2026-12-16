@@ -766,6 +766,10 @@ func (s *Service) ListWorkerTaskTrackers(ctx context.Context, workerID, taskID s
 }
 
 func (s *Service) AddWorkerTaskTrackers(ctx context.Context, workerID, taskID string, urls []string) error {
+	if err := requireSingleTorrent(taskID); err != nil {
+		return err
+	}
+
 	worker, err := s.fetchWorker(workerID)
 	if err != nil {
 		return err
@@ -775,6 +779,10 @@ func (s *Service) AddWorkerTaskTrackers(ctx context.Context, workerID, taskID st
 }
 
 func (s *Service) RemoveWorkerTaskTrackers(ctx context.Context, workerID, taskID string, urls []string) error {
+	if err := requireSingleTorrent(taskID); err != nil {
+		return err
+	}
+
 	worker, err := s.fetchWorker(workerID)
 	if err != nil {
 		return err
@@ -784,12 +792,26 @@ func (s *Service) RemoveWorkerTaskTrackers(ctx context.Context, workerID, taskID
 }
 
 func (s *Service) EditWorkerTaskTracker(ctx context.Context, workerID, taskID, origURL, newURL string) error {
+	if err := requireSingleTorrent(taskID); err != nil {
+		return err
+	}
+
 	worker, err := s.fetchWorker(workerID)
 	if err != nil {
 		return err
 	}
 
 	return s.repository.EditWorkerTaskTracker(worker, taskID, origURL, newURL)
+}
+
+// requireSingleTorrent rejects the hashes qBittorrent reads as several torrents
+// ("all", "*" and "a|b"), so a tracker write never reaches more than the one
+// asked for.
+func requireSingleTorrent(hash string) error {
+	if hash == "all" || hash == "*" || strings.Contains(hash, "|") {
+		return fmt.Errorf("%w: %q does not name a single torrent", apierrors.ErrInvalidInput, hash)
+	}
+	return nil
 }
 
 func (s *Service) GetWorkerTasksStats(ctx context.Context, id string) (*entities.TaskStats, error) {

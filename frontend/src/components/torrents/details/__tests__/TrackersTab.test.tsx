@@ -98,6 +98,17 @@ describe("TrackersTab", () => {
     await waitFor(() => { expect(serviceMock.removeTaskTrackers).toHaveBeenCalledWith("w1", "t1", ["udp://broken.example"]); });
   });
 
+  it("does not count a tracker that is still being removed", async () => {
+    serviceMock.removeTaskTrackers.mockReturnValue(new Promise(() => {}));
+    await renderTab([tracker("udp://a.example"), broken]);
+
+    fireEvent.click(row("udp://a.example").getByTitle("remove"));
+    fireEvent.click(row("udp://broken.example").getByTitle("remove"));
+
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(serviceMock.removeTaskTrackers).toHaveBeenCalledTimes(1);
+  });
+
   it("asks before editing the only tracker", async () => {
     await renderTab([dht, broken]);
 

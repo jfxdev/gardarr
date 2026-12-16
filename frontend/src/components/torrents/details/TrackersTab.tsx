@@ -165,9 +165,10 @@ export function TrackersTab({ torrent }: TrackersTabProps) {
   };
 
   // Changing the only tracker can leave the torrent without peers, so it is
-  // confirmed first. DHT, PeX and LSD are not trackers.
+  // confirmed first. DHT, PeX and LSD are not trackers, and one with a removal
+  // or edit still in flight is not counted on.
   const isOnlyTracker = (url: string) => {
-    const real = trackers.filter((tracker) => !tracker.system);
+    const real = trackers.filter((tracker) => !tracker.system && (tracker.url === url || !pendingUrls.has(tracker.url)));
     return real.length === 1 && real[0]?.url === url;
   };
 
