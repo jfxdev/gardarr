@@ -9,9 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jfxdev/gardarr/internal/entities"
@@ -34,6 +36,9 @@ const (
 	maxTriggerLength = 600
 	maxProfiles      = 20
 	maxProfileLength = 100
+	// finishTimeout bounds storing an outcome, which must happen even when
+	// the request that claimed the item was cancelled.
+	finishTimeout = 10 * time.Second
 )
 
 var (
@@ -47,6 +52,7 @@ var (
 // TaskCreator adds a magnet to a worker; workermanager.Service implements it.
 type TaskCreator interface {
 	CreateWorkerTask(ctx context.Context, id string, schema schemas.TaskCreateSchema) (*entities.Task, error)
+	SetWorkerTaskTags(ctx context.Context, workerID, taskID string, schema schemas.TaskSetTagsSchema) ([]string, error)
 }
 
 // ReaderFactory builds the reader client for a source kind.
@@ -311,7 +317,9 @@ func (s *Service) grabItem(ctx context.Context, source *entities.RSSSource, item
 	}
 
 	grab := s.process(ctx, source, item, sel, candidates)
-	stored, err := s.repo.FinishGrab(ctx, grab)
+	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finishTimeout)
+	defer cancel()
+	stored, err := s.repo.FinishGrab(finishCtx, grab)
 	if err != nil {
 		return nil, err
 	}
@@ -357,13 +365,49 @@ func (s *Service) process(ctx context.Context, source *entities.RSSSource, item 
 		return grab
 	}
 
-	_, err = s.tasks.CreateWorkerTask(ctx, rule.WorkerUUID.String(), schemas.TaskCreateSchema{MagnetURI: chosen.MagnetURI, Category: rule.Category, Tags: rule.Tags})
+	task, err := s.tasks.CreateWorkerTask(ctx, rule.WorkerUUID.String(), schemas.TaskCreateSchema{MagnetURI: chosen.MagnetURI, Category: rule.Category, Tags: rule.Tags})
+	if err == nil {
+		err = s.completeTags(ctx, rule, task)
+	}
 	if err != nil {
 		grab.Status, grab.Error = entities.RSSGrabStatusFailed, truncate(err.Error(), maxErrorLength)
 		return grab
 	}
 	grab.Status = entities.RSSGrabStatusSent
 	return grab
+}
+
+// completeTags adds the rule's tags to a torrent the worker already had, for
+// example when an earlier attempt added it but could not tag it. The worker
+// tags only the torrents it adds itself.
+func (s *Service) completeTags(ctx context.Context, rule *entities.RSSSourceRule, task *entities.Task) error {
+	if task == nil || task.WasCreated || len(rule.Tags) == 0 {
+		return nil
+	}
+	have := make(map[string]bool, len(task.Tags))
+	for _, tag := range task.Tags {
+		have[tag] = true
+	}
+	tags := append([]string(nil), task.Tags...)
+	for _, tag := range rule.Tags {
+		if !have[tag] {
+			have[tag] = true
+			tags = append(tags, tag)
+		}
+	}
+	if len(tags) == len(task.Tags) {
+		return nil
+	}
+	applied, err := s.tasks.SetWorkerTaskTags(ctx, rule.WorkerUUID.String(), task.Hash, schemas.TaskSetTagsSchema{Tags: tags})
+	if err != nil {
+		return fmt.Errorf("the torrent was already in the worker but its tags could not be set: %w", err)
+	}
+	for _, tag := range rule.Tags {
+		if !slices.Contains(applied, tag) {
+			return fmt.Errorf("the torrent was already in the worker but the tag %q was not applied (it has %v)", tag, applied)
+		}
+	}
+	return nil
 }
 
 // choose applies the selection to the item's candidates. An explicit hash
@@ -708,9 +752,15 @@ func cleanTags(tags []string) []string {
 	return out
 }
 
+// truncate cuts value to at most limit bytes, at a rune boundary so the
+// result stays valid UTF-8.
 func truncate(value string, limit int) string {
 	if len(value) <= limit {
 		return value
 	}
-	return value[:limit]
+	cut := limit
+	for cut > 0 && !utf8.RuneStart(value[cut]) {
+		cut--
+	}
+	return value[:cut]
 }

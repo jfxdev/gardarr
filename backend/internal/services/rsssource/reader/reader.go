@@ -9,8 +9,15 @@ import (
 	"time"
 )
 
-// ErrItemNotFound is returned by GetItem when the reader has no such item.
-var ErrItemNotFound = errors.New("item not found in the RSS reader")
+var (
+	// ErrItemNotFound is returned by GetItem when the reader has no such item.
+	ErrItemNotFound = errors.New("item not found in the RSS reader")
+	// ErrInvalidItemID is returned for an item ID the reader cannot accept.
+	ErrInvalidItemID = errors.New("invalid item ID")
+	// ErrUnavailable wraps failures to reach or understand the reader, so
+	// callers can tell them apart from Gardarr's own failures.
+	ErrUnavailable = errors.New("RSS reader request failed")
+)
 
 // Feed is a subscription of the reader account.
 type Feed struct {

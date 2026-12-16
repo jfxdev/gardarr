@@ -126,3 +126,47 @@ func TestExtractCandidatesLimitAndEmpty(t *testing.T) {
 		}
 	}
 }
+
+func TestExtractCandidatesReadsOnlyXTValues(t *testing.T) {
+	tests := []struct {
+		name       string
+		content    string
+		wantHashes []string
+		wantMagnet string
+	}{
+		{
+			name:       "percent-encoded topic",
+			content:    `<a href="magnet:?xt=urn%3Abtih%3A` + hash('a') + `">m</a>`,
+			wantHashes: []string{hash('a')},
+			wantMagnet: "magnet:?xt=urn%3Abtih%3A" + hash('a'),
+		},
+		{
+			name: "topic text inside another field is not a magnet",
+			content: `<a href="magnet:?xt=urn:ed2k:abc&amp;dn=xt=urn:btih:` + hash('b') + `">m</a> ` +
+				`<a href="` + magnet('c', "") + `">m</a>`,
+			wantHashes: []string{hash('c')},
+			wantMagnet: "magnet:?xt=urn:btih:" + hash('c'),
+		},
+		{
+			name:       "uppercase key is forwarded lowercased, values kept",
+			content:    `<a href="magnet:?XT=urn:btih:` + hash('d') + `&amp;dn=Foo.Bar&amp;tr=udp://Tracker:80">m</a>`,
+			wantHashes: []string{hash('d')},
+			wantMagnet: "magnet:?xt=urn:btih:" + hash('d') + "&dn=Foo.Bar&tr=udp://Tracker:80",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := ExtractCandidates(tt.content)
+			hashes := make([]string, 0, len(got))
+			for _, candidate := range got {
+				hashes = append(hashes, candidate.InfoHash)
+			}
+			if fmt.Sprint(hashes) != fmt.Sprint(tt.wantHashes) {
+				t.Fatalf("hashes = %v, want %v", hashes, tt.wantHashes)
+			}
+			if got[0].MagnetURI != tt.wantMagnet {
+				t.Fatalf("magnet = %q, want %q", got[0].MagnetURI, tt.wantMagnet)
+			}
+		})
+	}
+}

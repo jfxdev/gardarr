@@ -23,6 +23,7 @@ import type { RSSCandidate, RSSGrabStatus, RSSSource, RSSSourceFeed, RSSSourceGr
 
 const LABEL_TRIGGER = 'user/-/label/gardarr'
 const STARRED_TRIGGER = 'user/-/state/com.google/starred'
+const GRAB_PAGE_SIZE = 50
 
 type TriggerMode = 'label' | 'starred' | 'custom'
 
@@ -95,6 +96,7 @@ const STATUS_VARIANTS = new Map<RSSGrabStatus, 'secondary' | 'outline' | 'destru
 export default function IntegrationRSSSourcePage() {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const goToIntegrations = async () => { await navigate('/integrations') }
   const [sources, setSources] = useState<RSSSource[]>([])
   const [selected, setSelected] = useState<RSSSource | null>(null)
   const [open, setOpen] = useState(false)
@@ -185,7 +187,7 @@ export default function IntegrationRSSSourcePage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => { void navigate('/integrations') }}><ArrowLeft className="h-5 w-5" /></Button>
+          <Button variant="ghost" size="icon" onClick={() => { void goToIntegrations() }}><ArrowLeft className="h-5 w-5" /></Button>
           <div>
             <h1 className="text-2xl font-bold tracking-tight">{t('rssSources.title', 'RSS sources')}</h1>
             <p className="text-sm text-muted-foreground">{t('rssSources.subtitle', 'Download the magnet of items you mark in your RSS reader.')}</p>
@@ -263,7 +265,7 @@ export default function IntegrationRSSSourcePage() {
                 <Label htmlFor="rss-source-interval">{t('rssSources.interval', 'Check every (minutes, 0 = push only)')}</Label>
                 <Input id="rss-source-interval" type="number" min={0} value={Math.round(form.poll_interval_seconds / 60)} onChange={(event) => { setForm((value) => ({ ...value, poll_interval_seconds: Math.max(0, Number(event.target.value) || 0) * 60 })) }} />
               </div>
-              <div className="flex items-center justify-between rounded-lg border p-3"><Label>{t('rssSources.enabled', 'Enabled')}</Label><Switch checked={form.enabled} onCheckedChange={(enabled) => { setForm((value) => ({ ...value, enabled })) }} /></div>
+              <div className="flex items-center justify-between rounded-lg border p-3"><Label htmlFor="rss-source-enabled">{t('rssSources.enabled', 'Enabled')}</Label><Switch id="rss-source-enabled" checked={form.enabled} onCheckedChange={(enabled) => { setForm((value) => ({ ...value, enabled })) }} /></div>
             </div>
           </div>
           <DialogFooter>
@@ -280,6 +282,8 @@ function SourceDetails({ source }: { source: RSSSource }) {
   const { t } = useTranslation()
   const [rules, setRules] = useState<RSSSourceRule[]>([])
   const [grabs, setGrabs] = useState<RSSSourceGrab[]>([])
+  const [grabsTotal, setGrabsTotal] = useState(0)
+  const [loadingMore, setLoadingMore] = useState(false)
   const [feeds, setFeeds] = useState<RSSSourceFeed[]>([])
   const [workerNames, setWorkerNames] = useState<Map<string, string>>(new Map())
   const [categories, setCategories] = useState<Category[]>([])
@@ -288,11 +292,37 @@ function SourceDetails({ source }: { source: RSSSource }) {
   const [ruleForm, setRuleForm] = useState<RuleForm>(blankRule())
   const [saving, setSaving] = useState(false)
 
+  // Reloads the rules and the first page of the history. A failed request
+  // keeps what was last loaded.
   const loadRules = useCallback(async () => {
-    const [rulesResult, grabsResult] = await Promise.all([rssSourceService.rules(source.id), rssSourceService.grabs(source.id)])
+    const [rulesResult, grabsResult] = await Promise.all([rssSourceService.rules(source.id), rssSourceService.grabs(source.id, GRAB_PAGE_SIZE)])
     if (rulesResult.data) setRules(rulesResult.data)
-    if (grabsResult.data) setGrabs(grabsResult.data.items)
+    if (grabsResult.data) {
+      setGrabs(grabsResult.data.items)
+      setGrabsTotal(grabsResult.data.total)
+    }
+    const failure = rulesResult.error || grabsResult.error
+    if (failure) toast.error(failure)
   }, [source.id])
+
+  const loadMoreGrabs = async () => {
+    setLoadingMore(true)
+    try {
+      const result = await rssSourceService.grabs(source.id, GRAB_PAGE_SIZE, grabs.length)
+      if (result.data) {
+        const page = result.data
+        setGrabs((current) => {
+          const seen = new Set(current.map((grab) => grab.id))
+          return [...current, ...page.items.filter((grab) => !seen.has(grab.id))]
+        })
+        setGrabsTotal(page.total)
+      } else toast.error(result.error || t('rssSources.historyFailed', 'Could not load more items.'))
+    } catch {
+      toast.error(t('rssSources.historyFailed', 'Could not load more items.'))
+    } finally {
+      setLoadingMore(false)
+    }
+  }
 
   useEffect(() => {
     void (async () => {
@@ -469,6 +499,11 @@ function SourceDetails({ source }: { source: RSSSource }) {
               ) : null}
             </div>
           ))}
+          {grabs.length < grabsTotal ? (
+            <Button variant="outline" size="sm" className="w-full" disabled={loadingMore} onClick={() => { void loadMoreGrabs() }}>
+              {t('rssSources.loadMore', 'Load more ({{shown}} of {{total}})', { shown: grabs.length, total: grabsTotal })}
+            </Button>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -493,12 +528,19 @@ function SourceDetails({ source }: { source: RSSSource }) {
               </div>
             )}
             <SelectWorker selectedWorkerId={ruleForm.worker_id || null} onWorkerChange={(worker_id) => { setRuleForm((value) => ({ ...value, worker_id })) }} label={t('rssSources.worker', 'Worker')} required />
-            <SelectCategory
-              selectedCategoryId={ruleForm.categoryId}
-              onCategoryChange={(categoryId, category) => { setRuleForm((value) => ({ ...value, categoryId, category: category?.name ?? '' })) }}
-              label={t('rssSources.category', 'Category')}
-              showAddButton={false}
-            />
+            <div className="space-y-1">
+              <SelectCategory
+                selectedCategoryId={ruleForm.categoryId}
+                onCategoryChange={(categoryId, category) => { setRuleForm((value) => ({ ...value, categoryId, category: category?.name ?? '' })) }}
+                label={t('rssSources.category', 'Category')}
+                showAddButton={false}
+              />
+              {ruleForm.categoryId || ruleForm.category ? (
+                <Button type="button" variant="link" size="sm" className="h-auto px-0" onClick={() => { setRuleForm((value) => ({ ...value, categoryId: '', category: '' })) }}>
+                  {t('rssSources.noCategory', 'No category')}
+                </Button>
+              ) : null}
+            </div>
             <SelectTags tags={ruleForm.tags} onTagsChange={(tags) => { setRuleForm((value) => ({ ...value, tags })) }} label={t('rssSources.tags', 'Tags')} placeholder={t('rssSources.tagsPlaceholder', 'Type a tag and press Enter')} />
             <div className="space-y-2">
               <Label htmlFor="rss-rule-profiles">{t('rssSources.profiles', 'Preferred qualities, best first')}</Label>
@@ -511,13 +553,13 @@ function SourceDetails({ source }: { source: RSSSource }) {
             </div>
             <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
               <div>
-                <Label>{t('rssSources.ask', 'Always ask when there are several qualities')}</Label>
+                <Label htmlFor="rss-rule-ask">{t('rssSources.ask', 'Always ask when there are several qualities')}</Label>
                 <p className="text-xs text-muted-foreground">{t('rssSources.askHelp', 'The item waits in the history until you choose.')}</p>
               </div>
-              <Switch checked={ruleForm.ask} onCheckedChange={(ask) => { setRuleForm((value) => ({ ...value, ask })) }} />
+              <Switch id="rss-rule-ask" checked={ruleForm.ask} onCheckedChange={(ask) => { setRuleForm((value) => ({ ...value, ask })) }} />
             </div>
-            <p className="text-xs text-muted-foreground">{t('rssSources.labelProfileHelp', 'To choose while marking, label the item "gardarr:<quality>" in the reader, for example "gardarr:1080p".')}</p>
-            <div className="flex items-center justify-between rounded-lg border p-3"><Label>{t('rssSources.enabled', 'Enabled')}</Label><Switch checked={ruleForm.enabled} onCheckedChange={(enabled) => { setRuleForm((value) => ({ ...value, enabled })) }} /></div>
+            <p className="text-xs text-muted-foreground">{t('rssSources.labelProfileHelp', 'To choose while marking, label the item in the reader with gardarr, a colon and the quality, for example "gardarr:1080p" or "gardarr:2160p hevc".')}</p>
+            <div className="flex items-center justify-between rounded-lg border p-3"><Label htmlFor="rss-rule-enabled">{t('rssSources.enabled', 'Enabled')}</Label><Switch id="rss-rule-enabled" checked={ruleForm.enabled} onCheckedChange={(enabled) => { setRuleForm((value) => ({ ...value, enabled })) }} /></div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => { setRuleOpen(false) }}>{t('common.cancel', 'Cancel')}</Button>

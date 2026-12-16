@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	repo "github.com/jfxdev/gardarr/internal/repository/rsssource"
 	"github.com/jfxdev/gardarr/internal/services/rsssource"
+	"github.com/jfxdev/gardarr/internal/services/rsssource/reader"
 )
 
 func TestWriteErrorStatus(t *testing.T) {
@@ -25,7 +26,9 @@ func TestWriteErrorStatus(t *testing.T) {
 		{rsssource.ErrInvalidChoice, http.StatusUnprocessableEntity},
 		{repo.ErrRuleExists, http.StatusConflict},
 		{rsssource.ErrSourceDisabled, http.StatusConflict},
-		{errors.New("RSS reader returned status 500"), http.StatusBadGateway},
+		{fmt.Errorf("%w \"abc\"", reader.ErrInvalidItemID), http.StatusUnprocessableEntity},
+		{fmt.Errorf("wrapped: %w", reader.ErrUnavailable), http.StatusBadGateway},
+		{errors.New("database is locked"), http.StatusInternalServerError},
 	}
 	for _, tt := range tests {
 		recorder := httptest.NewRecorder()

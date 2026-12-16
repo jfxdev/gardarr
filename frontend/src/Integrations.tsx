@@ -44,6 +44,11 @@ function getProviderStatusText(
 export default function IntegrationsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const integrationPages = new Map([['webhook', '/integrations/webhooks'], ['rss-sources', '/integrations/rss-sources']]);
+  const openIntegration = async (id: string) => {
+    const page = integrationPages.get(id);
+    if (page) await navigate(page);
+  };
   const [showEvents, setShowEvents] = useState(false);
   const eventHistory = useEventHistory('all', 10, showEvents);
   const [showTGDBConfig, setShowTGDBConfig] = useState(false);
@@ -416,8 +421,7 @@ export default function IntegrationsPage() {
                     className="w-full"
                     disabled={integration.id !== 'webhook' && integration.id !== 'rss-sources'}
                     onClick={() => {
-                      if (integration.id === 'webhook') { void navigate('/integrations/webhooks') }
-                      if (integration.id === 'rss-sources') { void navigate('/integrations/rss-sources') }
+                      void openIntegration(integration.id)
                     }}
                   >
                     {integration.id === 'webhook' || integration.id === 'rss-sources'

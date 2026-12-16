@@ -159,7 +159,7 @@ func newCandidate(magnet, anchor, context, fallback string) (Candidate, bool) {
 	}
 	context = trimLabel(context)
 	fallback = trimLabel(fallback)
-	candidate := Candidate{InfoHash: infoHash, MagnetURI: magnet}
+	candidate := Candidate{InfoHash: infoHash, MagnetURI: canonicalMagnet(magnet)}
 	switch {
 	case dn != "":
 		candidate.Label, candidate.LabelSource = dn, LabelSourceDN
@@ -174,6 +174,24 @@ func newCandidate(magnet, anchor, context, fallback string) (Candidate, bool) {
 	candidate.MatchText = strings.TrimSpace(strings.Join([]string{dn, anchor, context, fallback}, " "))
 	candidate.Quality = releaseparse.Parse(candidate.MatchText)
 	return candidate, true
+}
+
+// canonicalMagnet lowercases the "xt" keys of a magnet's query, since the
+// worker's magnet parser reads only "xt". Values (display name, trackers)
+// are kept as they are.
+func canonicalMagnet(magnet string) string {
+	prefix, query, found := strings.Cut(magnet, "?")
+	if !found {
+		return magnet
+	}
+	pairs := strings.Split(query, "&")
+	for i, pair := range pairs {
+		key, value, hasValue := strings.Cut(pair, "=")
+		if key != "xt" && strings.EqualFold(key, "xt") && hasValue {
+			pairs[i] = "xt=" + value
+		}
+	}
+	return prefix + "?" + strings.Join(pairs, "&")
 }
 
 // parseMagnet returns the normalised info-hash and display name of a

@@ -16,6 +16,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/middlewares"
 	repo "github.com/jfxdev/gardarr/internal/repository/rsssource"
 	"github.com/jfxdev/gardarr/internal/services/rsssource"
+	"github.com/jfxdev/gardarr/internal/services/rsssource/reader"
 )
 
 const validationFailed = "Validation failed"
@@ -135,15 +136,19 @@ func grabResponse(value *entities.RSSSourceGrab) gin.H {
 
 // writeError maps service errors to HTTP statuses. Errors from the reader
 // itself are a bad gateway: Gardarr is fine, the reader is not.
+// writeError maps service errors to HTTP statuses: 502 only for failures of
+// the RSS reader, and 500 for Gardarr's own failures (database, secrets).
 func writeError(c *gin.Context, err error) {
-	status := http.StatusBadGateway
+	status := http.StatusInternalServerError
 	switch {
 	case errors.Is(err, repo.ErrNotFound), errors.Is(err, repo.ErrRuleNotFound), errors.Is(err, rsssource.ErrItemNotFound):
 		status = http.StatusNotFound
-	case errors.Is(err, rsssource.ErrInvalidInput), errors.Is(err, rsssource.ErrInvalidChoice):
+	case errors.Is(err, rsssource.ErrInvalidInput), errors.Is(err, rsssource.ErrInvalidChoice), errors.Is(err, reader.ErrInvalidItemID):
 		status = http.StatusUnprocessableEntity
 	case errors.Is(err, repo.ErrRuleExists), errors.Is(err, rsssource.ErrSourceDisabled):
 		status = http.StatusConflict
+	case errors.Is(err, reader.ErrUnavailable):
+		status = http.StatusBadGateway
 	}
 	c.JSON(status, gin.H{"error": err.Error()})
 }

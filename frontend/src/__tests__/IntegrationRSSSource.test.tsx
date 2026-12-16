@@ -10,6 +10,14 @@ const { navigate, toast, listWorkers, listCategories } = vi.hoisted(() => ({
   navigate: vi.fn(), toast: { error: vi.fn(), success: vi.fn(), message: vi.fn() }, listWorkers: vi.fn(), listCategories: vi.fn(),
 }))
 
+// A stable t (react-i18next's real hook is stable too) that returns the
+// default text with its {{values}} filled in.
+function translate(key: string, fallback?: string, values?: Record<string, unknown>) {
+  const text = typeof fallback === 'string' ? fallback : key
+  return text.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => String(values?.[name] ?? ''))
+}
+
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: translate }) }))
 vi.mock('@/services/rssSources', () => ({ rssSourceService: service }))
 vi.mock('@/services/workers', () => ({ workerService: { listWorkers } }))
 vi.mock('@/services/categories', () => ({ categoryService: { listCategories } }))
@@ -125,6 +133,52 @@ describe('IntegrationRSSSourcePage', () => {
       expect(service.updateRule).toHaveBeenCalledWith('src-1', 'r1', expect.objectContaining({
         quality_profiles: ['2160p hevc', '1080p'], exclude_terms: ['cam', 'ts'], choice_mode: 'ask',
       }))
+    })
+  })
+
+  it('names the enabled switches for assistive technology', async () => {
+    render(<IntegrationRSSSourcePage />)
+    await screen.findByText('No RSS sources configured yet.')
+    fireEvent.click(screen.getByRole('button', { name: 'Add source' }))
+    expect(screen.getByRole('switch', { name: 'Enabled' })).toBeChecked()
+  })
+
+  it('reports a failed load and keeps the history shown', async () => {
+    service.list.mockResolvedValue({ data: [source] })
+    service.rules.mockResolvedValue({ error: 'Rules unavailable' })
+    render(<IntegrationRSSSourcePage />)
+    await screen.findByText('Home reader')
+    fireEvent.click(screen.getByRole('button', { name: 'Rules' }))
+    expect(await screen.findByText('Some release')).toBeInTheDocument()
+    await waitFor(() => { expect(toast.error).toHaveBeenCalledWith('Rules unavailable') })
+  })
+
+  it('loads older history items on demand', async () => {
+    service.list.mockResolvedValue({ data: [source] })
+    service.grabs
+      .mockResolvedValueOnce({ data: { items: [grab], total: 2 } })
+      .mockResolvedValueOnce({ data: { items: [{ ...grab, id: 'g3', item_id: 'item-3', title: 'Older release' }], total: 2 } })
+    render(<IntegrationRSSSourcePage />)
+    await screen.findByText('Home reader')
+    fireEvent.click(screen.getByRole('button', { name: 'Rules' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more (1 of 2)' }))
+    expect(await screen.findByText('Older release')).toBeInTheDocument()
+    expect(service.grabs).toHaveBeenLastCalledWith('src-1', 50, 1)
+    expect(screen.queryByRole('button', { name: /Load more/ })).not.toBeInTheDocument()
+  })
+
+  it('clears the category of a rule', async () => {
+    service.list.mockResolvedValue({ data: [source] })
+    render(<IntegrationRSSSourcePage />)
+    await screen.findByText('Home reader')
+    fireEvent.click(screen.getByRole('button', { name: 'Rules' }))
+    await screen.findByText('Releases')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[1])
+    fireEvent.click(screen.getByRole('button', { name: 'No category' }))
+    expect(screen.queryByRole('button', { name: 'No category' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => {
+      expect(service.updateRule).toHaveBeenCalledWith('src-1', 'r1', expect.objectContaining({ category: '' }))
     })
   })
 })

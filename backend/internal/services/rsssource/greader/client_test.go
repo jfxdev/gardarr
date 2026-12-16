@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -24,6 +25,10 @@ type fakeServer struct {
 	requests atomic.Int32
 	lastPath atomic.Value
 	lastForm atomic.Value
+	tokens   atomic.Int32
+	// noToken makes the reader lack reader/api/0/token; otherwise a POST
+	// must carry the action token, as Miniflux requires.
+	noToken atomic.Bool
 }
 
 func (f *fakeServer) handler(t *testing.T) http.Handler {
@@ -35,7 +40,22 @@ func (f *fakeServer) handler(t *testing.T) http.Handler {
 			return
 		}
 		n := f.logins.Add(1)
-		_, _ = fmt.Fprintf(w, "SID=x\nLSID=y\nAuth=token-%d\n", n)
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = w.Write([]byte("SID=x\nLSID=y\nAuth=token-" + strconv.Itoa(int(n)) + "\n"))
+	})
+	mux.HandleFunc("/api/greader.php/reader/api/0/token", func(w http.ResponseWriter, r *http.Request) {
+		auth, ok := strings.CutPrefix(r.Header.Get("Authorization"), "GoogleLogin auth=")
+		if f.noToken.Load() {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if !ok {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		f.tokens.Add(1)
+		w.Header().Set("Content-Type", "text/plain")
+		_, _ = w.Write([]byte("action-" + auth + "\n"))
 	})
 	mux.HandleFunc("/api/greader.php/reader/api/0/", func(w http.ResponseWriter, r *http.Request) {
 		n := f.requests.Add(1)
@@ -46,6 +66,11 @@ func (f *fakeServer) handler(t *testing.T) http.Handler {
 		f.lastPath.Store(r.URL.EscapedPath())
 		if err := r.ParseForm(); err == nil {
 			f.lastForm.Store(r.PostForm.Get("i"))
+		}
+		auth := strings.TrimPrefix(r.Header.Get("Authorization"), "GoogleLogin auth=")
+		if r.Method == http.MethodPost && !f.noToken.Load() && r.PostForm.Get("T") != "action-"+auth {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
 		}
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/tag/list"):
@@ -97,8 +122,40 @@ func TestListFeedsAndTest(t *testing.T) {
 
 func TestWrongPassword(t *testing.T) {
 	client, _ := newTestClient(t, "wrong")
-	if err := client.Test(context.Background()); !errors.Is(err, errUnauthorized) {
-		t.Fatalf("expected unauthorized, got %v", err)
+	err := client.Test(context.Background())
+	if !errors.Is(err, errUnauthorized) || !errors.Is(err, reader.ErrUnavailable) {
+		t.Fatalf("expected an unauthorized reader error, got %v", err)
+	}
+	if err.Error() != errUnauthorized.Error() {
+		t.Fatalf("the message must be kept, got %q", err.Error())
+	}
+}
+
+func TestPostCarriesActionToken(t *testing.T) {
+	client, fake := newTestClient(t, "api-pass")
+	for range 2 {
+		if _, err := client.GetItem(context.Background(), "1673055986570726"); err != nil {
+			t.Fatalf("GetItem: %v", err)
+		}
+	}
+	if fake.tokens.Load() != 1 {
+		t.Fatalf("the action token is read once per login, got %d reads", fake.tokens.Load())
+	}
+}
+
+func TestPostWithoutTokenEndpoint(t *testing.T) {
+	client, fake := newTestClient(t, "api-pass")
+	fake.noToken.Store(true)
+	if _, err := client.GetItem(context.Background(), "1673055986570726"); err != nil {
+		t.Fatalf("a reader without the token endpoint still serves POST: %v", err)
+	}
+}
+
+func TestGetItemRejectsInvalidID(t *testing.T) {
+	client, _ := newTestClient(t, "api-pass")
+	_, err := client.GetItem(context.Background(), "abc")
+	if !errors.Is(err, reader.ErrInvalidItemID) || errors.Is(err, reader.ErrUnavailable) {
+		t.Fatalf("expected ErrInvalidItemID, got %v", err)
 	}
 }
 
@@ -142,6 +199,9 @@ func TestGetItemAcceptsShortIDAndReloginsOnExpiredToken(t *testing.T) {
 	}
 	if fake.logins.Load() != 2 {
 		t.Fatalf("expected a second login after 401, got %d", fake.logins.Load())
+	}
+	if fake.tokens.Load() != 2 {
+		t.Fatalf("the new login needs a new action token, got %d reads", fake.tokens.Load())
 	}
 }
 

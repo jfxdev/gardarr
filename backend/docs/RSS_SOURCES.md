@@ -119,13 +119,16 @@ the candidates endpoint and the push trigger's `info_hash`.
 5. Label an item `gardarr` in FreshRSS (or in any Google Reader client).
 
 For Miniflux, enable the Google Reader API in its settings and use
-`https://<your-miniflux>` as the API URL.
+`https://<your-miniflux>` as the API URL. Gardarr sends the action token
+(`T`, from `reader/api/0/token`) with its POST requests, as Miniflux requires.
 
 ## API
 
-All endpoints need a session. API tokens (`gdr_…`) reach only the push trigger
-(write scope), the grab history and the item candidates (read scope); source credentials and rules
-stay session-only.
+All endpoints need a session. Of the RSS endpoints, API tokens (`gdr_…`) reach
+only the push trigger (write scope), the grab history and the item candidates
+(read scope); source credentials and rules stay session-only. A token keeps its
+scope on the rest of the API: a write token also reaches the write endpoints of
+workers, torrents, tags and categories.
 
 | Method | Path | Notes |
 |---|---|---|
@@ -164,6 +167,7 @@ Response `200`:
 ```
 
 Errors: `404` unknown source or item, `409` source disabled, `422` invalid
-`info_hash`, `502` the reader failed.
+`item_id` or `info_hash`, `502` the reader failed, `500` Gardarr failed (for
+example its database).
 
 See `examples/rss-sources/` for a minimal button for a custom reader UI.

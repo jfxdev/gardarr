@@ -2336,6 +2336,9 @@
     "excludes": "Never download (comma-separated)",
     "ask": "Always ask when there are several qualities",
     "askHelp": "The item waits in the history until you choose.",
-    "labelProfileHelp": "To choose while marking, label the item \"gardarr:<quality>\" in the reader, for example \"gardarr:1080p\"."
+    "labelProfileHelp": "To choose while marking, label the item in the reader with gardarr, a colon and the quality, for example \"gardarr:1080p\" or \"gardarr:2160p hevc\".",
+    "noCategory": "No category",
+    "loadMore": "Load more ({{shown}} of {{total}})",
+    "historyFailed": "Could not load more items."
   }
 }

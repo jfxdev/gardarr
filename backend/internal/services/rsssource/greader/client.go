@@ -22,6 +22,7 @@ import (
 
 const (
 	maxResponseSize = 10 << 20
+	maxTokenSize    = 4 << 10
 	longItemPrefix  = "tag:google.com,2005:reader/item/"
 	// DefaultTrigger is the label items are marked with to be downloaded.
 	DefaultTrigger = "user/-/label/gardarr"
@@ -45,6 +46,9 @@ type Client struct {
 
 	mu   sync.Mutex
 	auth string
+	// token is the action token ("T") of auth. Some readers, for example
+	// Miniflux, authenticate POST requests by it rather than by the header.
+	token string
 }
 
 // New builds a client. httpClient may be nil.
@@ -62,7 +66,7 @@ func New(cfg reader.Config, httpClient *http.Client) (*Client, error) {
 
 func (c *Client) Test(ctx context.Context) error {
 	c.mu.Lock()
-	c.auth = ""
+	c.auth, c.token = "", ""
 	c.mu.Unlock()
 	_, err := c.ListFeeds(ctx)
 	return err
@@ -192,19 +196,19 @@ func (c *Client) GetItem(ctx context.Context, itemID string) (*reader.Item, erro
 func NormalizeItemID(itemID string) (string, error) {
 	id := strings.TrimSpace(itemID)
 	if id == "" {
-		return "", errors.New("item ID is required")
+		return "", fmt.Errorf("%w: item ID is required", reader.ErrInvalidItemID)
 	}
 	if strings.HasPrefix(id, longItemPrefix) {
 		hex := strings.ToLower(strings.TrimPrefix(id, longItemPrefix))
 		value, err := strconv.ParseUint(hex, 16, 64)
 		if err != nil {
-			return "", fmt.Errorf("invalid item ID %q", itemID)
+			return "", fmt.Errorf("%w %q", reader.ErrInvalidItemID, itemID)
 		}
 		return fmt.Sprintf("%s%016x", longItemPrefix, value), nil
 	}
 	value, err := strconv.ParseUint(id, 10, 64)
 	if err != nil {
-		return "", fmt.Errorf("invalid item ID %q", itemID)
+		return "", fmt.Errorf("%w %q", reader.ErrInvalidItemID, itemID)
 	}
 	return fmt.Sprintf("%s%016x", longItemPrefix, value), nil
 }
@@ -283,27 +287,108 @@ func (c *Client) login(ctx context.Context) (string, error) {
 func (c *Client) invalidate(auth string) {
 	c.mu.Lock()
 	if c.auth == auth {
-		c.auth = ""
+		c.auth, c.token = "", ""
 	}
 	c.mu.Unlock()
 }
 
+// actionToken returns the action token of auth, read once from
+// reader/api/0/token. A reader without that endpoint gets no token: POST
+// requests then rely on the Authorization header alone.
+func (c *Client) actionToken(ctx context.Context, auth string) (string, error) {
+	c.mu.Lock()
+	if c.auth == auth && c.token != "" {
+		token := c.token
+		c.mu.Unlock()
+		return token, nil
+	}
+	c.mu.Unlock()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/reader/api/0/token", nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Authorization", "GoogleLogin auth="+auth)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("RSS reader request failed: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized {
+		return "", errUnauthorized
+	}
+	if resp.StatusCode != http.StatusOK {
+		return "", nil
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxTokenSize))
+	if err != nil {
+		return "", err
+	}
+	token := strings.TrimSpace(string(data))
+	c.mu.Lock()
+	if c.auth == auth {
+		c.token = token
+	}
+	c.mu.Unlock()
+	return token, nil
+}
+
 // do calls an API path and decodes JSON into out, logging in again once when
-// the stored token expired.
+// the stored token expired. A POST also carries the action token, as the
+// field "T". Every failure is marked reader.ErrUnavailable, except
+// reader.ErrItemNotFound.
 func (c *Client) do(ctx context.Context, method, path string, query, form url.Values, out interface{}) error {
 	for attempt := 0; attempt < 2; attempt++ {
-		auth, err := c.login(ctx)
-		if err != nil {
-			return err
-		}
-		status, err := c.request(ctx, method, path, query, form, auth, out)
+		status, err := c.attempt(ctx, method, path, query, form, out)
 		if status == http.StatusUnauthorized && attempt == 0 {
-			c.invalidate(auth)
 			continue
 		}
+		return unavailable(err)
+	}
+	return unavailable(errUnauthorized)
+}
+
+func (c *Client) attempt(ctx context.Context, method, path string, query, form url.Values, out interface{}) (int, error) {
+	auth, err := c.login(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if method == http.MethodPost {
+		token, err := c.actionToken(ctx, auth)
+		if errors.Is(err, errUnauthorized) {
+			c.invalidate(auth)
+			return http.StatusUnauthorized, err
+		}
+		if err != nil {
+			return 0, err
+		}
+		if token != "" {
+			withToken := url.Values{"T": {token}}
+			for key, values := range form {
+				withToken[key] = values
+			}
+			form = withToken
+		}
+	}
+	status, err := c.request(ctx, method, path, query, form, auth, out)
+	if status == http.StatusUnauthorized {
+		c.invalidate(auth)
+	}
+	return status, err
+}
+
+// unavailableError marks a reader failure without changing its message.
+type unavailableError struct{ err error }
+
+func (e unavailableError) Error() string        { return e.err.Error() }
+func (e unavailableError) Unwrap() error        { return e.err }
+func (e unavailableError) Is(target error) bool { return target == reader.ErrUnavailable }
+
+func unavailable(err error) error {
+	if err == nil || errors.Is(err, reader.ErrItemNotFound) {
 		return err
 	}
-	return errUnauthorized
+	return unavailableError{err: err}
 }
 
 func (c *Client) request(ctx context.Context, method, path string, query, form url.Values, auth string, out interface{}) (int, error) {

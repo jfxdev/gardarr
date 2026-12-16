@@ -2392,6 +2392,9 @@
     "excludes": "Nunca baixar (separado por vírgula)",
     "ask": "Sempre perguntar quando houver várias qualidades",
     "askHelp": "O item espera no histórico até você escolher.",
-    "labelProfileHelp": "Para escolher na hora de marcar, use a etiqueta \"gardarr:<qualidade>\" no leitor, por exemplo \"gardarr:1080p\"."
+    "labelProfileHelp": "Para escolher na hora de marcar, use no leitor a etiqueta gardarr, dois-pontos e a qualidade, por exemplo \"gardarr:1080p\" ou \"gardarr:2160p hevc\".",
+    "noCategory": "Sem categoria",
+    "loadMore": "Carregar mais ({{shown}} de {{total}})",
+    "historyFailed": "Não foi possível carregar mais itens."
   }
 }

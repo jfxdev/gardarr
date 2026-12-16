@@ -209,11 +209,18 @@ func (r *Repository) DeleteRule(ctx context.Context, sourceID, ruleID uuid.UUID)
 	return nil
 }
 
+// StaleClaimAfter is how long a claim may stay in processing before it is
+// taken as abandoned (the process stopped mid-attempt) and claimed again.
+// A claim refreshes created_at, so a live attempt never looks stale.
+const StaleClaimAfter = 15 * time.Minute
+
 // ClaimGrab atomically reserves an item for processing with one selector. It
 // returns false when the item was already processed with that selector; with
-// retry, an attempt that ended in a retryable status is claimed again.
+// retry, an attempt that ended in a retryable status is claimed again. An
+// abandoned claim is always claimed again.
 func (r *Repository) ClaimGrab(ctx context.Context, sourceID uuid.UUID, itemID, selector, trigger string, retry bool) (bool, error) {
-	row := models.RSSSourceGrab{SourceUUID: sourceID, ItemID: itemID, Selector: selector, Status: grabStatusProcessing, Trigger: trigger, CreatedAt: time.Now().UTC()}
+	now := time.Now().UTC()
+	row := models.RSSSourceGrab{SourceUUID: sourceID, ItemID: itemID, Selector: selector, Status: grabStatusProcessing, Trigger: trigger, CreatedAt: now}
 	result := r.db.DB.WithContext(ctx).Clauses(clause.OnConflict{DoNothing: true}).Create(&row)
 	if result.Error != nil {
 		return false, result.Error
@@ -221,12 +228,13 @@ func (r *Repository) ClaimGrab(ctx context.Context, sourceID uuid.UUID, itemID, 
 	if result.RowsAffected == 1 {
 		return true, nil
 	}
-	if !retry {
-		return false, nil
+	reclaim := r.db.DB.Where("status = ? AND created_at < ?", grabStatusProcessing, now.Add(-StaleClaimAfter))
+	if retry {
+		reclaim = reclaim.Or("status IN ?", retryableGrabStatuses)
 	}
 	result = r.db.DB.WithContext(ctx).Model(&models.RSSSourceGrab{}).
-		Where(itemSelectorCondition+" AND status IN ?", sourceID, itemID, selector, retryableGrabStatuses).
-		Updates(map[string]interface{}{"status": grabStatusProcessing, "error": "", "trigger": trigger, "created_at": time.Now().UTC()})
+		Where(itemSelectorCondition, sourceID, itemID, selector).Where(reclaim).
+		Updates(map[string]interface{}{"status": grabStatusProcessing, "error": "", "trigger": trigger, "created_at": now})
 	if result.Error != nil {
 		return false, result.Error
 	}
@@ -282,7 +290,7 @@ func (r *Repository) SentInfoHash(ctx context.Context, sourceID uuid.UUID, infoH
 }
 
 // KnownItemIDs returns which of itemIDs already have a grab record with the
-// given selector.
+// given selector. An abandoned claim does not count, so polling retries it.
 func (r *Repository) KnownItemIDs(ctx context.Context, sourceID uuid.UUID, itemIDs []string, selector string) (map[string]bool, error) {
 	known := make(map[string]bool, len(itemIDs))
 	if len(itemIDs) == 0 {
@@ -290,7 +298,8 @@ func (r *Repository) KnownItemIDs(ctx context.Context, sourceID uuid.UUID, itemI
 	}
 	var ids []string
 	if err := r.db.DB.WithContext(ctx).Model(&models.RSSSourceGrab{}).
-		Where("source_uuid = ? AND selector = ? AND item_id IN ?", sourceID, selector, itemIDs).Pluck("item_id", &ids).Error; err != nil {
+		Where("source_uuid = ? AND selector = ? AND item_id IN ?", sourceID, selector, itemIDs).
+		Where("NOT (status = ? AND created_at < ?)", grabStatusProcessing, time.Now().UTC().Add(-StaleClaimAfter)).Pluck("item_id", &ids).Error; err != nil {
 		return nil, err
 	}
 	for _, id := range ids {

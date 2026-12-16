@@ -76,9 +76,20 @@ type fakeTasks struct {
 	calls []schemas.TaskCreateSchema
 	ids   []string
 	err   error
+	// existing is returned, as already in the worker, instead of a new task.
+	existing *entities.Task
+	// beforeCreate runs at the start of CreateWorkerTask.
+	beforeCreate func(ctx context.Context) error
+	tagCalls     []schemas.TaskSetTagsSchema
+	tagErr       error
 }
 
-func (f *fakeTasks) CreateWorkerTask(_ context.Context, id string, schema schemas.TaskCreateSchema) (*entities.Task, error) {
+func (f *fakeTasks) CreateWorkerTask(ctx context.Context, id string, schema schemas.TaskCreateSchema) (*entities.Task, error) {
+	if f.beforeCreate != nil {
+		if err := f.beforeCreate(ctx); err != nil {
+			return nil, err
+		}
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
@@ -86,7 +97,25 @@ func (f *fakeTasks) CreateWorkerTask(_ context.Context, id string, schema schema
 	}
 	f.calls = append(f.calls, schema)
 	f.ids = append(f.ids, id)
-	return &entities.Task{}, nil
+	if f.existing != nil {
+		task := *f.existing
+		task.WasCreated = false
+		return &task, nil
+	}
+	return &entities.Task{WasCreated: true, Tags: schema.Tags}, nil
+}
+
+func (f *fakeTasks) SetWorkerTaskTags(_ context.Context, _, taskID string, schema schemas.TaskSetTagsSchema) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.tagCalls = append(f.tagCalls, schema)
+	if f.tagErr != nil {
+		return nil, f.tagErr
+	}
+	if f.existing != nil && f.existing.Hash == taskID {
+		f.existing.Tags = append([]string(nil), schema.Tags...)
+	}
+	return schema.Tags, nil
 }
 
 func (f *fakeTasks) count() int {
