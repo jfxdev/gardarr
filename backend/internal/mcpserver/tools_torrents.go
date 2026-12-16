@@ -224,7 +224,7 @@ func registerTorrentTools(r *registry) {
 
 	addTool(r, accessRead, &mcp.Tool{
 		Name:        "list_torrent_trackers",
-		Description: "List the trackers of a torrent and their status.",
+		Description: "List the trackers of a torrent ordered by tier, with url, status_label, seeds, peers, leeches, downloads and the tracker's message. Counts of -1 are unknown. Entries with system=true are DHT, PeX and LSD, not trackers.",
 	}, func(ctx context.Context, in torrentRef) (any, error) {
 		trackers, err := workers.ListWorkerTaskTrackers(ctx, in.WorkerID, in.Hash)
 		if err != nil {
@@ -232,6 +232,8 @@ func registerTorrentTools(r *registry) {
 		}
 		return map[string]any{"trackers": mappers.ToTaskTrackersResponse(trackers)}, nil
 	})
+
+	registerTrackerTools(r)
 
 	addTool(r, accessRead, &mcp.Tool{
 		Name:        "list_torrent_peers",

@@ -1714,13 +1714,23 @@
       "peers": "Peers",
       "leeches": "Leeches",
       "status": {
-        "0": "Disabled",
-        "1": "Not contacted",
-        "2": "Working",
-        "3": "Updating",
-        "4": "Not working",
+        "disabled": "Disabled",
+        "not_contacted": "Not contacted",
+        "working": "Working",
+        "updating": "Updating",
+        "not_working": "Not working",
+        "tracker_error": "Tracker error",
+        "unreachable": "Unreachable",
         "unknown": "Unknown"
-      }
+      },
+      "url": "Tracker URL",
+      "statusColumn": "Status",
+      "downloaded": "Downloaded",
+      "actions": "Actions",
+      "save": "Save",
+      "lastRemoveTitle": "Remove the only tracker?",
+      "lastEditTitle": "Change the only tracker?",
+      "lastWarning": "Without a working tracker, peers can only be found through DHT, PeX and LSD, which private torrents do not use."
     },
     "peers": {
       "title": "Peers",

@@ -70,8 +70,13 @@ type TaskFileResponse struct {
 }
 
 type TaskTrackerResponse struct {
-	URL           string `json:"url"`
-	Status        int    `json:"status"`
+	URL    string `json:"url"`
+	Status int    `json:"status"`
+	// StatusLabel is the readable form of Status, a stable key clients translate.
+	StatusLabel string `json:"status_label"`
+	// System marks qBittorrent's DHT, PeX and LSD entries, which are not
+	// trackers and cannot be edited or removed.
+	System        bool   `json:"system"`
 	Tier          int    `json:"tier"`
 	NumPeers      int    `json:"num_peers"`
 	NumSeeds      int    `json:"num_seeds"`
