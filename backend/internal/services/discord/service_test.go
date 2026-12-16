@@ -16,6 +16,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/infra/database"
 	"github.com/jfxdev/gardarr/internal/models"
 	cryptoService "github.com/jfxdev/gardarr/internal/services/crypto"
+	"gorm.io/gorm"
 )
 
 const discordTestKey = "MTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTI="
@@ -34,6 +35,12 @@ func (f fakeLanguage) GetSettings(context.Context) (*entities.Settings, error) {
 
 func testDiscordService(t *testing.T) (*Service, context.Context, context.CancelFunc) {
 	t.Helper()
+	service, _, ctx, cancel := testDiscordServiceWithDB(t)
+	return service, ctx, cancel
+}
+
+func testDiscordServiceWithDB(t *testing.T) (*Service, *database.Database, context.Context, context.CancelFunc) {
+	t.Helper()
 	t.Setenv("ENCRYPTION_KEY", discordTestKey)
 	crypto, err := cryptoService.NewCryptoService()
 	if err != nil {
@@ -44,7 +51,7 @@ func testDiscordService(t *testing.T) (*Service, context.Context, context.Cancel
 	service := NewService(make(chan *entities.Event), db, crypto, fakeLanguage{code: "pt-BR"})
 	service.backoff = time.Millisecond
 	service.maxRetries = 2
-	return service, ctx, cancel
+	return service, db, ctx, cancel
 }
 
 func TestValidateWebhookURL(t *testing.T) {
@@ -255,7 +262,7 @@ func TestFiltersAndFormattingCoverTorrentAndGlobalEvents(t *testing.T) {
 }
 
 func TestStartDispatchesToReloadedDestinationAndTestDelivers(t *testing.T) {
-	service, ctx, cancel := testDiscordService(t)
+	service, db, ctx, cancel := testDiscordServiceWithDB(t)
 	defer cancel()
 	events := make(chan *entities.Event, 1)
 	service.eventChan = events
@@ -269,17 +276,31 @@ func TestStartDispatchesToReloadedDestinationAndTestDelivers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create destination: %v", err)
 	}
+	// Delivery is asynchronous, so wait for the history insert itself instead
+	// of polling against a short deadline.
+	saved := make(chan error, 1)
+	if err := db.DB.Callback().Create().After("gorm:commit_or_rollback_transaction").Register("test:history_saved", func(tx *gorm.DB) {
+		if tx.Statement.Table != "discord_delivery_history" {
+			return
+		}
+		select {
+		case saved <- tx.Error:
+		default:
+		}
+	}); err != nil {
+		t.Fatalf("register history callback: %v", err)
+	}
 	service.Start(ctx)
 	events <- &entities.Event{UUID: uuid.New(), Type: constants.EventTypeTorrentCompleted, NewValue: "UPLOADING", Metadata: map[string]interface{}{"name": "Alpha"}, CreatedAt: time.Now()}
-	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) {
-		history, total, historyErr := service.History(ctx, integration.UUID, 10, 0)
-		if historyErr == nil && total == 1 && history[0].EventType == constants.EventTypeTorrentCompleted {
-			break
+	select {
+	case err := <-saved:
+		if err != nil {
+			t.Fatalf("save dispatch history: %v", err)
 		}
-		time.Sleep(10 * time.Millisecond)
+	case <-time.After(30 * time.Second):
+		t.Fatal("dispatched event was never recorded in the history")
 	}
-	if history, total, err := service.History(ctx, integration.UUID, 10, 0); err != nil || total != 1 || history[0].StatusCode != http.StatusNoContent {
+	if history, total, err := service.History(ctx, integration.UUID, 10, 0); err != nil || total != 1 || history[0].EventType != constants.EventTypeTorrentCompleted || history[0].StatusCode != http.StatusNoContent {
 		t.Fatalf("dispatch history: %#v total=%d err=%v", history, total, err)
 	}
 	if err := service.Test(ctx, integration.UUID); err != nil {
