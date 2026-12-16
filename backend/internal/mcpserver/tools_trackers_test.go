@@ -104,6 +104,8 @@ func TestTrackerTools(t *testing.T) {
 		{name: "edit", tool: "edit_torrent_tracker", args: with(map[string]any{"orig_url": trackerOne, "new_url": trackerNew}), want: []string{trackerNew, trackerTwo}},
 		{name: "remove with one unknown", tool: "remove_torrent_trackers", args: with(map[string]any{"urls": []string{trackerTwo, trackerOne}}), wantErr: "no tracker"},
 		{name: "remove invalid", tool: "remove_torrent_trackers", args: with(map[string]any{"urls": []string{"** [DHT] **"}}), wantErr: "url"},
+		{name: "add to every torrent", tool: "add_torrent_trackers", args: with(map[string]any{"hash": "all", "urls": []string{trackerOne}}), wantErr: "single torrent"},
+		{name: "add to two torrents", tool: "add_torrent_trackers", args: with(map[string]any{"hash": fixtureHash + "|" + fixtureHash, "urls": []string{trackerOne}}), wantErr: "single torrent"},
 		{name: "remove all", tool: "remove_torrent_trackers", args: with(map[string]any{"urls": []string{trackerNew, trackerTwo}}), want: []string{}},
 	}
 	for _, step := range steps {
