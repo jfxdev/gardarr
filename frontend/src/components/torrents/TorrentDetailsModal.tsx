@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { ArrowLeft, X } from "lucide-react";
+import { ArrowLeft, ChevronsRight, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -95,9 +95,10 @@ export function TorrentDetailsModal({
         <div
           aria-hidden="true"
           data-testid="swipe-dismiss-indicator"
-          className="pointer-events-none absolute top-1/2 left-3 z-20 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border bg-background/90 text-muted-foreground opacity-0 shadow-lg transition-[opacity,scale,background-color,color] duration-150 group-data-[swipe-state]/sheet:opacity-100 group-data-[swipe-state=armed]/sheet:scale-110 group-data-[swipe-state=armed]/sheet:border-primary group-data-[swipe-state=armed]/sheet:bg-primary group-data-[swipe-state=armed]/sheet:text-primary-foreground"
+          className="pointer-events-none absolute top-1/2 left-3 z-20 flex size-11 -translate-y-1/2 items-center justify-center rounded-lg border bg-background/90 text-muted-foreground opacity-0 shadow-lg backdrop-blur-sm transition-[opacity,background-color,border-color,color] duration-150 group-data-[swipe-state]/sheet:opacity-100 group-data-[swipe-state=armed]/sheet:border-primary group-data-[swipe-state=armed]/sheet:bg-primary group-data-[swipe-state=armed]/sheet:text-primary-foreground"
         >
-          <X className="size-5" />
+          <ChevronsRight className="size-5 group-data-[swipe-state=armed]/sheet:hidden" />
+          <X className="hidden size-5 group-data-[swipe-state=armed]/sheet:block" />
         </div>
         <header className="relative isolate shrink-0 overflow-hidden border-b px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:px-5">
           {artwork && (
