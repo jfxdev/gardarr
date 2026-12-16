@@ -7,15 +7,22 @@ import type { CSSProperties } from "react";
 const STORAGE_KEY = "gardarr_viewport_debug";
 const CHANGE_EVENT = "gardarr:viewport-debug";
 
+// Same-page source of truth; localStorage only carries it across reloads and can be unavailable.
+let enabledSnapshot: boolean | null = null;
+
 export function isViewportDebugEnabled(): boolean {
-  try {
-    return window.localStorage.getItem(STORAGE_KEY) === "1";
-  } catch {
-    return false;
+  if (enabledSnapshot === null) {
+    try {
+      enabledSnapshot = window.localStorage.getItem(STORAGE_KEY) === "1";
+    } catch {
+      enabledSnapshot = false;
+    }
   }
+  return enabledSnapshot;
 }
 
 export function setViewportDebugEnabled(enabled: boolean): void {
+  enabledSnapshot = enabled;
   try {
     if (enabled) {
       window.localStorage.setItem(STORAGE_KEY, "1");
@@ -23,7 +30,7 @@ export function setViewportDebugEnabled(enabled: boolean): void {
       window.localStorage.removeItem(STORAGE_KEY);
     }
   } catch {
-    // Storage can be unavailable (private mode); the event still updates this page.
+    // Storage can be unavailable (private mode); the snapshot keeps this page consistent.
   }
   window.dispatchEvent(new CustomEvent<boolean>(CHANGE_EVENT, { detail: enabled }));
 }
@@ -69,7 +76,7 @@ function rectOf(element: Element | null): string {
   return `top ${px(rect.top)} h ${px(rect.height)} bottom ${px(rect.bottom)}`;
 }
 
-export function collectViewportMetrics(stripes: Map<string, HTMLElement>, insetProbe: HTMLElement | null): Metrics {
+export function collectViewportMetrics(stripes: Map<string, Element>, insetProbe: Element | null): Metrics {
   const viewport = window.visualViewport;
   const insets = insetProbe ? window.getComputedStyle(insetProbe) : null;
   const standalone = (navigator as Navigator & { standalone?: boolean }).standalone;
@@ -105,4 +112,17 @@ export function collectViewportMetrics(stripes: Map<string, HTMLElement>, insetP
 
 export function formatMetrics(metrics: Metrics): string {
   return metrics.map(([label, value]) => `${label}: ${value}`).join("\n");
+}
+
+/** Copies text, or returns false when the Clipboard API is missing (insecure origin) or refuses. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    if (typeof navigator.clipboard?.writeText !== "function") {
+      return false;
+    }
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
 }

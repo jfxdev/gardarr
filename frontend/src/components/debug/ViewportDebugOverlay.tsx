@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   CANVAS_COLOR,
   collectViewportMetrics,
+  copyText,
   formatMetrics,
   isViewportDebugEnabled,
   setViewportDebugEnabled,
@@ -14,8 +15,8 @@ import {
 export function ViewportDebugOverlay() {
   const [enabled, setEnabled] = useState(isViewportDebugEnabled);
   const [metrics, setMetrics] = useState<Metrics>([]);
-  const [copied, setCopied] = useState(false);
-  const stripesRef = useRef(new Map<string, HTMLElement>());
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const stripesRef = useRef(new Map<string, Element>());
   const insetProbeRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -57,7 +58,7 @@ export function ViewportDebugOverlay() {
   if (!enabled) return null;
 
   const copy = () => {
-    void navigator.clipboard.writeText(formatMetrics(metrics)).then(() => { setCopied(true); }, () => { setCopied(false); });
+    void copyText(formatMetrics(metrics)).then((ok) => { setCopyStatus(ok ? "copied" : "failed"); });
   };
 
   return (
@@ -93,7 +94,7 @@ export function ViewportDebugOverlay() {
       <div aria-hidden="true" className="fixed inset-x-0 h-0.5 bg-blue-500" style={{ bottom: "env(safe-area-inset-bottom)" }} />
 
       <div className="pointer-events-auto fixed top-1/2 left-2 max-w-[calc(100vw-6rem)] -translate-y-1/2 rounded-md border border-white/30 bg-black/85 p-2 font-mono text-[11px] leading-4 text-white shadow-lg">
-        <dl className="space-y-0.5">
+        <dl className="space-y-0.5 select-text">
           {metrics.map(([label, value]) => (
             <div key={label} className="flex gap-2">
               <dt className="shrink-0 text-white/60">{label}</dt>
@@ -103,12 +104,15 @@ export function ViewportDebugOverlay() {
         </dl>
         <div className="mt-2 flex gap-2">
           <button type="button" className="rounded border border-white/40 px-2 py-1" onClick={copy}>
-            {copied ? "Copied" : "Copy"}
+            {copyStatus === "copied" ? "Copied" : "Copy"}
           </button>
           <button type="button" className="rounded border border-white/40 px-2 py-1" onClick={() => { setViewportDebugEnabled(false); }}>
             Close
           </button>
         </div>
+        {copyStatus === "failed" && (
+          <p role="status" className="mt-1 text-amber-300">Clipboard unavailable here: take a screenshot or select the text.</p>
+        )}
       </div>
     </div>
   );
