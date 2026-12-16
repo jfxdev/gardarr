@@ -416,6 +416,10 @@
     "UTC": "Coordinated Universal Time (UTC)"
   },
   "about": {
+    "viewportDebug": {
+      "show": "Show viewport diagnostics",
+      "hide": "Hide viewport diagnostics"
+    },
     "title": "About",
     "subtitle": "Information about the Gardarr project",
     "tagline": "Lightweight open-source tool for qBittorrent management and analytics",
