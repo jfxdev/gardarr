@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { ArrowLeft, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,7 @@ import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/she
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { DeleteTorrentModal } from "@/components/DeleteTorrentModal";
 import { cn } from "@/lib/utils";
+import { useSwipeToDismiss } from "@/hooks/useSwipeToDismiss";
 import type { Task, TaskMetadata } from "@/types/torrent";
 import type { Category } from "@/types/category";
 import type { QueuePriorityAction } from "@/services/torrents";
@@ -51,6 +52,11 @@ export function TorrentDetailsModal({
   const [failedArtwork, setFailedArtwork] = useState<string[]>([]);
   const { t } = useTranslation();
   const contentRef = useRef<HTMLDivElement>(null);
+  const swipeRef = useSwipeToDismiss<HTMLDivElement>({ enabled: isOpen, onDismiss: onClose });
+  const setContentRef = useCallback((node: HTMLDivElement | null) => {
+    contentRef.current = node;
+    swipeRef(node);
+  }, [swipeRef]);
 
   if (!torrent) return null;
 
@@ -70,7 +76,7 @@ export function TorrentDetailsModal({
   return (
     <Sheet open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
       <SheetContent
-        ref={contentRef}
+        ref={setContentRef}
         data-torrent-details-dialog
         hideClose
         aria-describedby={undefined}
@@ -83,8 +89,16 @@ export function TorrentDetailsModal({
           event.preventDefault();
           onRestoreFocus();
         }}
-        className="h-[100dvh] w-full gap-0 overflow-hidden border-l-0 outline-none sm:max-w-none md:w-[40rem] md:border-l"
+        className="group/sheet h-[100dvh] w-full touch-pan-y gap-0 overflow-hidden border-l-0 outline-none data-[swipe-state]:rounded-l-2xl data-[swipe-state]:shadow-2xl sm:max-w-none md:w-[40rem] md:border-l"
       >
+        {/* Swipe feedback: on the sheet's leading edge, the part that stays on screen while it is dragged right. */}
+        <div
+          aria-hidden="true"
+          data-testid="swipe-dismiss-indicator"
+          className="pointer-events-none absolute top-1/2 left-3 z-20 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border bg-background/90 text-muted-foreground opacity-0 shadow-lg transition-[opacity,scale,background-color,color] duration-150 group-data-[swipe-state]/sheet:opacity-100 group-data-[swipe-state=armed]/sheet:scale-110 group-data-[swipe-state=armed]/sheet:border-primary group-data-[swipe-state=armed]/sheet:bg-primary group-data-[swipe-state=armed]/sheet:text-primary-foreground"
+        >
+          <X className="size-5" />
+        </div>
         <header className="relative isolate shrink-0 overflow-hidden border-b px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:px-5">
           {artwork && (
             <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[clamp(8rem,27dvh,15rem)]">
