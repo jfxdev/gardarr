@@ -416,6 +416,10 @@
     "UTC": "Tempo Universal Coordenado (UTC)"
   },
   "about": {
+    "viewportDebug": {
+      "show": "Mostrar diagnóstico de tela",
+      "hide": "Ocultar diagnóstico de tela"
+    },
     "title": "Sobre",
     "subtitle": "Informações sobre o projeto Gardarr",
     "tagline": "Ferramenta de código aberto, leve e otimizada para gerenciamento e análise do qBittorrent",

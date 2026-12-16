@@ -11,6 +11,7 @@ import InitialSetupPage from './InitialSetup'
 import { Toaster } from './components/ui/sonner'
 import { UpdatePrompt } from './components/pwa/UpdatePrompt'
 import { InstallPrompt } from './components/pwa/InstallPrompt'
+import { ViewportDebugOverlay } from './components/debug/ViewportDebugOverlay'
 
 // Lazy chunk URLs are content-hashed, so they change whenever Vite re-optimizes
 // deps in dev or a new build is deployed. A tab that loaded the old index then
@@ -98,6 +99,7 @@ function App() {
             <Toaster richColors />
             <UpdatePrompt />
             <InstallPrompt />
+            <ViewportDebugOverlay />
             <Suspense fallback={<RouteFallback />}>
               <Routes>
                 <Route path="/login" element={<LoginPage />} />

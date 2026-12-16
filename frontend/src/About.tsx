@@ -1,10 +1,11 @@
 import { useTranslation } from "react-i18next";
 import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
-import { ExternalLink, Github, Loader2, Heart, Book } from "lucide-react";
+import { ExternalLink, Github, Loader2, Heart, Book, Ruler } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { versionService } from "@/services/version";
 import { BrandWordmark } from "@/components/BrandWordmark";
+import { isViewportDebugEnabled, setViewportDebugEnabled, subscribeViewportDebug } from "@/lib/viewportDebug";
 
 export default function AboutPage() {
   const { t, ready } = useTranslation();
@@ -12,6 +13,9 @@ export default function AboutPage() {
   const [commit, setCommit] = useState<string>("unknown");
   const [date, setDate] = useState<string>("unknown");
   const [loadingVersion, setLoadingVersion] = useState(true);
+  const [viewportDebug, setViewportDebug] = useState(isViewportDebugEnabled);
+
+  useEffect(() => subscribeViewportDebug(setViewportDebug), []);
 
   useEffect(() => {
     if (!ready) return;
@@ -149,6 +153,16 @@ export default function AboutPage() {
           <div className="pt-2 space-y-5 w-full">
             <p className="text-sm text-muted-foreground">{t("about.thanks")}</p>
           </div>
+
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground"
+            onClick={() => { setViewportDebugEnabled(!viewportDebug); }}
+          >
+            <Ruler className="h-4 w-4" />
+            {t(viewportDebug ? "about.viewportDebug.hide" : "about.viewportDebug.show")}
+          </Button>
 
         </div>
       </Card>
