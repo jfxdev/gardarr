@@ -1,6 +1,10 @@
 package mappers
 
 import (
+	"cmp"
+	"slices"
+	"strings"
+
 	"github.com/google/uuid"
 	"github.com/jfxdev/gardarr/internal/entities"
 	"github.com/jfxdev/gardarr/internal/models"
@@ -151,10 +155,34 @@ func ToTaskFilesResponse(files []*entities.TaskFile) []models.TaskFileResponse {
 	return response
 }
 
+// trackerStatusLabels names the status codes of qBittorrent's torrents/trackers.
+var trackerStatusLabels = map[int]string{
+	0: "disabled",
+	1: "not_contacted",
+	2: "working",
+	3: "updating",
+	4: "not_working",
+	5: "tracker_error",
+	6: "unreachable",
+}
+
+// systemTrackerPrefix starts the pseudo-URLs of the DHT, PeX and LSD entries
+// ("** [DHT] **"), which qBittorrent lists along with the trackers.
+const systemTrackerPrefix = "** ["
+
+func trackerStatusLabel(status int) string {
+	if label, ok := trackerStatusLabels[status]; ok {
+		return label
+	}
+	return "unknown"
+}
+
 func ToTaskTrackerResponse(e *entities.TaskTracker) models.TaskTrackerResponse {
 	return models.TaskTrackerResponse{
 		URL:           e.URL,
 		Status:        e.Status,
+		StatusLabel:   trackerStatusLabel(e.Status),
+		System:        strings.HasPrefix(e.URL, systemTrackerPrefix),
 		Tier:          e.Tier,
 		NumPeers:      e.NumPeers,
 		NumSeeds:      e.NumSeeds,
@@ -164,6 +192,8 @@ func ToTaskTrackerResponse(e *entities.TaskTracker) models.TaskTrackerResponse {
 	}
 }
 
+// ToTaskTrackersResponse returns the trackers ordered by tier, the order
+// qBittorrent tries them in. System entries have a negative tier and come first.
 func ToTaskTrackersResponse(trackers []*entities.TaskTracker) []models.TaskTrackerResponse {
 	if trackers == nil {
 		return []models.TaskTrackerResponse{}
@@ -173,6 +203,9 @@ func ToTaskTrackersResponse(trackers []*entities.TaskTracker) []models.TaskTrack
 	for i, t := range trackers {
 		response[i] = ToTaskTrackerResponse(t)
 	}
+	slices.SortStableFunc(response, func(a, b models.TaskTrackerResponse) int {
+		return cmp.Compare(a.Tier, b.Tier)
+	})
 	return response
 }
 

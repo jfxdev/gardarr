@@ -110,9 +110,22 @@ export interface TaskFile {
   availability: number;
 }
 
+export type TaskTrackerStatus =
+  | "disabled"
+  | "not_contacted"
+  | "working"
+  | "updating"
+  | "not_working"
+  | "tracker_error"
+  | "unreachable"
+  | "unknown";
+
 export interface TaskTracker {
   url: string;
   status: number;
+  status_label: TaskTrackerStatus;
+  /** qBittorrent's DHT, PeX and LSD entries, which cannot be edited or removed. */
+  system: boolean;
   tier: number;
   num_peers: number;
   num_seeds: number;

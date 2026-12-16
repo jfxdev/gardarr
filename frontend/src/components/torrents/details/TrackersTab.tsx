@@ -5,35 +5,24 @@ import {
   Hash,
   Link2,
   Loader2,
-  Pencil,
   Plus,
   Radio,
-  Trash2,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { formatBytes } from "@/utils/bytes";
 import type { Task, TaskTracker } from "@/types/torrent";
 import { torrentService } from "@/services/torrents";
 import { DetailCard } from "./DetailCard";
+import { LastTrackerDialog, type LastTrackerChange } from "./LastTrackerDialog";
+import { TrackerTable } from "./TrackerTable";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 
 interface TrackersTabProps {
   torrent: Task;
 }
-
-// qBittorrent tracker status codes (torrents/trackers "status" field).
-const STATUS_VARIANT: Record<number, "default" | "secondary" | "destructive" | "outline"> = {
-  0: "outline", // disabled
-  1: "secondary", // not contacted
-  2: "default", // working
-  3: "secondary", // updating
-  4: "destructive", // not working
-};
 
 export function TrackersTab({ torrent }: TrackersTabProps) {
   const { t } = useTranslation();
@@ -48,15 +37,18 @@ export function TrackersTab({ torrent }: TrackersTabProps) {
   // Tracker URLs with a mutation in flight, keyed by URL so concurrent
   // operations on different trackers don't clear each other's pending state.
   const [pendingUrls, setPendingUrls] = useState<Set<string>>(new Set());
-  const addPendingUrl = (url: string) => setPendingUrls((prev) => new Set(prev).add(url));
-  const removePendingUrl = (url: string) => setPendingUrls((prev) => {
-    if (!prev.has(url)) return prev;
-    const next = new Set(prev);
-    next.delete(url);
-    return next;
-  });
+  const addPendingUrl = (url: string) => { setPendingUrls((prev) => new Set(prev).add(url)); };
+  const removePendingUrl = (url: string) => {
+    setPendingUrls((prev) => {
+      if (!prev.has(url)) return prev;
+      const next = new Set(prev);
+      next.delete(url);
+      return next;
+    });
+  };
   const [editingUrl, setEditingUrl] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
+  const [pendingChange, setPendingChange] = useState<LastTrackerChange | null>(null);
   // Tracks which torrent/worker the component is currently showing, so an
   // in-flight request for a torrent the user has since navigated away from
   // (e.g. a post-mutation refresh) can't overwrite the newly active one.
@@ -65,9 +57,6 @@ export function TrackersTab({ torrent }: TrackersTabProps) {
 
   const isCurrentTask = (wId: string, tId: string) =>
     activeTaskRef.current.workerId === wId && activeTaskRef.current.taskId === tId;
-
-  const statusLabel = (status: number) =>
-    t(`torrentDetails.trackersLive.status.${status}`, { defaultValue: t("torrentDetails.trackersLive.status.unknown", { defaultValue: "Unknown" }) });
 
   const loadTrackers = async (wId: string = workerId, tId: string = torrent.id) => {
     if (!wId || !tId || !isCurrentTask(wId, tId)) return;
@@ -92,7 +81,7 @@ export function TrackersTab({ torrent }: TrackersTabProps) {
   };
 
   useEffect(() => {
-    loadTrackers(workerId, torrent.id);
+    void loadTrackers(workerId, torrent.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workerId, torrent.id]);
 
@@ -152,15 +141,10 @@ export function TrackersTab({ torrent }: TrackersTabProps) {
     setEditValue("");
   };
 
-  const handleEditSave = async (origUrl: string) => {
-    const newValue = editValue.trim();
+  const saveEdit = async (origUrl: string, newValue: string) => {
     const wId = workerId;
     const tId = torrent.id;
-    if (!newValue || !wId) return;
-    if (newValue === origUrl) {
-      cancelEdit();
-      return;
-    }
+    if (!wId) return;
     addPendingUrl(origUrl);
     try {
       const response = await torrentService.editTaskTracker(wId, tId, origUrl, newValue);
@@ -180,11 +164,49 @@ export function TrackersTab({ torrent }: TrackersTabProps) {
     }
   };
 
+  // Changing the only tracker can leave the torrent without peers, so it is
+  // confirmed first. DHT, PeX and LSD are not trackers.
+  const isOnlyTracker = (url: string) => {
+    const real = trackers.filter((tracker) => !tracker.system);
+    return real.length === 1 && real[0]?.url === url;
+  };
+
+  const requestRemove = (url: string) => {
+    if (isOnlyTracker(url)) {
+      setPendingChange({ kind: "remove", url });
+      return;
+    }
+    void handleRemove(url);
+  };
+
+  const requestEditSave = (origUrl: string) => {
+    const newValue = editValue.trim();
+    if (!newValue) return;
+    if (newValue === origUrl) {
+      cancelEdit();
+      return;
+    }
+    if (isOnlyTracker(origUrl)) {
+      setPendingChange({ kind: "edit", url: origUrl, newUrl: newValue });
+      return;
+    }
+    void saveEdit(origUrl, newValue);
+  };
+
+  const confirmChange = (change: LastTrackerChange) => {
+    setPendingChange(null);
+    if (change.kind === "remove") {
+      void handleRemove(change.url);
+      return;
+    }
+    void saveEdit(change.url, change.newUrl);
+  };
+
   const copyButton = (text: string, field: string) => (
     <Button
       variant="ghost"
       size="sm"
-      onClick={() => copyToClipboard(text, field)}
+      onClick={() => { void copyToClipboard(text, field); }}
       className="h-8 w-8 p-0 flex-shrink-0"
     >
       {copiedField === field ? <Check className="h-4 w-4 text-green-600" /> : <Copy className="h-4 w-4" />}
@@ -210,7 +232,7 @@ export function TrackersTab({ torrent }: TrackersTabProps) {
             {t("torrentDetails.trackersLive.loadError", { defaultValue: "Failed to load trackers" })}
           </div>
           <div className="text-xs text-muted-foreground mb-3">{error}</div>
-          <Button variant="outline" size="sm" onClick={() => loadTrackers()} className="h-8">
+          <Button variant="outline" size="sm" onClick={() => { void loadTrackers(); }} className="h-8">
             {t("torrentDetails.trackersLive.retry", { defaultValue: "Try again" })}
           </Button>
         </div>
@@ -226,82 +248,19 @@ export function TrackersTab({ torrent }: TrackersTabProps) {
     }
 
     return (
-      <div className="space-y-2">
-        {trackers.map((tracker) => (
-          <div key={tracker.url} className="p-2 container-content-background/50 rounded-md border space-y-1.5">
-            <div className="flex items-center gap-2">
-              <Badge variant={STATUS_VARIANT[tracker.status] ?? "outline"} className="shrink-0">
-                {statusLabel(tracker.status)}
-              </Badge>
-
-              {editingUrl === tracker.url ? (
-                <div className="flex-1 flex items-center gap-1.5 min-w-0">
-                  <Input
-                    value={editValue}
-                    onChange={(e) => setEditValue(e.target.value)}
-                    className="h-8 text-xs font-mono"
-                    autoFocus
-                  />
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 w-8 p-0 flex-shrink-0"
-                    disabled={pendingUrls.has(tracker.url)}
-                    onClick={() => handleEditSave(tracker.url)}
-                  >
-                    <Check className="h-4 w-4 text-green-600" />
-                  </Button>
-                  <Button variant="ghost" size="sm" className="h-8 w-8 p-0 flex-shrink-0" onClick={cancelEdit}>
-                    <X className="h-4 w-4" />
-                  </Button>
-                </div>
-              ) : (
-                <span className="flex-1 font-mono text-xs break-all min-w-0" title={tracker.url}>
-                  {tracker.url}
-                </span>
-              )}
-
-              {editingUrl !== tracker.url && (
-                <div className="flex items-center gap-0.5 flex-shrink-0">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 w-8 p-0"
-                    onClick={() => startEdit(tracker.url)}
-                    title={t("torrentDetails.trackersLive.edit", { defaultValue: "Edit" }) as string}
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 w-8 p-0"
-                    disabled={pendingUrls.has(tracker.url)}
-                    onClick={() => handleRemove(tracker.url)}
-                    title={t("torrentDetails.trackersLive.remove", { defaultValue: "Remove" }) as string}
-                  >
-                    {pendingUrls.has(tracker.url) ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : (
-                      <Trash2 className="h-4 w-4 text-destructive" />
-                    )}
-                  </Button>
-                </div>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground pl-1">
-              <span>{t("torrentDetails.trackersLive.tier", { defaultValue: "Tier" })}: {tracker.tier}</span>
-              <span>{t("torrentDetails.trackersLive.seeds", { defaultValue: "Seeds" })}: {tracker.num_seeds}</span>
-              <span>{t("torrentDetails.trackersLive.peers", { defaultValue: "Peers" })}: {tracker.num_peers}</span>
-              <span>{t("torrentDetails.trackersLive.leeches", { defaultValue: "Leeches" })}: {tracker.num_leeches}</span>
-              {tracker.message && (
-                <span className="break-all" title={tracker.message}>{tracker.message}</span>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
+      <TrackerTable
+        trackers={trackers}
+        pendingUrls={pendingUrls}
+        onRemove={requestRemove}
+        editing={{
+          url: editingUrl,
+          value: editValue,
+          onChange: setEditValue,
+          onStart: startEdit,
+          onCancel: cancelEdit,
+          onSave: requestEditSave,
+        }}
+      />
     );
   };
 
@@ -314,11 +273,11 @@ export function TrackersTab({ torrent }: TrackersTabProps) {
           <div className="flex items-center gap-1.5">
             <Input
               value={newUrl}
-              onChange={(e) => setNewUrl(e.target.value)}
+              onChange={(e) => { setNewUrl(e.target.value); }}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
-                  handleAdd();
+                  void handleAdd();
                 }
               }}
               placeholder={t("torrentDetails.trackersLive.addPlaceholder", { defaultValue: "Add tracker URL" })}
@@ -330,7 +289,7 @@ export function TrackersTab({ torrent }: TrackersTabProps) {
               size="sm"
               className="h-8 flex-shrink-0"
               disabled={adding || !newUrl.trim()}
-              onClick={handleAdd}
+              onClick={() => { void handleAdd(); }}
             >
               {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
               <span className="ml-1">{t("torrentDetails.trackersLive.add", { defaultValue: "Add" })}</span>
@@ -338,6 +297,12 @@ export function TrackersTab({ torrent }: TrackersTabProps) {
           </div>
         </div>
       </DetailCard>
+
+      <LastTrackerDialog
+        change={pendingChange}
+        onCancel={() => { setPendingChange(null); }}
+        onConfirm={confirmChange}
+      />
 
       <DetailCard
         icon={Hash}

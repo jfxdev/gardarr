@@ -1770,13 +1770,23 @@
       "peers": "Peers",
       "leeches": "Leechers",
       "status": {
-        "0": "Desabilitado",
-        "1": "Não contatado",
-        "2": "Funcionando",
-        "3": "Atualizando",
-        "4": "Não funciona",
+        "disabled": "Desabilitado",
+        "not_contacted": "Não contatado",
+        "working": "Funcionando",
+        "updating": "Atualizando",
+        "not_working": "Não funciona",
+        "tracker_error": "Erro do tracker",
+        "unreachable": "Inacessível",
         "unknown": "Desconhecido"
-      }
+      },
+      "url": "URL do tracker",
+      "statusColumn": "Status",
+      "downloaded": "Baixados",
+      "actions": "Ações",
+      "save": "Salvar",
+      "lastRemoveTitle": "Remover o único tracker?",
+      "lastEditTitle": "Alterar o único tracker?",
+      "lastWarning": "Sem um tracker funcionando, os peers só podem ser encontrados por DHT, PeX e LSD, que torrents privados não usam."
     },
     "peers": {
       "title": "Peers",
