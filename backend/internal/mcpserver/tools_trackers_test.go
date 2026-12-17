@@ -52,7 +52,7 @@ func (f *fakeTrackers) handlers() map[string]http.HandlerFunc {
 			f.urls = append(f.urls, strings.Split(r.PostFormValue("urls"), "\n")...)
 		}),
 		"/api/v2/torrents/removeTrackers": write(func(r *http.Request) {
-			removed := strings.Split(r.PostFormValue("urls"), "\n")
+			removed := strings.Split(r.PostFormValue("urls"), "|")
 			f.urls = slices.DeleteFunc(f.urls, func(url string) bool { return slices.Contains(removed, url) })
 		}),
 		"/api/v2/torrents/editTracker": write(func(r *http.Request) {
