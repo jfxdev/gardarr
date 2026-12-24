@@ -18,6 +18,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/models"
 	"github.com/jfxdev/gardarr/internal/schemas"
 	"github.com/jfxdev/gardarr/internal/services/bandwidthscheduler"
+	"github.com/jfxdev/gardarr/internal/services/gluetun"
 	"github.com/jfxdev/gardarr/internal/services/workermanager"
 	"github.com/jfxdev/gardarr/pkg/errors"
 	"github.com/jfxdev/gardarr/pkg/logger"
@@ -42,6 +43,7 @@ type Module struct {
 	db                 *database.Database
 	service            *workermanager.Service
 	bandwidthScheduler *bandwidthscheduler.Service
+	gluetun            *gluetun.Service
 	workersRouter      *gin.RouterGroup
 	workerRouter       *gin.RouterGroup
 }
@@ -75,9 +77,14 @@ func (m Module) Register() {
 	adminWorker.POST("/:id/speed/limits", m.setWorkerSpeedLimits)
 	adminWorker.POST("/:id/active/limits", m.setWorkerMaxActiveTorrents)
 	adminWorker.POST("/:id/peers/ban", m.banWorkerPeer)
+	adminWorker.GET("/:id/gluetun", m.getGluetunConfig)
+	adminWorker.PUT("/:id/gluetun", m.saveGluetunConfig)
+	adminWorker.DELETE("/:id/gluetun", m.deleteGluetunConfig)
+	adminWorker.POST("/:id/gluetun/sync", m.syncGluetunPort)
 
 	m.workerRouter.GET("/:id", m.getWorker)
 	m.workerRouter.GET("/:id/overview", m.getWorkerOverview)
+	m.workerRouter.GET("/:id/connectivity", m.getWorkerConnectivity)
 	m.workerRouter.GET("/:id/tasks", m.listWorkerTasks)
 	m.workerRouter.GET("/:id/stats", m.getWorkerTasksStats)
 

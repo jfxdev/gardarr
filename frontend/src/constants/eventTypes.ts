@@ -11,6 +11,7 @@ export type EventType =
   | 'bandwidth.schedule_applied'
   | 'worker.offline'
   | 'worker.recovered'
+  | 'worker.port_synced'
   | 'report.transfer.daily'
   | 'report.transfer.weekly'
   | 'media_maid.organized'
@@ -28,6 +29,7 @@ export const EVENT_TYPES: readonly EventType[] = [
   'bandwidth.schedule_applied',
   'worker.offline',
   'worker.recovered',
+  'worker.port_synced',
   'report.transfer.daily',
   'report.transfer.weekly',
   'media_maid.organized',
@@ -46,6 +48,7 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   'bandwidth.schedule_applied': 'Schedule applied',
   'worker.offline': 'Worker offline',
   'worker.recovered': 'Worker recovered',
+  'worker.port_synced': 'Port synced',
   'report.transfer.daily': 'Daily transfer report',
   'report.transfer.weekly': 'Weekly transfer report',
   'media_maid.organized': 'Sent to Media Maid',
@@ -64,6 +67,7 @@ export const EVENT_TYPE_OPTIONS: readonly { type: EventType; label: string }[] =
   { type: 'bandwidth.schedule_applied', label: 'Schedule applied' },
   { type: 'worker.offline', label: 'Worker offline' },
   { type: 'worker.recovered', label: 'Worker recovered' },
+  { type: 'worker.port_synced', label: 'Port synced' },
   { type: 'report.transfer.daily', label: 'Daily transfer report' },
   { type: 'report.transfer.weekly', label: 'Weekly transfer report' },
   { type: 'media_maid.organized', label: 'Sent to Media Maid' },
@@ -82,6 +86,7 @@ export const EVENT_TYPE_DESCRIPTIONS: Record<EventType, string> = {
   'bandwidth.schedule_applied': 'Triggered when a scheduled global speed limit is applied',
   'worker.offline': 'Triggered when a worker is confirmed unreachable',
   'worker.recovered': 'Triggered when a previously offline worker becomes reachable again',
+  'worker.port_synced': "Triggered when a worker's qBittorrent listen port is changed to follow its Gluetun forwarded port",
   'report.transfer.daily': 'Generated daily upload and download ranking',
   'report.transfer.weekly': 'Generated weekly upload and download ranking',
   'media_maid.organized': 'Triggered when a completed torrent was handed to Media Maid',
@@ -99,7 +104,7 @@ export const EVENT_TYPE_DESCRIPTIONS: Record<EventType, string> = {
  */
 export type EventGroup = 'torrent' | 'worker' | 'schedule' | 'report' | 'cleanup' | 'all';
 
-export const WORKER_EVENT_TYPES: readonly EventType[] = ['worker.offline', 'worker.recovered'];
+export const WORKER_EVENT_TYPES: readonly EventType[] = ['worker.offline', 'worker.recovered', 'worker.port_synced'];
 
 export const SCHEDULE_EVENT_TYPES: readonly EventType[] = ['bandwidth.schedule_applied'];
 export const REPORT_EVENT_TYPES: readonly EventType[] = ['report.transfer.daily', 'report.transfer.weekly'];

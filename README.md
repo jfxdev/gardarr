@@ -366,6 +366,7 @@ Gardarr is configured via environment variables. Create a `.env` file beside you
 | `APP_DOMAINS` | Additional allowed CORS origins, separated by commas | - |
 | `BANDWIDTH_SCHEDULE_INTERVAL` | Frequency for evaluating bandwidth schedules | `1m` |
 | `CLEANUP_INTERVAL` | Frequency of the cleanup round (share goals, disk guard) | `5m` |
+| `GLUETUN_SYNC_INTERVAL` | Frequency for syncing the Gluetun forwarded port to qBittorrent (per worker, opt-in) | `1m` |
 | `WS_STATS_INTERVAL` | Frequency for WebSocket worker-stat updates | `2s` |
 | `GIN_MODE` | `debug` or `release` (enables HSTS) | `release` |
 | `LOG_LEVEL` | Log level: `DEBUG`, `INFO`, `WARN`, `ERROR` | `INFO` |

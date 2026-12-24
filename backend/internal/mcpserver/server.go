@@ -17,6 +17,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/services/category"
 	"github.com/jfxdev/gardarr/internal/services/cleanup"
 	"github.com/jfxdev/gardarr/internal/services/events"
+	"github.com/jfxdev/gardarr/internal/services/gluetun"
 	"github.com/jfxdev/gardarr/internal/services/tag"
 	task_metadata "github.com/jfxdev/gardarr/internal/services/task_metadata"
 	"github.com/jfxdev/gardarr/internal/services/torrentmigration"
@@ -53,6 +54,7 @@ type Dependencies struct {
 	Workers    *workermanager.Service
 	Scheduler  *bandwidthscheduler.Service
 	Cleanup    *cleanup.Service
+	Gluetun    *gluetun.Service
 	Tags       *tag.Service
 	Categories *category.Service
 	Events     *events.Service
@@ -147,6 +149,7 @@ func (s *Server) Build(identity Identity) *mcp.Server {
 	registerEventTools(r)
 	registerRSSTools(r)
 	registerScheduleTools(r)
+	registerGluetunTools(r)
 	registerMigrationTools(r)
 	registerCleanupTools(r)
 	return server

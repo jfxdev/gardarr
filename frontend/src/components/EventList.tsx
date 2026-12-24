@@ -145,6 +145,7 @@ export function EventList({
       case "worker.offline":
         return <WifiOff className="h-5 w-5" />;
       case "worker.recovered":
+      case "worker.port_synced":
         return <Wifi className="h-5 w-5" />;
       case "report.transfer.daily":
       case "report.transfer.weekly":
@@ -179,6 +180,8 @@ export function EventList({
         return "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20";
       case "worker.recovered":
         return "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20";
+      case "worker.port_synced":
+        return "bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20";
       case "report.transfer.daily":
       case "report.transfer.weekly":
         return "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20";
@@ -212,7 +215,7 @@ export function EventList({
     );
   };
 
-  const isWorkerEvent = (type: EventType) => type === "worker.offline" || type === "worker.recovered";
+  const isWorkerEvent = (type: EventType) => type === "worker.offline" || type === "worker.recovered" || type === "worker.port_synced";
   const isDiskEvent = (type: EventType) => CLEANUP_DISK_EVENT_TYPES.includes(type);
   const isReportEvent = (type: EventType) => REPORT_EVENT_TYPES.includes(type);
 
@@ -235,6 +238,14 @@ export function EventList({
       </div>
     );
   };
+
+  const renderPortSynced = (oldValue?: string, newValue?: string) => (
+    <div className="flex items-center gap-2 flex-wrap text-xs">
+      <span className="px-2 py-0.5 rounded-full border bg-muted/40 text-muted-foreground font-mono">{oldValue || "—"}</span>
+      <span className="text-muted-foreground">→</span>
+      <span className="px-2 py-0.5 rounded-full border bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20 font-mono">{newValue}</span>
+    </div>
+  );
 
   const renderScheduleApplied = (event: Event) => {
     const { download_limit: downloadLimit, upload_limit: uploadLimit } = event.metadata ?? {};
@@ -295,6 +306,7 @@ export function EventList({
       "bandwidth.schedule_applied": t("history.badge.bandwidthScheduleApplied", "Bandwidth schedule applied"),
       "worker.offline": t("history.badge.workerOffline", "Worker offline"),
       "worker.recovered": t("history.badge.workerRecovered", "Worker recovered"),
+      "worker.port_synced": t("history.badge.workerPortSynced", "Port synced"),
       "report.transfer.daily": t("history.badge.transferReportDaily", "Daily transfer report"),
       "report.transfer.weekly": t("history.badge.transferReportWeekly", "Weekly transfer report"),
       "media_maid.organized": t("history.badge.mediaMaidOrganized", "Sent to Media Maid"),
@@ -491,7 +503,9 @@ export function EventList({
                       )}
                     </td>
                     <td className="px-3 py-2 hidden md:table-cell">
-                      {isWorkerEvent(event.type)
+                      {event.type === "worker.port_synced"
+                        ? renderPortSynced(event.old_value, event.new_value)
+                        : isWorkerEvent(event.type)
                         ? renderWorkerStatus(event.old_value, event.new_value)
                         : event.type === "torrent.state_change"
                           ? renderStateChange(event.old_value, event.new_value)

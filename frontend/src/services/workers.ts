@@ -13,7 +13,11 @@ import type {
   LogEntry,
   BandwidthSchedule,
   BandwidthScheduleInput,
-  BandwidthSchedulePreview
+  BandwidthSchedulePreview,
+  WorkerConnectivity,
+  GluetunConfig,
+  GluetunConfigInput,
+  GluetunSyncResult
 } from '../types/worker';
 
 // Worker routes remain the public contract, but each worker now represents a
@@ -148,6 +152,26 @@ export class WorkerService {
 
   async reorderSchedules(workerId: string, scheduleIds: string[]): Promise<ApiResponse<BandwidthSchedule[]>> {
     return api.put<BandwidthSchedule[]>(`/worker/${workerId}/schedules/order`, { schedule_ids: scheduleIds });
+  }
+
+  async getConnectivity(workerId: string, signal?: AbortSignal): Promise<ApiResponse<WorkerConnectivity>> {
+    return api.get<WorkerConnectivity>(`/worker/${workerId}/connectivity`, { signal });
+  }
+
+  async getGluetunConfig(workerId: string): Promise<ApiResponse<GluetunConfig>> {
+    return api.get<GluetunConfig>(`/worker/${workerId}/gluetun`);
+  }
+
+  async saveGluetunConfig(workerId: string, config: GluetunConfigInput): Promise<ApiResponse<GluetunConfig>> {
+    return api.put<GluetunConfig>(`/worker/${workerId}/gluetun`, config);
+  }
+
+  async deleteGluetunConfig(workerId: string): Promise<ApiResponse<null>> {
+    return api.delete<null>(`/worker/${workerId}/gluetun`);
+  }
+
+  async syncGluetunPort(workerId: string): Promise<ApiResponse<GluetunSyncResult>> {
+    return api.post<GluetunSyncResult>(`/worker/${workerId}/gluetun/sync`, {});
   }
 
   /**

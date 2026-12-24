@@ -1037,6 +1037,16 @@ func Register(m *migration.Migrator) {
 			},
 		},
 		{
+			Version:     "058_create_worker_gluetun_configs",
+			Description: "Cria a configuração opcional do control server do Gluetun por worker",
+			Up: func(db *gorm.DB) error {
+				return db.AutoMigrate(&models.WorkerGluetunConfig{})
+			},
+			Down: func(db *gorm.DB) error {
+				return db.Migrator().DropTable(&models.WorkerGluetunConfig{})
+			},
+		},
+		{
 			Version:     "059_create_torrent_issues",
 			Description: "Cria as opções do detector de torrents mortos e os problemas observados nos torrents",
 			Up: func(db *gorm.DB) error {

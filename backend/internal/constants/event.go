@@ -9,6 +9,7 @@ const (
 	EventTypeBandwidthScheduleApplied = "bandwidth.schedule_applied"
 	EventTypeWorkerOffline            = "worker.offline"
 	EventTypeWorkerRecovered          = "worker.recovered"
+	EventTypeWorkerPortSynced         = "worker.port_synced"
 	EventTypeTransferReportDaily      = "report.transfer.daily"
 	EventTypeTransferReportWeekly     = "report.transfer.weekly"
 	EventTypeMediaMaidOrganized       = "media_maid.organized"
@@ -23,7 +24,7 @@ const (
 // (History page worker table, ?group=worker). Kept as its own list rather
 // than inferring "not a torrent event" so a future non-torrent, non-worker
 // event type doesn't silently land in the wrong group.
-var WorkerEventTypes = []string{EventTypeWorkerOffline, EventTypeWorkerRecovered}
+var WorkerEventTypes = []string{EventTypeWorkerOffline, EventTypeWorkerRecovered, EventTypeWorkerPortSynced}
 
 // ScheduleEventTypes are the event types surfaced in the "schedule" events
 // group (History page schedule table, ?group=schedule).

@@ -23,6 +23,8 @@ import { QBittorrentIcon } from "./ui/QBittorrentIcon";
 import { workerService } from "../services/workers";
 import { WorkerLimits } from "./WorkerLimits";
 import { BandwidthSchedules } from "./BandwidthSchedules";
+import { WorkerConnectivity } from "./WorkerConnectivity";
+import { useAuth } from "../contexts/auth-hooks";
 import { WorkerErrorDisplay } from "./WorkerErrorDisplay";
 import { WorkerLogsTab } from "./WorkerLogsTab";
 
@@ -44,6 +46,7 @@ export function WorkerDetailsModal({
   onDelete
 }: WorkerDetailsModalProps) {
   const { t } = useTranslation();
+  const { user } = useAuth();
 
   // Internal state management
   const [worker, setWorker] = useState<Worker | null>(initialWorker || null);
@@ -223,11 +226,12 @@ export function WorkerDetailsModal({
         </DialogHeader>
 
         <Tabs defaultValue="detalhes" className="w-full flex-1 flex flex-col min-h-0 overflow-hidden">
-          <TabsList className="grid w-full grid-cols-4 shrink-0">
+          <TabsList className="grid w-full grid-cols-5 shrink-0">
             <TabsTrigger value="detalhes">{t('workers.details')}</TabsTrigger>
             <TabsTrigger value="logs" disabled={worker?.status === 'ERRORED' || worker?.status === 'INITIALIZING'}>{t('workers.logs.title', 'Logs')}</TabsTrigger>
             <TabsTrigger value="limites" disabled={worker?.status === 'ERRORED' || worker?.status === 'INITIALIZING'}>{t('workers.limits.title')}</TabsTrigger>
             <TabsTrigger value="schedules" disabled={worker?.status === 'ERRORED' || worker?.status === 'INITIALIZING'}>{t('workers.schedules.title')}</TabsTrigger>
+            <TabsTrigger value="connectivity" disabled={worker?.status === 'ERRORED' || worker?.status === 'INITIALIZING'}>{t('workers.connectivity.title', 'Connectivity')}</TabsTrigger>
           </TabsList>
 
           <CustomScrollArea className="w-full flex-1 min-h-0" variant="thin" mobileFallback>
@@ -512,6 +516,10 @@ export function WorkerDetailsModal({
 
             <TabsContent value="schedules" className="mt-4">
               {worker && <BandwidthSchedules workerId={worker.uuid} />}
+            </TabsContent>
+
+            <TabsContent value="connectivity" className="mt-4">
+              {worker && <WorkerConnectivity workerId={worker.uuid} isAdmin={user?.role === 'admin'} />}
             </TabsContent>
           </CustomScrollArea>
         </Tabs>
