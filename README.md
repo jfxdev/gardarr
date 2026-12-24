@@ -242,6 +242,10 @@ A comprehensive interface to monitor all torrent activity with event types: `sta
 
 Connect webhook-compatible services such as Discord, Slack, n8n, and Home Assistant with multiple endpoints, event filtering, retries, and delivery logging.
 
+### Media Maid
+
+Optionally hand completed movies and series to [Media Maid](https://github.com/jfxdev/media-maid), which hardlinks them into a properly named library. Configure the URL and API token at **Integrations → Media Maid**, map the categories to a kind (movie or series) and, if Media Maid sees the downloads folder under another path, map the path prefixes. It is off by default and torrents in unmapped categories are never sent. The result of each send appears in the event history; a failure is only a warning and never blocks anything. See [backend/docs/MEDIA_MAID.md](backend/docs/MEDIA_MAID.md).
+
 ### Browser notifications
 
 Open **Profile → General → Notifications** to enable push on each browser or installed Gardarr app. Notifications require HTTPS, except on localhost. On iPhone and iPad, install Gardarr on the Home Screen first. If the previous icon is still shown, apply the available app update or reinstall from the Home Screen.

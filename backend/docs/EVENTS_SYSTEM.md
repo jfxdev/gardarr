@@ -17,6 +17,8 @@ const (
     EventTypeBandwidthScheduleApplied     = "bandwidth.schedule_applied"
     EventTypeTransferReportDaily          = "report.transfer.daily"
     EventTypeTransferReportWeekly         = "report.transfer.weekly"
+    EventTypeMediaMaidOrganized           = "media_maid.organized"
+    EventTypeMediaMaidFailed              = "media_maid.failed"
 )
 ```
 
@@ -49,6 +51,13 @@ Disparado quando Gardarr aplica um limite de banda programado ou restaura o limi
 Emitidos ao concluir os rankings de tráfego. São eventos globais e não têm
 `worker_id`. O metadata contém período, fuso, cobertura, workers
 indisponíveis e listas `upload`/`download` com os itens classificados.
+
+### `media_maid.organized` e `media_maid.failed`
+Emitidos pela integração opcional com o Media Maid (veja `MEDIA_MAID.md`) depois
+que um `torrent.completed` de uma categoria mapeada é enviado. Têm `worker_id` e
+`task_hash` do torrent. Aparecem no grupo `torrent` do histórico.
+- **Campos**: `new_value` (`organized` ou o status que impediu, como `skipped`/`conflict`/`error`/`failed`)
+- **Metadata**: `name`, `hash`, `category`, `kind`, `path` (já mapeado), `automatic`, `tmdb_id`, `results` (status e motivo por arquivo); em `media_maid.failed`, também `error`
 
 ## Estrutura de Dados
 

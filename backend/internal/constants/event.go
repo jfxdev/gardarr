@@ -11,6 +11,8 @@ const (
 	EventTypeWorkerRecovered          = "worker.recovered"
 	EventTypeTransferReportDaily      = "report.transfer.daily"
 	EventTypeTransferReportWeekly     = "report.transfer.weekly"
+	EventTypeMediaMaidOrganized       = "media_maid.organized"
+	EventTypeMediaMaidFailed          = "media_maid.failed"
 )
 
 // WorkerEventTypes are the event types surfaced in the "worker" events group
@@ -34,4 +36,6 @@ var TorrentEventTypes = []string{
 	EventTypeTorrentAdded,
 	EventTypeTorrentRemoved,
 	EventTypeTorrentCompleted,
+	EventTypeMediaMaidOrganized,
+	EventTypeMediaMaidFailed,
 }

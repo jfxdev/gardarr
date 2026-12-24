@@ -43,6 +43,7 @@ func TestAPITokenAllows(t *testing.T) {
 		{name: "profile denied", method: http.MethodGet, fullPath: "/v1/profile/preferences", scope: "write", want: false},
 		{name: "integrations denied", method: http.MethodGet, fullPath: "/v1/integrations/webhooks", scope: "write", want: false},
 		{name: "discord denied", method: http.MethodGet, fullPath: "/v1/integrations/discord", scope: "write", want: false},
+		{name: "media maid denied", method: http.MethodGet, fullPath: "/v1/integrations/media-maid", scope: "write", want: false},
 		{name: "api tokens denied", method: http.MethodGet, fullPath: "/v1/api-tokens", scope: "write", want: false},
 		{name: "websocket denied", method: http.MethodGet, fullPath: "/v1/ws/torrents", scope: "write", want: false},
 		{name: "rss source push grab", method: http.MethodPost, fullPath: "/v1/rss-sources/:id/grab", scope: "write", want: true},

@@ -12,7 +12,9 @@ export type EventType =
   | 'worker.offline'
   | 'worker.recovered'
   | 'report.transfer.daily'
-  | 'report.transfer.weekly';
+  | 'report.transfer.weekly'
+  | 'media_maid.organized'
+  | 'media_maid.failed';
 
 export const EVENT_TYPES: readonly EventType[] = [
   'torrent.state_change',
@@ -24,6 +26,8 @@ export const EVENT_TYPES: readonly EventType[] = [
   'worker.recovered',
   'report.transfer.daily',
   'report.transfer.weekly',
+  'media_maid.organized',
+  'media_maid.failed',
 ] as const;
 
 export const EVENT_TYPE_LABELS: Record<EventType, string> = {
@@ -36,6 +40,8 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   'worker.recovered': 'Worker recovered',
   'report.transfer.daily': 'Daily transfer report',
   'report.transfer.weekly': 'Weekly transfer report',
+  'media_maid.organized': 'Sent to Media Maid',
+  'media_maid.failed': 'Media Maid failed',
 };
 
 export const EVENT_TYPE_OPTIONS: readonly { type: EventType; label: string }[] = [
@@ -48,6 +54,8 @@ export const EVENT_TYPE_OPTIONS: readonly { type: EventType; label: string }[] =
   { type: 'worker.recovered', label: 'Worker recovered' },
   { type: 'report.transfer.daily', label: 'Daily transfer report' },
   { type: 'report.transfer.weekly', label: 'Weekly transfer report' },
+  { type: 'media_maid.organized', label: 'Sent to Media Maid' },
+  { type: 'media_maid.failed', label: 'Media Maid failed' },
 ] as const;
 
 export const EVENT_TYPE_DESCRIPTIONS: Record<EventType, string> = {
@@ -60,6 +68,8 @@ export const EVENT_TYPE_DESCRIPTIONS: Record<EventType, string> = {
   'worker.recovered': 'Triggered when a previously offline worker becomes reachable again',
   'report.transfer.daily': 'Generated daily upload and download ranking',
   'report.transfer.weekly': 'Generated weekly upload and download ranking',
+  'media_maid.organized': 'Triggered when a completed torrent was handed to Media Maid',
+  'media_maid.failed': 'Triggered when Media Maid could not organize a completed torrent',
 };
 
 /**

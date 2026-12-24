@@ -1463,6 +1463,9 @@
     "rssSources": {
       "name": "Fontes RSS",
       "description": "Baixe o magnet dos itens que você marcar no seu leitor RSS (API do Google Reader: FreshRSS, Miniflux…)"
+    },
+    "mediaMaid": {
+      "description": "Envie filmes e séries concluídos ao Media Maid para vinculá-los à sua biblioteca"
     }
   },
   "tgdb": {
@@ -1899,7 +1902,9 @@
       "workerOffline": "Worker offline",
       "workerRecovered": "Worker recuperado",
       "transferReportDaily": "Relatório diário de transferências",
-      "transferReportWeekly": "Relatório semanal de transferências"
+      "transferReportWeekly": "Relatório semanal de transferências",
+      "mediaMaidOrganized": "Enviado ao Media Maid",
+      "mediaMaidFailed": "Falha no Media Maid"
     },
     "time": {
       "justNow": "Agora mesmo",
@@ -1926,6 +1931,9 @@
       "worker": "Eventos de Worker",
       "schedule": "Eventos de Agendamento",
       "report": "Relatórios"
+    },
+    "mediaMaid": {
+      "organized": "Organizado"
     }
   },
   "reports": {
@@ -2410,5 +2418,35 @@
     "noCategory": "Sem categoria",
     "loadMore": "Carregar mais ({{shown}} de {{total}})",
     "historyFailed": "Não foi possível carregar mais itens."
+  },
+  "mediaMaid": {
+    "loadFailed": "Não foi possível carregar as configurações do Media Maid.",
+    "saveFailed": "Não foi possível salvar as configurações do Media Maid.",
+    "saved": "Configurações do Media Maid salvas.",
+    "testOk": "O Media Maid respondeu.",
+    "testFailed": "O teste do Media Maid falhou.",
+    "test": "Testar conexão",
+    "testing": "Testando…",
+    "subtitle": "Envie filmes e séries concluídos ao Media Maid para que sejam vinculados à sua biblioteca.",
+    "connection": "Conexão",
+    "secretHelp": "O token da API é criptografado e nunca é exibido novamente depois de salvo.",
+    "enabled": "Enviar torrents concluídos ao Media Maid",
+    "url": "URL do Media Maid",
+    "token": "Token da API",
+    "keepToken": "Deixe em branco para manter o token atual",
+    "categories": "Categorias",
+    "categoriesHelp": "Só são enviados torrents de uma categoria mapeada. A comparação não diferencia maiúsculas de minúsculas.",
+    "category": "Categoria",
+    "kind": "Tipo",
+    "kindMovie": "Filme",
+    "kindEpisode": "Série",
+    "addCategory": "Adicionar categoria",
+    "removeCategory": "Remover mapeamento de categoria",
+    "paths": "Mapeamento de caminhos",
+    "pathsHelp": "Só é necessário quando o Media Maid vê a pasta de downloads em um caminho diferente do worker. Vale o prefixo mais longo que combinar.",
+    "workerPath": "Caminho no worker",
+    "mediaMaidPath": "Caminho no Media Maid",
+    "addPath": "Adicionar mapeamento de caminho",
+    "removePath": "Remover mapeamento de caminho"
   }
 }
