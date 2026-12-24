@@ -281,28 +281,25 @@ Mark an item in your RSS reader and Gardarr downloads its magnet. Any reader wit
 
 ## 📊 Metrics & Monitoring
 
-The application exposes Prometheus-compatible metrics at the `/metrics` endpoint for integration with observability stacks.
+Gardarr exposes Prometheus metrics at `/metrics` and ships a Grafana dashboard for them. A scrape never queries your qBittorrent instances: it reads the state Gardarr already keeps.
 
-**Metrics Categories:**
-- **Task Metrics**: Download/upload speeds, progress, ratio, seeders/leechers, size, state (labeled by worker_id, task_id, task_name)
-- **Worker Metrics**: Status, free disk space, global ratio, qBittorrent version, all-time downloaded/uploaded (labeled by worker_id, worker_name)
-- **Server Metrics**: Total workers count by status (ACTIVE, ERRORED, INACTIVE)
+- **Per worker**: online, status, connectivity, download/upload speed, all-time transfer, free disk space, torrents by state, stalled torrents, average ratio.
+- **Gardarr itself**: duration and errors of calls to the workers, latency of the API routes.
+- **Cardinality**: nothing is labelled by torrent unless you set `METRICS_PER_TORRENT=true`.
 
-**Configuration:**
-- Set `METRICS_ENABLED=true`, `METRICS_USERNAME`, and `METRICS_PASSWORD` to enable the endpoint with Basic Auth.
-- `METRICS_DISABLE_AUTH=true` exposes the endpoint without credentials; use it only on a protected internal network.
+Enable it with `METRICS_ENABLED=true` plus `METRICS_TOKEN` (bearer token) or `METRICS_USERNAME` and `METRICS_PASSWORD` (Basic auth). `METRICS_DISABLE_AUTH=true` serves it without credentials; use that only on a protected internal network.
 
-**Example Prometheus scrape configuration:**
 ```yaml
 scrape_configs:
-  - job_name: 'gardarr'
-    basic_auth:
-      username: 'prometheus'
-      password: 'your-secure-password'
+  - job_name: gardarr
+    scrape_interval: 30s
+    authorization:
+      credentials_file: /etc/prometheus/gardarr_token
     static_configs:
       - targets: ['gardarr:3200']
-    metrics_path: '/metrics'
 ```
+
+Import [`examples/grafana/gardarr-dashboard.json`](examples/grafana/gardarr-dashboard.json) into Grafana. See [Prometheus Metrics](backend/docs/METRICS.md) for the full metric list, scrape setup, alerts and the opt-in per-torrent series.
 
 ## 🎨 Customization
 

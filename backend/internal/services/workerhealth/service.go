@@ -17,6 +17,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/constants"
 	"github.com/jfxdev/gardarr/internal/entities"
 	workerrepository "github.com/jfxdev/gardarr/internal/repository/worker"
+	"github.com/jfxdev/gardarr/internal/services/workercall"
 	"github.com/jfxdev/gardarr/pkg/env"
 	"github.com/jfxdev/gardarr/pkg/logger"
 	"golang.org/x/sync/singleflight"
@@ -71,6 +72,10 @@ type Service struct {
 	mu     sync.RWMutex
 	health map[uuid.UUID]*Health
 
+	// observer, when set, is told how long each probe took and whether it
+	// failed. Set once at startup via SetObserver, before Start.
+	observer workercall.Observer
+
 	// sf collapses concurrent Refresh calls for the same worker (a
 	// background tick and one or more on-demand ListWorkers/GetWorker
 	// fallbacks racing each other) into a single in-flight probe, so N
@@ -94,6 +99,12 @@ func NewService(repository prober, eventSvc eventRecorder) *Service {
 		readTimeout: env.Get("WORKER_HEALTH_READ_TIMEOUT").Default("5s").ValueDuration(),
 		health:      make(map[uuid.UUID]*Health),
 	}
+}
+
+// SetObserver reports the duration and outcome of every probe to obs. Call it
+// before Start; it is not safe to change while probes are running.
+func (s *Service) SetObserver(obs workercall.Observer) {
+	s.observer = obs
 }
 
 // defaultInterval is used by Start when s.interval is zero or negative
@@ -172,6 +183,7 @@ func (s *Service) probeWithTimeout(w *entities.Worker) (*entities.Instance, erro
 		err      error
 	}
 
+	started := time.Now()
 	resultCh := make(chan outcome, 1)
 	go func() {
 		instance, err := s.repository.GetInstance(w)
@@ -180,12 +192,15 @@ func (s *Service) probeWithTimeout(w *entities.Worker) (*entities.Instance, erro
 
 	select {
 	case r := <-resultCh:
+		workercall.Report(s.observer, w.UUID, w.Name, workercall.OperationHealthProbe, started, r.err)
 		return r.instance, r.err
 	case <-time.After(s.readTimeout):
-		return nil, &workerrepository.WorkerError{
+		err := &workerrepository.WorkerError{
 			Code:    entities.WorkerErrorCodeTimeout,
 			Message: fmt.Sprintf("worker health check timed out after %s", s.readTimeout),
 		}
+		workercall.Report(s.observer, w.UUID, w.Name, workercall.OperationHealthProbe, started, err)
+		return nil, err
 	}
 }
 

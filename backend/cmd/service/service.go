@@ -58,6 +58,7 @@ import (
 	tgdbintegration "github.com/jfxdev/gardarr/internal/services/integrations/tgdb"
 	tmdbintegration "github.com/jfxdev/gardarr/internal/services/integrations/tmdb"
 	mediaMaidService "github.com/jfxdev/gardarr/internal/services/mediamaid"
+	metricsService "github.com/jfxdev/gardarr/internal/services/metrics"
 	pushService "github.com/jfxdev/gardarr/internal/services/push"
 	rssSourceService "github.com/jfxdev/gardarr/internal/services/rsssource"
 	settingsService "github.com/jfxdev/gardarr/internal/services/settings"
@@ -197,6 +198,17 @@ func Run(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	// Prometheus metrics (optional). Wired before anything starts so every
+	// worker call, torrent listing and API request is observed from the
+	// first one; the endpoint itself is registered after the API routes.
+	metricsCfg := metricsRoutes.LoadConfig()
+	var metricsSvc *metricsService.Service
+	if metricsCfg != nil {
+		metricsSvc = metricsService.New(workerSvc, metricsService.Options{PerTorrent: metricsCfg.PerTorrent})
+		workerSvc.SetCallObserver(metricsSvc)
+		router.Use(metricsSvc.HTTPMiddleware())
+	}
+
 	ctx, cancelPoller := context.WithCancel(context.Background())
 	defer cancelPoller()
 
@@ -213,6 +225,9 @@ func Run(cmd *cobra.Command, args []string) error {
 
 	// Event poller — polls workers for task state changes to feed events system
 	eventPollerSvc := eventpoller.NewService(workerSvc, eventSvc)
+	if metricsSvc != nil {
+		eventPollerSvc.SetObserver(metricsSvc)
+	}
 	eventPollerSvc.Start(ctx)
 
 	// Bandwidth scheduler — applies configured global rate limits in the
@@ -300,9 +315,9 @@ func Run(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	// Register Prometheus metrics endpoint (optional, requires METRICS_USERNAME + METRICS_PASSWORD)
-	if metricsModule := metricsRoutes.NewModule(router, workerSvc); metricsModule != nil {
-		metricsModule.Register()
+	// Register the Prometheus metrics endpoint (optional, see METRICS_ENABLED)
+	if metricsSvc != nil {
+		metricsRoutes.NewModule(router, metricsSvc.Handler(), *metricsCfg).Register()
 	}
 
 	srv := &http.Server{

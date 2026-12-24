@@ -216,30 +216,44 @@ This document lists all environment variables used by Gardarr backend.
 
 ## Prometheus Metrics
 
+See [Prometheus Metrics](METRICS.md) for the metric list, scrape configuration and the Grafana dashboard.
+
+### `METRICS_ENABLED`
+- **Description**: Enables the Prometheus-compatible `/metrics` endpoint.
+- **Default**: `false`
+- **Example**: `METRICS_ENABLED=true`
+- **Note**: Also set `METRICS_TOKEN`, or `METRICS_USERNAME` and `METRICS_PASSWORD`, or `METRICS_DISABLE_AUTH=true`. With none of them the endpoint stays off and Gardarr logs a warning.
+
+### `METRICS_TOKEN`
+- **Description**: Bearer token for `/metrics` (`Authorization: Bearer <token>`). It is separate from Gardarr API tokens and grants access to `/metrics` only.
+- **Default**: Not set
+- **Example**: `METRICS_TOKEN=3f9c0d1e...` (for instance the output of `openssl rand -hex 32`)
+- **Security**: Use `METRICS_TOKEN_FILE` with Docker secrets in production
+- **Note**: Can be combined with Basic Auth; either is accepted.
+
 ### `METRICS_USERNAME`
 - **Description**: Username for Basic Auth on `/metrics` endpoint
 - **Default**: Not set
 - **Example**: `METRICS_USERNAME=prometheus`
-- **Note**: Set `METRICS_ENABLED=true` and configure both credentials to enable authenticated metrics.
+- **Note**: Basic Auth needs both `METRICS_USERNAME` and `METRICS_PASSWORD`.
 
 ### `METRICS_PASSWORD`
 - **Description**: Password for Basic Auth on `/metrics` endpoint
 - **Default**: Not set
 - **Example**: `METRICS_PASSWORD=your-secure-password`
 - **Security**: Use `METRICS_PASSWORD_FILE` with Docker secrets in production
-- **Note**: The endpoint is disabled when `METRICS_ENABLED=false`. When authentication is enabled, either missing `METRICS_USERNAME` or `METRICS_PASSWORD` disables it. `METRICS_PASSWORD` is not required when `METRICS_DISABLE_AUTH=true`.
-
-### `METRICS_ENABLED`
-- **Description**: Enables the Prometheus-compatible `/metrics` endpoint.
-- **Default**: `false`
-- **Example**: `METRICS_ENABLED=true`
-- **Note**: Unless `METRICS_DISABLE_AUTH=true`, both `METRICS_USERNAME` and `METRICS_PASSWORD` are required.
 
 ### `METRICS_DISABLE_AUTH`
-- **Description**: Exposes `/metrics` without Basic Auth.
+- **Description**: Exposes `/metrics` without authentication.
 - **Default**: `false`
 - **Example**: `METRICS_DISABLE_AUTH=true`
 - **Security**: Use only on a protected internal network.
+
+### `METRICS_PER_TORRENT`
+- **Description**: Also exports the `gardarr_task_*` series, one set per torrent (labelled by info hash and name).
+- **Default**: `false`
+- **Example**: `METRICS_PER_TORRENT=true`
+- **Note**: Adds about ten series per torrent. Leave it off for large libraries.
 
 ---
 

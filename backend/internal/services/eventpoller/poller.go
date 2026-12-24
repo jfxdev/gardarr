@@ -23,6 +23,13 @@ type eventService interface {
 	DetectRemovedTasks(context.Context, []*entities.Task, uuid.UUID, time.Time) error
 }
 
+// TaskObserver receives the torrent list the poller fetched for a worker, so
+// other consumers (the Prometheus exporter) can reuse it instead of listing
+// the same torrents from qBittorrent again.
+type TaskObserver interface {
+	RecordTasks(workerID uuid.UUID, tasks []*entities.Task, collectedAt time.Time)
+}
+
 // Service periodically polls active workers for task state changes and feeds the
 // events system. This replaces the event-tracking that was previously embedded
 // inside the statistics collection loop.
@@ -30,6 +37,7 @@ type Service struct {
 	workers      workerService
 	eventService eventService
 	interval     time.Duration
+	observer     TaskObserver
 }
 
 // NewService creates a new event poller.
@@ -39,6 +47,12 @@ func NewService(workers *workermanager.Service, eventService *events.Service) *S
 		eventService: eventService,
 		interval:     env.Get("EVENT_POLL_INTERVAL").Default("30s").ValueDuration(),
 	}
+}
+
+// SetObserver hands every successful per-worker torrent listing to obs. Call
+// it before Start.
+func (s *Service) SetObserver(obs TaskObserver) {
+	s.observer = obs
 }
 
 // Start begins the periodic polling loop. It stops when ctx is canceled.
@@ -107,6 +121,9 @@ func (s *Service) pollWorker(ctx context.Context, w *entities.Worker, now time.T
 		return
 	}
 	tasks := result.Tasks
+	if s.observer != nil {
+		s.observer.RecordTasks(w.UUID, tasks, now)
+	}
 	// Track empty lists too: TrackTasks retries pending completion events
 	// even after the worker's last torrent is gone.
 	if err := s.eventService.TrackTasks(ctx, tasks, w.UUID, now); err != nil {

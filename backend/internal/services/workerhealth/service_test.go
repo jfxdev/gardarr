@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jfxdev/gardarr/internal/entities"
 	workerrepository "github.com/jfxdev/gardarr/internal/repository/worker"
+	"github.com/jfxdev/gardarr/internal/services/workercall"
 )
 
 // fakeProber implements prober with a scriptable per-call outcome.
@@ -306,5 +307,71 @@ func TestDeleteEvictsCacheEntry(t *testing.T) {
 
 	if _, ok := svc.Get(workerID); ok {
 		t.Fatalf("expected cache entry evicted after Delete")
+	}
+}
+
+type callRecord struct {
+	worker    string
+	operation string
+	err       error
+}
+
+type fakeObserver struct {
+	mu    sync.Mutex
+	calls []callRecord
+}
+
+func (f *fakeObserver) ObserveWorkerCall(_ uuid.UUID, name, operation string, _ time.Duration, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, callRecord{worker: name, operation: operation, err: err})
+}
+
+func TestProbeReportsDurationAndOutcomeToObserver(t *testing.T) {
+	connErr := &workerrepository.WorkerError{Code: entities.WorkerErrorCodeConnectionRefused}
+	repo := &fakeProber{outcomes: []error{nil, connErr}}
+	obs := &fakeObserver{}
+	svc := newTestService(repo, nil)
+	svc.SetObserver(obs)
+	worker := &entities.Worker{UUID: uuid.New(), Name: "seedbox"}
+
+	svc.Refresh(worker)
+	svc.Refresh(worker)
+
+	obs.mu.Lock()
+	defer obs.mu.Unlock()
+	if len(obs.calls) != 2 {
+		t.Fatalf("expected 2 observed probes, got %d", len(obs.calls))
+	}
+	for _, call := range obs.calls {
+		if call.worker != "seedbox" || call.operation != workercall.OperationHealthProbe {
+			t.Fatalf("unexpected call %+v", call)
+		}
+	}
+	if obs.calls[0].err != nil {
+		t.Fatalf("first probe succeeded, observed err=%v", obs.calls[0].err)
+	}
+	if obs.calls[1].err == nil {
+		t.Fatal("second probe failed, observed no error")
+	}
+}
+
+func TestProbeTimeoutIsReportedAsError(t *testing.T) {
+	obs := &fakeObserver{}
+	svc := &Service{
+		repository:  slowProber{delay: 50 * time.Millisecond},
+		readTimeout: 5 * time.Millisecond,
+		health:      make(map[uuid.UUID]*Health),
+		observer:    obs,
+	}
+
+	if _, err := svc.probeWithTimeout(&entities.Worker{UUID: uuid.New(), Name: "slow"}); err == nil {
+		t.Fatal("expected a timeout")
+	}
+
+	obs.mu.Lock()
+	defer obs.mu.Unlock()
+	if len(obs.calls) != 1 || obs.calls[0].err == nil {
+		t.Fatalf("expected one failed observed probe, got %+v", obs.calls)
 	}
 }

@@ -216,3 +216,57 @@ func TestEmptyPollRetriesPendingCompletion(t *testing.T) {
 	require.NotNil(t, received[constants.EventTypeTorrentCompleted+":last-task"])
 	require.NotNil(t, received[constants.EventTypeTorrentRemoved+":last-task"])
 }
+
+type recordedTasks struct {
+	workerID uuid.UUID
+	tasks    []*entities.Task
+	at       time.Time
+}
+
+type fakeTaskObserver struct{ recorded []recordedTasks }
+
+func (f *fakeTaskObserver) RecordTasks(workerID uuid.UUID, tasks []*entities.Task, at time.Time) {
+	f.recorded = append(f.recorded, recordedTasks{workerID: workerID, tasks: tasks, at: at})
+}
+
+func TestObserverReceivesSuccessfulListingsOnly(t *testing.T) {
+	db := database.SetupTestDBWithMigrations(t)
+	eventSvc, err := events.NewService(db)
+	require.NoError(t, err)
+
+	okID, failedID, errID := uuid.New(), uuid.New(), uuid.New()
+	workers := &fakeWorkerService{outcomes: map[uuid.UUID][]taskListOutcome{
+		okID: {{result: taskResult(task("a", "A", constants.TaskStatusDownloading, 0.5))}},
+		failedID: {{result: &entities.TaskListResult{
+			Tasks:  []*entities.Task{},
+			Errors: map[string]string{failedID.String(): "connection refused"},
+		}}},
+		errID: {{err: fmt.Errorf("aggregate failure")}},
+	}}
+	observer := &fakeTaskObserver{}
+	poller := &Service{workers: workers, eventService: eventSvc}
+	poller.SetObserver(observer)
+
+	now := time.Now().UTC()
+	for _, id := range []uuid.UUID{okID, failedID, errID} {
+		poller.pollWorker(context.Background(), &entities.Worker{UUID: id}, now)
+	}
+
+	require.Len(t, observer.recorded, 1, "a failed listing must not overwrite what the observer knows with an empty list")
+	assert.Equal(t, okID, observer.recorded[0].workerID)
+	assert.Equal(t, now, observer.recorded[0].at)
+	require.Len(t, observer.recorded[0].tasks, 1)
+	assert.Equal(t, "a", observer.recorded[0].tasks[0].Hash)
+}
+
+func TestObserverIsOptional(t *testing.T) {
+	db := database.SetupTestDBWithMigrations(t)
+	eventSvc, err := events.NewService(db)
+	require.NoError(t, err)
+	id := uuid.New()
+	workers := &fakeWorkerService{outcomes: map[uuid.UUID][]taskListOutcome{id: {{result: taskResult()}}}}
+
+	assert.NotPanics(t, func() {
+		(&Service{workers: workers, eventService: eventSvc}).pollWorker(context.Background(), &entities.Worker{UUID: id}, time.Now().UTC())
+	})
+}
