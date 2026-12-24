@@ -6,12 +6,13 @@ const mocks = vi.hoisted(() => ({
   get: vi.fn(),
   update: vi.fn(),
   test: vi.fn(),
-  navigate: vi.fn(),
   toast: { error: vi.fn(), success: vi.fn() },
 }))
 
 vi.mock('@/services/mediaMaid', () => ({ mediaMaidService: { get: mocks.get, update: mocks.update, test: mocks.test } }))
-vi.mock('react-router', () => ({ useNavigate: () => mocks.navigate }))
+vi.mock('react-router', () => ({
+  Link: ({ to, children, ...rest }: { to: string; children: React.ReactNode }) => <a href={to} {...rest}>{children}</a>,
+}))
 vi.mock('sonner', () => ({ toast: mocks.toast }))
 // A stable `t`: the page reloads whenever it changes.
 const t = (_key: string, fallback?: string) => fallback ?? _key
@@ -108,12 +109,10 @@ describe('IntegrationMediaMaidPage', () => {
     expect(screen.getByRole('button', { name: 'Test connection' })).toBeDisabled()
   })
 
-  it('goes back to the integrations list', async () => {
+  it('links back to the integrations list', async () => {
     await renderLoaded()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }))
-
-    expect(mocks.navigate).toHaveBeenCalledWith('/integrations')
+    expect(screen.getByRole('link', { name: 'Back' })).toHaveAttribute('href', '/integrations')
   })
 
   it('keeps the form locked after a failed load and recovers on retry', async () => {

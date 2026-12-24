@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, CheckCircle2, FolderSync, Plus, Send, Trash2 } from 'lucide-react'
-import { useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -32,7 +32,6 @@ const blank: FormState = { enabled: false, url: '', token: '', category_kinds: [
 
 export default function IntegrationMediaMaidPage() {
   const { t } = useTranslation()
-  const navigate = useNavigate()
   const [form, setForm] = useState<FormState>(blank)
   const [tokenConfigured, setTokenConfigured] = useState(false)
   const [savedUrl, setSavedUrl] = useState('')
@@ -100,8 +99,6 @@ export default function IntegrationMediaMaidPage() {
     }
   }
 
-  const goBack = async () => { await navigate('/integrations') }
-
   // Nothing is editable until the stored settings loaded (a blank form saved
   // over an unseen configuration would erase it) or while a request is in
   // flight (its response would replace newer edits).
@@ -127,7 +124,9 @@ export default function IntegrationMediaMaidPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon" aria-label={t('common.back', 'Back')} onClick={() => { void goBack() }}><ArrowLeft className="h-5 w-5" /></Button>
+        <Button variant="ghost" size="icon" asChild>
+          <Link to="/integrations" aria-label={t('common.back', 'Back')}><ArrowLeft className="h-5 w-5" /></Link>
+        </Button>
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Media Maid</h1>
           <p className="text-sm text-muted-foreground">{t('mediaMaid.subtitle', 'Send completed movies and series to Media Maid so they are linked into your library.')}</p>
