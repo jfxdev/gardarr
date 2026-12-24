@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"sync"
 	"testing"
 
@@ -56,7 +55,7 @@ func TestGluetunTools(t *testing.T) {
 	gluetunServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/v1/portforward":
-			_, _ = w.Write([]byte(`{"port":` + strconv.Itoa(forwarded) + `}`))
+			_ = json.NewEncoder(w).Encode(map[string]int{"port": forwarded})
 		case "/v1/publicip/ip":
 			_, _ = w.Write([]byte(`{"public_ip":"203.0.113.7"}`))
 		default:
