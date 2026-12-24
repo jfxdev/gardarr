@@ -26,6 +26,8 @@ type TaskResponseModel struct {
 	Tags         []string                 `json:"tags,omitempty"`
 	Metadata     *TaskMetadataResponse    `json:"metadata,omitempty"`
 	WasCreated   bool                     `json:"was_created"`
+	// Private is omitted when the worker does not report the flag.
+	Private *bool `json:"private,omitempty"`
 }
 
 type TaskMagnetLinkResponse struct {

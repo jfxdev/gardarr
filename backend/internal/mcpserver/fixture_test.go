@@ -12,12 +12,14 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
 
 	"github.com/jfxdev/gardarr/internal/entities"
 	"github.com/jfxdev/gardarr/internal/infra/database"
+	trackerrepo "github.com/jfxdev/gardarr/internal/repository/tracker"
 	"github.com/jfxdev/gardarr/internal/schemas"
 	"github.com/jfxdev/gardarr/internal/services/bandwidthscheduler"
 	"github.com/jfxdev/gardarr/internal/services/category"
@@ -28,6 +30,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/services/tag"
 	task_metadata "github.com/jfxdev/gardarr/internal/services/task_metadata"
 	"github.com/jfxdev/gardarr/internal/services/torrentmigration"
+	"github.com/jfxdev/gardarr/internal/services/trackers"
 	"github.com/jfxdev/gardarr/internal/services/workermanager"
 	"github.com/jfxdev/gardarr/pkg/torrentfile"
 	"github.com/stretchr/testify/require"
@@ -226,6 +229,7 @@ func newFixtureWithQBittorrent(t *testing.T, qbt *fakeQBittorrent) *fixture {
 		Categories: category.NewService(db),
 		Events:     eventSvc,
 		Metadata:   metadata,
+		Trackers:   trackers.NewService(trackerrepo.NewRepository(db), workers, time.Hour),
 	}
 	return &fixture{server: New(deps), db: db, deps: deps, qbt: qbt, workerID: worker.UUID.String(), events: eventSvc, tgdb: tgdb}
 }

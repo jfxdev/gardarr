@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
-import { CheckSquare, Play, Pause, RefreshCw, RadioTower, Folder, Tag, Gauge, Trash2, X, Link2, ChevronsUp, ChevronUp, ChevronDown, ChevronsDown } from "lucide-react";
+import { CheckSquare, Play, Pause, RefreshCw, RadioTower, Folder, Tag, Gauge, Trash2, X, Link2, ChevronsUp, ChevronUp, ChevronDown, ChevronsDown, Sparkles } from "lucide-react";
 import type { BulkTaskAction, QueuePriorityAction } from "@/services/torrents";
 import type { Category } from "@/types/category";
 import { useActionPulse } from "@/hooks/useActionPulse";
@@ -31,6 +31,7 @@ interface BulkActionBarProps {
   availableTags: string[];
   onAction: (action: BulkTaskAction, options?: { category?: string; tags?: string[]; trackers?: string[] }) => void;
   onLimits: () => void;
+  onReinforce: () => void;
   onDelete: () => void;
   onClear: () => void;
 }
@@ -43,6 +44,7 @@ export function BulkActionBar({
   availableTags,
   onAction,
   onLimits,
+  onReinforce,
   onDelete,
   onClear,
 }: BulkActionBarProps) {
@@ -270,6 +272,8 @@ export function BulkActionBar({
             </div>
           </PopoverContent>
         </Popover>
+
+        {iconButton(t('torrents.bulk.reinforce'), <Sparkles className="h-4 w-4" />, onReinforce)}
 
         {queueIconButton(t('torrents.bulk.queueTop', { defaultValue: 'Move to top of queue' }), <ChevronsUp className="h-4 w-4" />, "top")}
         {queueIconButton(t('torrents.bulk.queueUp', { defaultValue: 'Move up in queue' }), <ChevronUp className="h-4 w-4" />, "up")}

@@ -35,6 +35,10 @@ var apiTokenRoutes = []apiTokenRoute{
 	{path: "/v1/workers", prefix: true},
 	{path: "/v1/worker", prefix: true},
 	{path: "/v1/tags", prefix: true},
+	// Trackers: health and the batch actions only. The settings stay session-only.
+	{path: "/v1/trackers/health", readOnly: true},
+	{path: "/v1/trackers/reinforce"},
+	{path: "/v1/trackers/resolve"},
 	{path: "/v1/categories", prefix: true},
 	{path: "/v1/events", prefix: true},
 	{path: "/v1/tasks/metadata", prefix: true},

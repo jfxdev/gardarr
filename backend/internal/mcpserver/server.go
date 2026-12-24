@@ -20,6 +20,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/services/tag"
 	task_metadata "github.com/jfxdev/gardarr/internal/services/task_metadata"
 	"github.com/jfxdev/gardarr/internal/services/torrentmigration"
+	"github.com/jfxdev/gardarr/internal/services/trackers"
 	"github.com/jfxdev/gardarr/internal/services/workermanager"
 	"github.com/jfxdev/gardarr/pkg/logger"
 	"github.com/jfxdev/gardarr/pkg/version"
@@ -57,6 +58,7 @@ type Dependencies struct {
 	Events     *events.Service
 	Metadata   *task_metadata.Service
 	Migrations *torrentmigration.Service
+	Trackers   *trackers.Service
 }
 
 // Identity is the authenticated caller of an MCP request

@@ -414,3 +414,31 @@ func TestToTaskNormalizesTagsAndName(t *testing.T) {
 		})
 	}
 }
+
+func TestToTaskPrivateFlag(t *testing.T) {
+	t.Parallel()
+
+	yes, no := true, false
+	tests := []struct {
+		name string
+		item qbt.TorrentResponse
+		want *bool
+	}{
+		{name: "private", item: qbt.TorrentResponse{Private: &yes}, want: &yes},
+		{name: "public", item: qbt.TorrentResponse{Private: &no}, want: &no},
+		{name: "isPrivate", item: qbt.TorrentResponse{IsPrivate: &yes}, want: &yes},
+		{name: "not reported", item: qbt.TorrentResponse{}, want: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			item := tt.item
+			item.MagnetLink = &qbt.MagnetLink{}
+			got := toTask(&item).Private
+			if (got == nil) != (tt.want == nil) || (got != nil && *got != *tt.want) {
+				t.Fatalf("Private = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

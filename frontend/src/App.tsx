@@ -50,6 +50,7 @@ const TorrentsPage = lazyWithRetry(() => import('./Torrents'))
 const WorkersPage = lazyWithRetry(() => import('./Workers'))
 const CategoriesPage = lazyWithRetry(() => import('./Categories'))
 const TagsPage = lazyWithRetry(() => import('./Tags'))
+const TrackersPage = lazyWithRetry(() => import('./Trackers'))
 const RssPage = lazyWithRetry(() => import('./Rss'))
 const DashboardPage = lazyWithRetry(() => import('./Dashboard'))
 const HistoryPage = lazyWithRetry(() => import('./History'))
@@ -126,6 +127,7 @@ function App() {
                   <Route path="workers" element={<WorkersPage />} />
                   <Route path="categories" element={<CategoriesPage />} />
                   <Route path="tags" element={<TagsPage />} />
+                  <Route path="trackers" element={<TrackersPage />} />
                   <Route path="rss" element={<RssPage />} />
                   <Route path="history" element={<HistoryPage />} />
                   <Route path="reports" element={<ReportsPage />} />

@@ -69,7 +69,8 @@
       "administration": "Administração"
     },
     "tags": "Tags",
-    "rss": "RSS"
+    "rss": "RSS",
+    "trackers": "Trackers"
   },
   "profile": {
     "push": {
@@ -1237,7 +1238,8 @@
       "apply": "Aplicar",
       "success": "Ação aplicada a {{count}} torrent(s)",
       "partial": "Aplicada a {{succeeded}} torrent(s), mas alguns workers falharam",
-      "error": "Falha na ação em lote"
+      "error": "Falha na ação em lote",
+      "reinforce": "Adicionar trackers públicos"
     },
     "addFile": "Adicionar arquivo",
     "workerErrorWarning": {
@@ -2556,5 +2558,93 @@
     "removePath": "Remover mapeamento de caminho",
     "testSavedHint": "O teste usa a URL e o token salvos. Salve as alterações primeiro.",
     "retry": "Tentar novamente"
+  },
+  "trackers": {
+    "title": "Trackers",
+    "subtitle": "Reforce torrents públicos e acompanhe a saúde dos trackers em todos os workers.",
+    "reinforce": {
+      "title": "Reforçar torrents públicos",
+      "description": "Adiciona trackers de uma lista pública aos downloads públicos parados. Torrents privados nunca são alterados, nem aqueles cujo worker não informa se são privados.",
+      "stalledHours": "Parados há pelo menos (horas)",
+      "preview": "Pré-visualizar",
+      "dialogTitle": "Reforçar torrents parados",
+      "dialogDescription": "Downloads públicos sem atividade há {{hours}} horas ou mais.",
+      "apply": "Adicionar trackers",
+      "done": "Trackers adicionados a {{count}} torrents",
+      "singleTitle": "Reforçar com trackers públicos",
+      "singleDescription": "Adiciona os trackers da lista pública que este torrent ainda não tem.",
+      "button": "Adicionar trackers públicos",
+      "bulkLabel": "Adicionar trackers públicos"
+    },
+    "health": {
+      "title": "Saúde dos trackers",
+      "description": "Todos os hosts de tracker em uso, em todos os workers.",
+      "summary": "{{torrents}} torrents verificados. Um host que falha há {{days}} dias é considerado morto.",
+      "refresh": "Verificar de novo",
+      "scanning": "Lendo os trackers de cada torrent...",
+      "loadError": "Falha ao carregar a saúde dos trackers",
+      "partial": "Alguns workers ou torrents não puderam ser lidos, então os números podem estar incompletos.",
+      "empty": "Nenhum tracker em uso.",
+      "host": "Tracker",
+      "torrents": "Torrents",
+      "working": "Funcionando",
+      "notWorking": "Com falha",
+      "message": "Mensagem mais comum",
+      "since": "Falhando desde",
+      "status": "Situação",
+      "actions": "Ações",
+      "failing": "Falhando",
+      "dead": "Morto",
+      "remove": "Remover",
+      "replace": "Trocar",
+      "privateCount": "{{count}} privados"
+    },
+    "resolve": {
+      "removeTitle": "Remover tracker morto",
+      "replaceTitle": "Trocar tracker morto",
+      "replaceWith": "Nova URL de announce",
+      "continue": "Continuar",
+      "done": "Tracker morto corrigido em {{count}} torrents"
+    },
+    "batch": {
+      "previewing": "Verificando o que mudaria...",
+      "previewTitle": "Pré-visualização, nada foi alterado ainda",
+      "appliedTitle": "Concluído",
+      "error": "A requisição falhou",
+      "cancel": "Cancelar",
+      "close": "Fechar",
+      "skippedPrivate": "Torrents privados ignorados",
+      "nothingMatched": "Nenhum torrent corresponde.",
+      "workerErrors": "{{count}} workers não puderam ser lidos.",
+      "more": "e mais {{count}}",
+      "status": {
+        "would_apply": "Seria alterado",
+        "applied": "Alterado",
+        "unchanged": "Nada a adicionar",
+        "skipped": "Ignorado",
+        "not_found": "Não encontrado",
+        "failed": "Falhou"
+      },
+      "reason": {
+        "private": "torrent privado",
+        "privacy_unknown": "privacidade desconhecida",
+        "last_tracker": "seria o último tracker"
+      }
+    },
+    "settings": {
+      "title": "Configurações de trackers",
+      "description": "De onde vem a lista pública e quando um tracker é considerado morto.",
+      "listUrl": "URL da lista pública de trackers",
+      "listUrlHint": "Um tracker por linha. Deixe vazio para o trackers_best do ngosang/trackerslist. A lista fica em cache por 6 horas.",
+      "auto": "Reforçar torrents parados automaticamente",
+      "autoHint": "Downloads públicos parados pelas horas abaixo recebem os trackers que faltam, no máximo uma vez por dia por torrent.",
+      "autoHours": "Parados há (horas)",
+      "deadDays": "Morto após (dias)",
+      "save": "Salvar",
+      "saved": "Configurações de trackers salvas",
+      "loadError": "Falha ao carregar as configurações de trackers",
+      "saveError": "Falha ao salvar as configurações de trackers",
+      "invalidNumbers": "Horas e dias devem ser números inteiros"
+    }
   }
 }

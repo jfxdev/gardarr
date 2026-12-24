@@ -8,6 +8,8 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { torrentService, type BulkTaskAction, type BulkTaskItem, type QueuePriorityAction } from "./services/torrents";
 import { BulkActionBar } from "@/components/torrents/BulkActionBar";
+import { TrackerBatchDialog } from "@/components/trackers/TrackerBatchDialog";
+import { trackerService } from "@/services/trackers";
 import { workerService } from "./services/workers";
 import { categoryService } from "./services/categories";
 import { preferencesService } from "@/services/preferences";
@@ -148,6 +150,7 @@ export default function TorrentsPage() {
   const { pendingTorrents, removePendingTorrent } = useAddTorrent();
   const [isLimitsModalOpen, setIsLimitsModalOpen] = useState(false);
   const [limitsTargets, setLimitsTargets] = useState<BulkTaskItem[]>([]);
+  const [reinforceTargets, setReinforceTargets] = useState<BulkTaskItem[]>([]);
   const [limitsTaskName, setLimitsTaskName] = useState<string>("");
   const [limitsTaskStatus, setLimitsTaskStatus] = useState<string>("");
   const [isFilterSidebarOpen, setIsFilterSidebarOpen] = useState(false);
@@ -732,6 +735,22 @@ export default function TorrentsPage() {
     }
   }, [findTask, t, requestSync]);
 
+  // Abre a prévia (dry run) do reforço com trackers públicos para a seleção
+  const handleBulkReinforce = useCallback(() => {
+    const items = Array.from(selectedIdsRef.current)
+      .map((key) => {
+        const task = findTask(key);
+        return task ? getTaskTarget(task) : null;
+      })
+      .filter((target): target is BulkTaskItem => target !== null);
+
+    if (items.length === 0) {
+      toast.error(t('torrents.notifications.workerIdNotFound'));
+      return;
+    }
+    setReinforceTargets(items);
+  }, [findTask, t]);
+
   const handleBulkLimits = useCallback(() => {
     const [key] = selectedIdsRef.current;
     if (key) handleShowLimits(key);
@@ -974,6 +993,7 @@ export default function TorrentsPage() {
           availableTags={availableTags}
           onAction={(action, options) => { void handleBulkAction(action, options); }}
           onLimits={handleBulkLimits}
+          onReinforce={handleBulkReinforce}
           onDelete={() => { openDeleteModal(Array.from(selectedIds)); }}
           onClear={() => {
             setSelectionMode(false);
@@ -1133,6 +1153,18 @@ export default function TorrentsPage() {
           taskStatus={limitsTaskStatus}
         />
       )}
+
+      <TrackerBatchDialog
+        open={reinforceTargets.length > 0}
+        title={t('trackers.reinforce.singleTitle')}
+        description={t('trackers.reinforce.singleDescription')}
+        applyLabel={t('trackers.reinforce.apply')}
+        run={(dryRun) => trackerService.reinforce({
+          items: reinforceTargets.map((target) => ({ worker_id: target.worker_id, hash: target.hash })),
+          dry_run: dryRun,
+        })}
+        onClose={() => { setReinforceTargets([]); }}
+      />
 
       {/* Modal de deleção (single/bulk) */}
       {deleteTasks.length > 0 && (

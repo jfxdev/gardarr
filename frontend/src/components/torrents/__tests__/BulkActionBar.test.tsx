@@ -20,6 +20,7 @@ describe("BulkActionBar queue priority controls", () => {
         availableTags={[]}
         onAction={onAction}
         onLimits={noop}
+        onReinforce={noop}
         onDelete={noop}
         onClear={noop}
       />
@@ -44,6 +45,7 @@ describe("BulkActionBar queue priority controls", () => {
         availableTags={[]}
         onAction={vi.fn()}
         onLimits={noop}
+        onReinforce={noop}
         onDelete={noop}
         onClear={noop}
       />
@@ -72,6 +74,7 @@ describe("BulkActionBar queue priority pulse feedback", () => {
         availableTags={[]}
         onAction={vi.fn()}
         onLimits={noop}
+        onReinforce={noop}
         onDelete={noop}
         onClear={noop}
       />
@@ -85,5 +88,42 @@ describe("BulkActionBar queue priority pulse feedback", () => {
 
     act(() => vi.advanceTimersByTime(600));
     expect(bottomButton.querySelector("svg")?.parentElement).not.toHaveClass("animate-bounce");
+  });
+});
+
+describe("BulkActionBar reinforce control", () => {
+  const noop = () => {};
+
+  it("asks to reinforce the selection and is disabled without one", () => {
+    const onReinforce = vi.fn();
+    const { rerender } = render(
+      <BulkActionBar
+        selectedCount={2}
+        categories={[]}
+        availableTags={[]}
+        onAction={vi.fn()}
+        onLimits={noop}
+        onReinforce={onReinforce}
+        onDelete={noop}
+        onClear={noop}
+      />
+    );
+
+    fireEvent.click(screen.getByLabelText("torrents.bulk.reinforce"));
+    expect(onReinforce).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <BulkActionBar
+        selectedCount={0}
+        categories={[]}
+        availableTags={[]}
+        onAction={vi.fn()}
+        onLimits={noop}
+        onReinforce={onReinforce}
+        onDelete={noop}
+        onClear={noop}
+      />
+    );
+    expect(screen.getByLabelText("torrents.bulk.reinforce")).toBeDisabled();
   });
 });
