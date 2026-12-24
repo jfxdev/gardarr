@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jfxdev/gardarr/internal/entities"
@@ -18,6 +19,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/services/crypto"
 	"github.com/jfxdev/gardarr/internal/services/events"
 	metadata "github.com/jfxdev/gardarr/internal/services/task_metadata"
+	"github.com/jfxdev/gardarr/internal/services/workercall"
 	"github.com/jfxdev/gardarr/internal/services/workerhealth"
 	apierrors "github.com/jfxdev/gardarr/pkg/errors"
 	"github.com/jfxdev/gardarr/pkg/logger"
@@ -29,6 +31,9 @@ type Service struct {
 	categories      *categoryrepository.Repository
 	metadataService *metadata.Service
 	health          *workerhealth.Service
+	// calls, when set, is told how long worker calls take and whether they
+	// fail. Set once at startup via SetCallObserver.
+	calls workercall.Observer
 }
 
 func NewService(db *database.Database, c *crypto.CryptoService, baseURL, uploadDir string, eventSvc *events.Service) (*Service, error) {
@@ -48,6 +53,14 @@ func NewService(db *database.Database, c *crypto.CryptoService, baseURL, uploadD
 		metadataService: meta,
 		health:          workerhealth.NewService(repository, eventSvc),
 	}, nil
+}
+
+// SetCallObserver reports the duration and outcome of worker calls (health
+// probes, task listings and stats) to obs. Call it once at startup, before
+// StartHealthMonitor and before serving requests.
+func (s *Service) SetCallObserver(obs workercall.Observer) {
+	s.calls = obs
+	s.health.SetObserver(obs)
 }
 
 // StartHealthMonitor begins the background worker health probe loop. It
@@ -246,7 +259,9 @@ func (s *Service) ListTasks(ctx context.Context, workers []*entities.Worker) (*e
 			default:
 			}
 
+			started := time.Now()
 			tasks, err := s.repository.ListWorkerTasks(w)
+			workercall.Report(s.calls, w.UUID, w.Name, workercall.OperationListTasks, started, err)
 			for _, task := range tasks {
 				task.WorkerID = w.UUID
 			}
@@ -823,7 +838,9 @@ func (s *Service) GetWorkerTasksStats(ctx context.Context, id string) (*entities
 	// GetTasksStats already lists all tasks once and computes TotalTasksCount,
 	// TotalDiskSize and WordCloud from them; listing again here would double
 	// the /torrents/info load on the qBittorrent instance for no new data.
+	started := time.Now()
 	stats, err := s.repository.GetWorkerTasksStats(worker)
+	workercall.Report(s.calls, worker.UUID, worker.Name, workercall.OperationTaskStats, started, err)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get tasks stats: %w", err)
 	}
