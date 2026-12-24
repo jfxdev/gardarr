@@ -2,6 +2,7 @@ package gluetun
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -147,10 +148,10 @@ func intPtr(v int) *int { return &v }
 type gluetunServer struct {
 	*httptest.Server
 	mu       sync.Mutex
-	portBody string
+	portBody any
 	portPath string // path that answers; the other one answers 404
 	portCode int
-	ipBody   string
+	ipBody   any
 	ipCode   int
 	seen     []*http.Request
 	paths    []string
@@ -158,7 +159,7 @@ type gluetunServer struct {
 
 func newGluetunServer(t *testing.T) *gluetunServer {
 	t.Helper()
-	g := &gluetunServer{portBody: `{"port":4321}`, portPath: portForwardPath, portCode: http.StatusOK, ipBody: `{"public_ip":"203.0.113.7"}`, ipCode: http.StatusOK}
+	g := &gluetunServer{portBody: map[string]any{"port": 4321}, portPath: portForwardPath, portCode: http.StatusOK, ipBody: map[string]any{"public_ip": "203.0.113.7"}, ipCode: http.StatusOK}
 	g.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		g.mu.Lock()
 		defer g.mu.Unlock()
@@ -167,10 +168,10 @@ func newGluetunServer(t *testing.T) *gluetunServer {
 		switch r.URL.Path {
 		case g.portPath:
 			w.WriteHeader(g.portCode)
-			_, _ = w.Write([]byte(g.portBody))
+			_ = json.NewEncoder(w).Encode(g.portBody)
 		case publicIPPath:
 			w.WriteHeader(g.ipCode)
-			_, _ = w.Write([]byte(g.ipBody))
+			_ = json.NewEncoder(w).Encode(g.ipBody)
 		default:
 			http.NotFound(w, r)
 		}
@@ -249,9 +250,9 @@ func TestSyncFailureKeepsThePortAndRecordsTheError(t *testing.T) {
 	}{
 		{"server error", func(h *harness) { h.gluetun.portCode = http.StatusInternalServerError }, "HTTP 500"},
 		{"unauthorized", func(h *harness) { h.gluetun.portCode = http.StatusUnauthorized }, "API key or credentials"},
-		{"no port yet", func(h *harness) { h.gluetun.portBody = `{"port":0}` }, "no forwarded port"},
-		{"port out of range", func(h *harness) { h.gluetun.portBody = `{"port":70000}` }, "no forwarded port"},
-		{"garbage body", func(h *harness) { h.gluetun.portBody = `<html>` }, "unreadable"},
+		{"no port yet", func(h *harness) { h.gluetun.portBody = map[string]any{"port": 0} }, "no forwarded port"},
+		{"port out of range", func(h *harness) { h.gluetun.portBody = map[string]any{"port": 70000} }, "no forwarded port"},
+		{"garbage body", func(h *harness) { h.gluetun.portBody = "<html>" }, "unreadable"},
 		{"unreachable", func(h *harness) { h.gluetun.Close() }, "unreachable"},
 		{"qbittorrent unreadable", func(h *harness) { h.workers.readErr = errors.New("boom") }, "reading the qBittorrent listen port failed"},
 		{"qbittorrent rejects the write", func(h *harness) { h.workers.setErr = errors.New("forbidden") }, "setting the qBittorrent listen port failed"},
