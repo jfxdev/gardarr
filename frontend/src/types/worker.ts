@@ -199,3 +199,48 @@ export interface LogEntry {
   timestamp: number;
   type: 1 | 2 | 4 | 8;
 }
+
+export interface WorkerConnectivity {
+  gluetun_configured: boolean;
+  gluetun_enabled: boolean;
+  vpn_public_ip: string | null;
+  forwarded_port: number | null;
+  qbittorrent_port: number | null;
+  /** qBittorrent's own view of incoming connections */
+  connection_status: 'connected' | 'firewalled' | 'disconnected' | string;
+  in_sync: boolean | null;
+  last_checked_at: string | null;
+  last_synced_at: string | null;
+  last_error?: string;
+  gluetun_error?: string;
+  qbittorrent_error?: string;
+}
+
+export interface GluetunConfig {
+  configured: boolean;
+  enabled: boolean;
+  url: string;
+  username: string;
+  has_api_key: boolean;
+  has_password: boolean;
+  last_checked_at: string | null;
+  last_synced_at: string | null;
+  last_port: number | null;
+  last_error: string;
+}
+
+/** A field left out keeps its stored value; an empty credential clears it. */
+export interface GluetunConfigInput {
+  enabled?: boolean;
+  url?: string;
+  api_key?: string;
+  username?: string;
+  password?: string;
+}
+
+export interface GluetunSyncResult {
+  forwarded_port: number;
+  previous_port: number | null;
+  changed: boolean;
+  checked_at: string;
+}

@@ -21,6 +21,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/infra/database"
 	"github.com/jfxdev/gardarr/internal/mcpserver"
 	"github.com/jfxdev/gardarr/internal/middlewares"
+	gluetunRepository "github.com/jfxdev/gardarr/internal/repository/gluetun"
 	trackerRepository "github.com/jfxdev/gardarr/internal/repository/tracker"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/apitokens"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/auth"
@@ -54,6 +55,7 @@ import (
 	discordService "github.com/jfxdev/gardarr/internal/services/discord"
 	"github.com/jfxdev/gardarr/internal/services/eventpoller"
 	eventsService "github.com/jfxdev/gardarr/internal/services/events"
+	gluetunService "github.com/jfxdev/gardarr/internal/services/gluetun"
 	"github.com/jfxdev/gardarr/internal/services/integration"
 	tgdbintegration "github.com/jfxdev/gardarr/internal/services/integrations/tgdb"
 	tmdbintegration "github.com/jfxdev/gardarr/internal/services/integrations/tmdb"
@@ -87,6 +89,7 @@ type routeDependencies struct {
 	bandwidthSchedule *bandwidthscheduler.Service
 	cleanup           *cleanupService.Service
 	trackers          *trackerService.Service
+	gluetun           *gluetunService.Service
 	metadata          *metadata.Service
 	integrations      *integration.Service
 	providerConfig    *integration.ProviderConfigService
@@ -239,6 +242,10 @@ func Run(cmd *cobra.Command, args []string) error {
 	// downloads when a worker's disk runs low. Every rule starts disabled.
 	cleanupSvc := cleanupService.NewService(db, workerSvc, categoryService.NewService(db), eventSvc)
 	cleanupSvc.Start(ctx)
+	// Gluetun port sync — keeps each opted-in worker's qBittorrent listen
+	// port equal to the port its Gluetun VPN forwards.
+	gluetunSvc := gluetunService.NewService(gluetunRepository.NewRepository(db, cryptoSvc), workerSvc, eventSvc)
+	gluetunSvc.Start(ctx)
 
 	// Trackers — reinforces stalled public torrents when the rule is on.
 	trackerSvc := trackerService.NewService(
@@ -300,6 +307,7 @@ func Run(cmd *cobra.Command, args []string) error {
 		bandwidthSchedule: bandwidthSchedulerSvc,
 		cleanup:           cleanupSvc,
 		trackers:          trackerSvc,
+		gluetun:           gluetunSvc,
 		metadata:          metaSvc,
 		integrations:      integrationSvc,
 		providerConfig:    providerConfigSvc,
@@ -630,6 +638,7 @@ func registerMCPRoute(v1 *gin.RouterGroup, dependencies routeDependencies) bool 
 		Workers:    dependencies.workers,
 		Scheduler:  dependencies.bandwidthSchedule,
 		Cleanup:    dependencies.cleanup,
+		Gluetun:    dependencies.gluetun,
 		Tags:       tagService.NewService(dependencies.db, dependencies.workers),
 		Categories: categoryService.NewService(dependencies.db),
 		Events:     dependencies.events,
@@ -663,7 +672,7 @@ func setRoutes(dependencies routeDependencies, allowedOrigins []string) error {
 	v1 := router.Group("/v1")
 	health.NewModule(v1, dependencies.db).Register()
 	auth.NewModule(v1, dependencies.db, dependencies.websocket).Register()
-	workers.NewModule(v1, dependencies.db, dependencies.workers, dependencies.bandwidthSchedule).Register()
+	workers.NewModule(v1, dependencies.db, dependencies.workers, dependencies.bandwidthSchedule).WithGluetun(dependencies.gluetun).Register()
 	category.NewModule(v1, dependencies.db).Register()
 	cleanupRoutes.NewModule(v1, dependencies.db, dependencies.cleanup).Register()
 	tagsRoutes.NewModule(v1, dependencies.db, dependencies.workers).Register()

@@ -22,6 +22,8 @@ type RepositoryInterface interface {
 	GetWorkerPreferences(worker *entities.Worker) (*entities.InstancePreferences, error)
 	GetWorkerDiagnosticSettings(worker *entities.Worker) (*entities.WorkerDiagnosticSettings, error)
 	GetWorkerConnection(worker *entities.Worker) (*entities.WorkerConnection, error)
+	GetWorkerListenState(worker *entities.Worker) (*entities.WorkerListenState, error)
+	SetWorkerListenPort(worker *entities.Worker, port int) error
 	ListWorkerTasks(worker *entities.Worker) ([]*entities.Task, error)
 	CreateWorkerTask(worker *entities.Worker, schema schemas.TaskCreateSchema) (*entities.Task, error)
 	CreateWorkerTaskFromFile(worker *entities.Worker, fileName string, fileData []byte, schema schemas.TaskCreateFromFileSchema) (*entities.Task, error)

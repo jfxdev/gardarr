@@ -31,3 +31,30 @@ func globalLimit[T int | float64](enabled *bool, limit *T) *T {
 	}
 	return nil
 }
+
+// GetWorkerListenState reads the worker's listen port preference together
+// with the connection status qBittorrent reports for incoming connections.
+func (r *Repository) GetWorkerListenState(worker *entities.Worker) (*entities.WorkerListenState, error) {
+	client, err := r.getClient(worker)
+	if err != nil {
+		return nil, err
+	}
+	settings, err := client.GetDiagnosticSettings()
+	if err != nil {
+		return nil, err
+	}
+	transfer, err := client.GetTransferInfo()
+	if err != nil {
+		return nil, err
+	}
+	return &entities.WorkerListenState{ListenPort: settings.ListenPort, ConnectionStatus: transfer.ConnectionStatus}, nil
+}
+
+// SetWorkerListenPort changes only the listen port preference.
+func (r *Repository) SetWorkerListenPort(worker *entities.Worker, port int) error {
+	client, err := r.getClient(worker)
+	if err != nil {
+		return err
+	}
+	return client.SetListenPort(port)
+}

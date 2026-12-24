@@ -63,6 +63,12 @@ This document lists all environment variables used by Gardarr backend.
 - **Default**: `15m`
 - **Example**: `TRACKER_AUTO_INTERVAL=1h`
 
+### `GLUETUN_SYNC_INTERVAL`
+- **Description**: Frequency for syncing the port forwarded by Gluetun to qBittorrent's listen port, for workers that enabled it.
+- **Default**: `1m`
+- **Example**: `GLUETUN_SYNC_INTERVAL=30s`
+- **Note**: the sync is off for every worker until its Gluetun control server is configured and enabled in the worker's details. It changes only qBittorrent's listen port, and leaves it alone whenever Gluetun cannot be read.
+
 ### `GIN_MODE`
 - **Description**: Gin framework mode
 - **Values**: `debug` (development) or `release` (production)
