@@ -2447,6 +2447,8 @@
     "workerPath": "Caminho no worker",
     "mediaMaidPath": "Caminho no Media Maid",
     "addPath": "Adicionar mapeamento de caminho",
-    "removePath": "Remover mapeamento de caminho"
+    "removePath": "Remover mapeamento de caminho",
+    "testSavedHint": "O teste usa a URL e o token salvos. Salve as alterações primeiro.",
+    "retry": "Tentar novamente"
   }
 }

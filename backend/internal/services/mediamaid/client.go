@@ -84,15 +84,28 @@ func (c *client) do(ctx context.Context, method, path string, body any) ([]byte,
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
-		// The transport error can embed the URL; report only the class of failure.
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			return nil, 0, err
-		}
-		return nil, 0, errors.New("Media Maid is unreachable")
+		return nil, 0, transportError(err)
 	}
 	defer resp.Body.Close()
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+	if err != nil {
+		return nil, 0, transportError(err)
+	}
 	return data, resp.StatusCode, nil
+}
+
+// transportError drops the *url.Error wrapper, whose message embeds the
+// request URL, and keeps only the class of failure. errors.Is still matches
+// context.Canceled and context.DeadlineExceeded.
+func transportError(err error) error {
+	switch {
+	case errors.Is(err, context.Canceled):
+		return fmt.Errorf("Media Maid request canceled: %w", context.Canceled)
+	case errors.Is(err, context.DeadlineExceeded):
+		return fmt.Errorf("Media Maid did not answer in time: %w", context.DeadlineExceeded)
+	default:
+		return errors.New("Media Maid is unreachable")
+	}
 }
 
 // Organize asks Media Maid to organize one file or folder.

@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"sync"
 	"testing"
 	"time"
@@ -82,7 +84,7 @@ func newFakeMediaMaid(t *testing.T) *fakeMediaMaid {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		f.bodies = append(f.bodies, body)
 		w.WriteHeader(f.status)
-		_, _ = w.Write([]byte(f.results))
+		_, _ = io.WriteString(w, f.results)
 	}))
 	t.Cleanup(f.server.Close)
 	return f
@@ -441,3 +443,82 @@ func TestBuildRequestDropsInvalidTitle(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+func TestTransportErrorsDoNotLeakURL(t *testing.T) {
+	for _, err := range []error{
+		&url.Error{Op: "Post", URL: "http://secret-host:8080/api/v1/organize", Err: context.DeadlineExceeded},
+		&url.Error{Op: "Post", URL: "http://secret-host:8080/api/v1/organize", Err: context.Canceled},
+		&url.Error{Op: "Post", URL: "http://secret-host:8080/api/v1/organize", Err: errors.New("connection refused")},
+	} {
+		got := transportError(err)
+		assert.NotContains(t, got.Error(), "secret-host")
+	}
+	assert.ErrorIs(t, transportError(&url.Error{Err: context.DeadlineExceeded}), context.DeadlineExceeded)
+	assert.ErrorIs(t, transportError(&url.Error{Err: context.Canceled}), context.Canceled)
+}
+
+func TestTruncatedResponseIsAnError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Length", "100")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, `{"results":[`)
+	}))
+	defer server.Close()
+
+	c := newClient(server.URL, "t")
+	require.Error(t, c.Info(context.Background()))
+	_, err := c.Organize(context.Background(), organizeRequest{Path: "/x", Automatic: true})
+	require.Error(t, err)
+}
+
+func TestRejectCompletedRecordsFailureForMappedTorrentsOnly(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+
+	h.svc.rejectCompleted(ctx, completed("movies"))
+	assert.Empty(t, h.rec.events, "disabled integration records nothing")
+
+	h.configure(t, nil)
+	h.svc.rejectCompleted(ctx, completed("games"))
+	assert.Empty(t, h.rec.events, "unmapped category records nothing")
+
+	h.svc.rejectCompleted(ctx, completed("movies"))
+	event := h.rec.last(t)
+	assert.Equal(t, constants.EventTypeMediaMaidFailed, event.Type)
+	assert.Equal(t, "Media Maid queue is full", event.Metadata["error"])
+}
+
+func TestEnqueueRecordsFailureWhenQueueIsFull(t *testing.T) {
+	h := newHarness(t)
+	h.configure(t, nil)
+	h.svc.jobs = make(chan *entities.Event) // unbuffered and never drained: always full
+
+	h.svc.enqueue(context.Background(), completed("movies"))
+
+	event := h.rec.last(t)
+	assert.Equal(t, constants.EventTypeMediaMaidFailed, event.Type)
+	assert.Equal(t, "Media Maid queue is full", event.Metadata["error"])
+}
+
+func TestEnqueueQueuesWhenThereIsRoom(t *testing.T) {
+	h := newHarness(t)
+	h.configure(t, nil)
+
+	h.svc.enqueue(context.Background(), completed("movies"))
+
+	assert.Len(t, h.svc.jobs, 1)
+	assert.Empty(t, h.rec.events)
+}
+
+func TestUpdateSettingsRejectsMergedStateThatBreaksEnabled(t *testing.T) {
+	h := newHarness(t)
+	h.configure(t, nil)
+	empty := ""
+
+	_, err := h.svc.UpdateSettings(context.Background(), UpdateInput{URL: &empty})
+
+	assert.ErrorIs(t, err, ErrNotConfigured)
+	cfg, err := h.svc.Settings(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, h.mm.server.URL, cfg.URL)
+}

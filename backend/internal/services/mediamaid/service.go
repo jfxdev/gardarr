@@ -73,12 +73,7 @@ func (s *Service) Start(ctx context.Context) {
 				if event == nil || event.Type != constants.EventTypeTorrentCompleted {
 					continue
 				}
-				select {
-				case s.jobs <- event:
-				default:
-					logger.Warn("media maid: queue full, dropping completed torrent",
-						"service", "mediamaid", "task_hash", event.TaskHash)
-				}
+				s.enqueue(ctx, event)
 			case <-ctx.Done():
 				return
 			}
@@ -94,6 +89,30 @@ func (s *Service) Start(ctx context.Context) {
 			}
 		}
 	}()
+}
+
+// enqueue hands a completion to the delivery goroutine without blocking.
+func (s *Service) enqueue(ctx context.Context, event *entities.Event) {
+	select {
+	case s.jobs <- event:
+	default:
+		s.rejectCompleted(ctx, event)
+	}
+}
+
+// rejectCompleted records a failure for a completion the queue could not take.
+// Completions are broadcast once and never replayed, so silently dropping one
+// would leave a mapped torrent with no outcome at all.
+func (s *Service) rejectCompleted(ctx context.Context, event *entities.Event) {
+	cfg, err := s.repo.Get(ctx)
+	if err != nil || !cfg.Enabled {
+		return
+	}
+	kind := kindForCategory(cfg.CategoryKinds, metadataString(event, "category"))
+	if kind == "" {
+		return
+	}
+	s.record(ctx, event, kind, outcome{err: errors.New("Media Maid queue is full")})
 }
 
 // handleCompleted sends one completed torrent. Anything that is not a

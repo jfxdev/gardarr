@@ -336,3 +336,20 @@ func TestDiscordFormattingAndFailurePaths(t *testing.T) {
 }
 
 func ptr(value string) *string { return &value }
+
+func TestMatchesAppliesCategoryAndNameFiltersToMediaMaidEvents(t *testing.T) {
+	config := &entities.DiscordIntegration{AllEvents: true, StatusFilter: []string{"UPLOADING"}, CategoryFilter: []string{"movies"}, NameTerms: []string{"inception"}}
+	event := func(category, name string) *entities.Event {
+		return &entities.Event{Type: constants.EventTypeMediaMaidOrganized, NewValue: "organized", Metadata: map[string]interface{}{"category": category, "name": name}}
+	}
+
+	if !matches(config, event("Movies", "Inception 2010")) {
+		t.Fatal("matching category and name should be delivered; the torrent status filter does not apply to Media Maid outcomes")
+	}
+	if matches(config, event("Shows", "Inception 2010")) {
+		t.Fatal("other categories must be filtered out")
+	}
+	if matches(config, event("Movies", "Other Title")) {
+		t.Fatal("other names must be filtered out")
+	}
+}

@@ -31,23 +31,52 @@ func (r *Repository) Get(ctx context.Context) (*entities.MediaMaidConfig, error)
 	return toEntity(row)
 }
 
-// Patch writes only the given columns. Keys are column names; use the Set*
-// helpers below for the JSON columns. The row is created on first use.
-func (r *Repository) Patch(ctx context.Context, updates map[string]any) (*entities.MediaMaidConfig, error) {
+// Update runs mutate against the stored configuration and writes the columns
+// it returns, all in one transaction that locks the row on Postgres (SQLite
+// serializes writers: the seed insert below takes its write lock first). Reading,
+// validating the merged result and writing under one boundary keeps two
+// concurrent partial updates from combining into an invalid configuration.
+// Only the returned columns are written, so fields the caller did not send are
+// never overwritten. Keys are column names; use CategoryKindsJSON and
+// PathMappingsJSON for the JSON columns. The row is created on first use.
+func (r *Repository) Update(ctx context.Context, mutate func(current *entities.MediaMaidConfig) (map[string]any, error)) (*entities.MediaMaidConfig, error) {
+	var result *entities.MediaMaidConfig
 	err := r.db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		seed := models.MediaMaidConfig{UUID: models.MediaMaidConfigID, CategoryKinds: "[]", PathMappings: "[]"}
 		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&seed).Error; err != nil {
 			return err
 		}
-		if len(updates) == 0 {
-			return nil
+		locked := tx
+		if tx.Dialector.Name() == "postgres" {
+			locked = tx.Clauses(clause.Locking{Strength: "UPDATE"})
 		}
-		return tx.Model(&models.MediaMaidConfig{}).Where("uuid = ?", models.MediaMaidConfigID).Updates(updates).Error
+		var row models.MediaMaidConfig
+		if err := locked.Where("uuid = ?", models.MediaMaidConfigID).First(&row).Error; err != nil {
+			return err
+		}
+		current, err := toEntity(row)
+		if err != nil {
+			return err
+		}
+		updates, err := mutate(current)
+		if err != nil {
+			return err
+		}
+		if len(updates) > 0 {
+			if err := tx.Model(&models.MediaMaidConfig{}).Where("uuid = ?", models.MediaMaidConfigID).Updates(updates).Error; err != nil {
+				return err
+			}
+			if err := tx.Where("uuid = ?", models.MediaMaidConfigID).First(&row).Error; err != nil {
+				return err
+			}
+		}
+		result, err = toEntity(row)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return r.Get(ctx)
+	return result, nil
 }
 
 // CategoryKindsJSON encodes category mappings for Patch.
