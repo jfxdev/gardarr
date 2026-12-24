@@ -80,6 +80,7 @@ export function IssuesSection({ settings, onSettingsChanged }: Readonly<IssuesSe
   };
 
   const issues = list?.issues ?? [];
+  const counts = new Map<string, number>(Object.entries(list?.counts ?? {}));
 
   return (
     <section className="space-y-3">
@@ -106,7 +107,7 @@ export function IssuesSection({ settings, onSettingsChanged }: Readonly<IssuesSe
           <div className="flex flex-wrap gap-2">
             {ISSUE_REASONS.map((reason) => (
               <Badge key={reason} variant="secondary">
-                {t(`settings.cleanup.issues.reasons.${reason}`)}: {list.counts[reason] ?? 0}
+                {t(`settings.cleanup.issues.reasons.${reason}`)}: {counts.get(reason) ?? 0}
               </Badge>
             ))}
           </div>
