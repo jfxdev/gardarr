@@ -109,7 +109,7 @@ describe("Trackers page", () => {
 
     // The dialog's apply button has the same label as the row's, and comes last
     await waitFor(() => { expect(screen.getAllByRole("button", { name: "trackers.health.remove" })).toHaveLength(2); });
-    const [, apply] = screen.getAllByRole("button", { name: "trackers.health.remove" });
+    const apply = screen.getAllByRole("button", { name: "trackers.health.remove" }).at(-1);
     if (!apply) throw new Error("apply button missing");
     fireEvent.click(apply);
 

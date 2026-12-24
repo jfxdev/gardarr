@@ -103,6 +103,13 @@ export function TrackerBatchDialog({
   };
 
   const wouldApply = result?.counts.would_apply ?? 0;
+  // Counts in display order, without the empty ones
+  const countRows = result
+    ? (() => {
+        const counts = new Map(Object.entries(result.counts));
+        return STATUS_ORDER.map((status) => ({ status, count: counts.get(status) ?? 0 })).filter((row) => row.count > 0);
+      })()
+    : [];
   const listed = (result?.results ?? []).filter((outcome) => outcome.status !== "unchanged");
 
   const reasonLabel = (reason?: string) => {
@@ -133,10 +140,10 @@ export function TrackerBatchDialog({
               {applied ? t("trackers.batch.appliedTitle") : t("trackers.batch.previewTitle")}
             </p>
             <ul className="space-y-1">
-              {STATUS_ORDER.filter((status) => (result.counts[status] ?? 0) > 0).map((status) => (
-                <li key={status} className="flex justify-between gap-2">
-                  <span>{t(`trackers.batch.status.${status}`)}</span>
-                  <span className="font-mono">{result.counts[status]}</span>
+              {countRows.map((row) => (
+                <li key={row.status} className="flex justify-between gap-2">
+                  <span>{t(`trackers.batch.status.${row.status}`)}</span>
+                  <span className="font-mono">{row.count}</span>
                 </li>
               ))}
               {(result.skipped_private ?? 0) > 0 && (
