@@ -37,6 +37,10 @@ type fakeWorkers struct {
 	bulkErr  error
 	bulkFail map[string]string
 	calls    []bulkCall
+	// trackers maps a hash to its live tracker list; trackerErr makes a lookup fail
+	trackers   map[string][]*entities.TaskTracker
+	trackerErr map[string]error
+	tagSets    map[string][]string
 }
 
 func (f *fakeWorkers) ListWorkersBasic() ([]*entities.Worker, error) { return f.workers, nil }
@@ -73,6 +77,25 @@ func (f *fakeWorkers) BulkTaskAction(_ context.Context, schema schemas.BulkTaskA
 	}
 	f.calls = append(f.calls, call)
 	return &entities.BulkTaskActionResult{Succeeded: len(call.Hashes), Failed: f.bulkFail}, nil
+}
+
+func (f *fakeWorkers) ListWorkerTaskTrackers(_ context.Context, _, taskID string) ([]*entities.TaskTracker, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.trackerErr[taskID]; err != nil {
+		return nil, err
+	}
+	return f.trackers[taskID], nil
+}
+
+func (f *fakeWorkers) SetWorkerTaskTags(_ context.Context, _, taskID string, schema schemas.TaskSetTagsSchema) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.tagSets == nil {
+		f.tagSets = map[string][]string{}
+	}
+	f.tagSets[taskID] = schema.Tags
+	return schema.Tags, nil
 }
 
 func (f *fakeWorkers) WorkerFreeSpace(_ context.Context, id string) (int64, error) {

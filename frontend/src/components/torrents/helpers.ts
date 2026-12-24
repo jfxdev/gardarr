@@ -1,6 +1,13 @@
 import type { Task } from "@/types/torrent";
 import type { BulkTaskItem } from "@/services/torrents";
+import { ISSUE_REASONS, ISSUE_TAG_PREFIX, type IssueReason } from "@/types/cleanup";
 import type { TorrentListItem } from "./types";
+
+/** The reasons the dead torrent detector tagged a torrent with (issue::<reason>) */
+export function getTorrentIssueReasons(torrent: Pick<TorrentListItem, "tags">): IssueReason[] {
+  const tags = new Set(torrent.tags);
+  return ISSUE_REASONS.filter((reason) => tags.has(`${ISSUE_TAG_PREFIX}${reason}`));
+}
 
 export function getTorrentDisplayName(torrent: TorrentListItem) {
   return torrent.metadata?.name || torrent.name;

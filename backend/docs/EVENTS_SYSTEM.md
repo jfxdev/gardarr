@@ -22,6 +22,7 @@ const (
     EventTypeCleanupTorrentActioned       = "cleanup.torrent_actioned"
     EventTypeCleanupDiskPaused            = "cleanup.disk_paused"
     EventTypeCleanupDiskResumed           = "cleanup.disk_resumed"
+    EventTypeCleanupIssuesDetected        = "cleanup.issues_detected"
 )
 ```
 
@@ -58,6 +59,11 @@ Disparado quando um torrent atinge a meta de compartilhamento da sua regra e rec
 ### `cleanup.disk_paused` e `cleanup.disk_resumed`
 Disparados quando a proteção de disco de um worker pausa os downloads por pouco espaço livre e quando os retoma.
 - **Metadata**: `free_gb`, `min_free_gb`, `resume_free_gb`, `paused_count`/`resumed_count`, `torrents`
+
+### `cleanup.issues_detected`
+Disparado uma vez por worker e por rodada quando o detector de torrents mortos confirma problemas novos (parado, tracker sem registro, erro de arquivo ou sem fontes). Uma regra de ação do detector gera `cleanup.torrent_actioned` com `rule` igual a `issue:<motivo>`.
+- **Campos**: `new_value` (quantidade)
+- **Metadata**: `count`, `reasons` (quantidade por motivo), `torrents` (até 20, com `hash`, `name`, `reason`)
 
 ### `report.transfer.daily` e `report.transfer.weekly`
 Emitidos ao concluir os rankings de tráfego. São eventos globais e não têm

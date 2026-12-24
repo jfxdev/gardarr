@@ -16,6 +16,7 @@ const (
 	EventTypeCleanupTorrentActioned   = "cleanup.torrent_actioned"
 	EventTypeCleanupDiskPaused        = "cleanup.disk_paused"
 	EventTypeCleanupDiskResumed       = "cleanup.disk_resumed"
+	EventTypeCleanupIssuesDetected    = "cleanup.issues_detected"
 )
 
 // WorkerEventTypes are the event types surfaced in the "worker" events group
@@ -32,9 +33,10 @@ var ScheduleEventTypes = []string{EventTypeBandwidthScheduleApplied}
 // torrent events, reports are global and intentionally have no worker id.
 var ReportEventTypes = []string{EventTypeTransferReportDaily, EventTypeTransferReportWeekly}
 
-// CleanupEventTypes are emitted when a share goal is reached or the disk guard
-// pauses and resumes downloads. They are shown in the "cleanup" events group.
-var CleanupEventTypes = []string{EventTypeCleanupTorrentActioned, EventTypeCleanupDiskPaused, EventTypeCleanupDiskResumed}
+// CleanupEventTypes are emitted when a share goal is reached, the disk guard
+// pauses and resumes downloads, or the detector finds dead torrents. They are
+// shown in the "cleanup" events group.
+var CleanupEventTypes = []string{EventTypeCleanupTorrentActioned, EventTypeCleanupDiskPaused, EventTypeCleanupDiskResumed, EventTypeCleanupIssuesDetected}
 
 // TorrentEventTypes are the event types surfaced in the "torrent" events
 // group (History page torrent table, ?group=torrent).

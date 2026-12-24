@@ -37,6 +37,7 @@ type torrentFilter struct {
 	Tag        string   `json:"tag,omitempty" jsonschema:"only torrents carrying this tag"`
 	WithoutTag string   `json:"without_tag,omitempty" jsonschema:"only torrents without this exact tag"`
 	Untagged   bool     `json:"untagged,omitempty" jsonschema:"true: only torrents with no tags"`
+	HasIssue   *bool    `json:"has_issue,omitempty" jsonschema:"true: only torrents tagged by the dead torrent detector; false: only torrents without such a tag"`
 	Search     string   `json:"search,omitempty" jsonschema:"case-insensitive substring of the torrent name"`
 	// HasMetadata is a pointer so that false filters instead of meaning "unset"
 	HasMetadata *bool `json:"has_metadata,omitempty" jsonschema:"true: only torrents with metadata; false: only torrents without"`
@@ -51,6 +52,7 @@ func (f torrentFilter) listInput() listTorrentsInput {
 		Tag:         f.Tag,
 		WithoutTag:  f.WithoutTag,
 		Untagged:    f.Untagged,
+		HasIssue:    f.HasIssue,
 		Search:      f.Search,
 		HasMetadata: f.HasMetadata,
 	}
@@ -60,7 +62,7 @@ func (f torrentFilter) listInput() listTorrentsInput {
 // An empty filter would act on every torrent, which is refused.
 func (f torrentFilter) selective() bool {
 	return f.State != "" || len(f.States) > 0 || f.Category != "" || f.Tag != "" || f.WithoutTag != "" ||
-		f.Untagged || strings.TrimSpace(f.Search) != "" || f.HasMetadata != nil
+		f.Untagged || f.HasIssue != nil || strings.TrimSpace(f.Search) != "" || f.HasMetadata != nil
 }
 
 // bulkRequest is a bulk action on explicit torrents (items) or on the

@@ -1,7 +1,8 @@
-// Package cleanup applies share goals to finished torrents and protects a
-// worker's disk: a periodic round acts on torrents that reached their goal and
-// pauses downloads when free space runs low. Every round can be simulated
-// without side effects.
+// Package cleanup applies share goals to finished torrents, protects a
+// worker's disk and finds dead torrents: a periodic round acts on torrents that
+// reached their goal, pauses downloads when free space runs low, and tags
+// torrents that are stalled, dropped by their tracker, missing files or without
+// sources. Every round can be simulated without side effects.
 package cleanup
 
 import (
@@ -111,9 +112,10 @@ type DiskGuardPatch struct {
 
 // Config is everything a user configures
 type Config struct {
-	Settings   Settings    `json:"settings"`
-	Rules      []Rule      `json:"rules"`
-	DiskGuards []DiskGuard `json:"disk_guards"`
+	Settings   Settings      `json:"settings"`
+	Rules      []Rule        `json:"rules"`
+	DiskGuards []DiskGuard   `json:"disk_guards"`
+	Issues     IssueSettings `json:"issues"`
 }
 
 // TorrentStep is one torrent a round acts on, or skips although it reached its goal
@@ -150,6 +152,8 @@ type WorkerPlan struct {
 	Error      string        `json:"error,omitempty"`
 	Torrents   []TorrentStep `json:"torrents"`
 	Disk       *DiskStep     `json:"disk,omitempty"`
+	// Issues is what the dead torrent detector tags or acts on
+	Issues []IssueStep `json:"issues"`
 }
 
 // Plan is a round: simulated when DryRun is set, executed otherwise

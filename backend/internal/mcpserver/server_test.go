@@ -68,14 +68,14 @@ func TestToolVisibilityFollowsScopeAndRole(t *testing.T) {
 		{
 			name:       "read token sees only read tools",
 			identity:   identity("admin", entities.APITokenScopeRead),
-			present:    []string{"list_workers", "list_torrents", "get_torrent", "list_tags", "list_events", "list_schedules", "get_metadata", "search_metadata", "get_migration", "list_migrations", "get_cleanup_config", "simulate_cleanup", "get_tracker_health"},
-			notPresent: []string{"set_cleanup_rule", "set_disk_guard", "reinforce_torrent_trackers", "resolve_dead_tracker", "add_torrent", "torrent_action", "delete_torrents", "create_tag", "create_worker", "delete_worker", "set_metadata", "refresh_metadata", "update_metadata", "migrate_torrent", "cancel_migration", "resume_migration"},
+			present:    []string{"list_workers", "list_torrents", "get_torrent", "list_tags", "list_events", "list_schedules", "get_metadata", "search_metadata", "get_migration", "list_migrations", "get_cleanup_config", "simulate_cleanup", "list_torrent_issues", "get_tracker_health"},
+			notPresent: []string{"set_issue_detection", "set_cleanup_rule", "set_disk_guard", "reinforce_torrent_trackers", "resolve_dead_tracker", "add_torrent", "torrent_action", "delete_torrents", "create_tag", "create_worker", "delete_worker", "set_metadata", "refresh_metadata", "update_metadata", "migrate_torrent", "cancel_migration", "resume_migration"},
 		},
 		{
 			name:       "user write token has no admin tools",
 			identity:   identity("user", entities.APITokenScopeWrite),
 			present:    []string{"list_torrents", "add_torrent", "torrent_action", "delete_torrents", "create_tag", "create_category", "create_schedule", "set_metadata", "refresh_metadata", "update_metadata", "migrate_torrent", "cancel_migration", "resume_migration"},
-			notPresent: []string{"create_worker", "update_worker", "delete_worker", "set_worker_speed_limits", "set_worker_active_limits", "ban_peer", "set_cleanup_rule", "delete_cleanup_rule", "set_cleanup_protect_tags", "set_disk_guard", "delete_disk_guard"},
+			notPresent: []string{"create_worker", "update_worker", "delete_worker", "set_worker_speed_limits", "set_worker_active_limits", "ban_peer", "set_cleanup_rule", "delete_cleanup_rule", "set_cleanup_protect_tags", "set_disk_guard", "delete_disk_guard", "set_issue_detection"},
 		},
 		{
 			name:     "admin write token sees worker lifecycle tools",

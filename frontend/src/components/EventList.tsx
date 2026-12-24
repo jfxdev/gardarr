@@ -65,6 +65,9 @@ export interface Event {
     free_gb?: number;
     paused_count?: number;
     resumed_count?: number;
+    /** cleanup.issues_detected: new issues and how many per reason */
+    count?: number;
+    reasons?: Record<string, number>;
   };
   created_at: string;
 }
@@ -155,6 +158,8 @@ export function EventList({
       case "cleanup.disk_paused":
       case "cleanup.disk_resumed":
         return <HardDrive className="h-5 w-5" />;
+      case "cleanup.issues_detected":
+        return <AlertTriangle className="h-5 w-5" />;
     }
   };
 
@@ -187,6 +192,8 @@ export function EventList({
         return "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20";
       case "cleanup.disk_resumed":
         return "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20";
+      case "cleanup.issues_detected":
+        return "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20";
     }
   };
 
@@ -259,6 +266,18 @@ export function EventList({
     }
     const free = event.metadata?.free_gb;
     const count = event.metadata?.paused_count ?? event.metadata?.resumed_count;
+    if (event.type === "cleanup.issues_detected") {
+      const found = event.metadata?.count;
+      const reasons = event.metadata?.reasons;
+      return (
+        <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
+          {typeof found === "number" && <span className="font-medium text-foreground">{t("history.cleanup.issues", "{{count}} new issues", { count: found })}</span>}
+          {reasons && (
+            <span>{Object.entries(reasons).map(([reason, n]) => `${t(`settings.cleanup.issues.reasons.${reason}`, reason)}: ${String(n)}`).join(" · ")}</span>
+          )}
+        </div>
+      );
+    }
     return (
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
         {typeof free === "number" && <span>{t("history.cleanup.freeSpace", "{{value}} GB free", { value: free.toFixed(1) })}</span>}
@@ -283,6 +302,7 @@ export function EventList({
       "cleanup.torrent_actioned": t("history.badge.cleanupTorrentActioned", "Share goal reached"),
       "cleanup.disk_paused": t("history.badge.cleanupDiskPaused", "Downloads paused (low disk)"),
       "cleanup.disk_resumed": t("history.badge.cleanupDiskResumed", "Downloads resumed"),
+      "cleanup.issues_detected": t("history.badge.cleanupIssuesDetected", "Dead torrents detected"),
     };
 
     return typeMap[type];

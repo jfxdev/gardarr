@@ -197,3 +197,78 @@ func (r *Repository) DeleteGuard(ctx context.Context, workerID uuid.UUID) error 
 	}
 	return nil
 }
+
+// GetIssueSettings returns the stored detector settings, or nil when none were saved
+func (r *Repository) GetIssueSettings(ctx context.Context) (*models.TorrentIssueSettings, error) {
+	var rows []models.TorrentIssueSettings
+	if err := r.db.DB.WithContext(ctx).Where("id = ?", models.TorrentIssueSettingsID).Limit(1).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return &rows[0], nil
+}
+
+// MutateIssueSettings reads the settings row (starting from defaults when none
+// exists yet), lets mutate change and validate it, and writes it back in one
+// transaction, so two edits of different fields cannot overwrite each other.
+func (r *Repository) MutateIssueSettings(ctx context.Context, defaults models.TorrentIssueSettings, mutate func(row *models.TorrentIssueSettings) error) (*models.TorrentIssueSettings, error) {
+	var result models.TorrentIssueSettings
+	err := r.db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var rows []models.TorrentIssueSettings
+		if err := lockForUpdate(tx).Where("id = ?", models.TorrentIssueSettingsID).Limit(1).Find(&rows).Error; err != nil {
+			return err
+		}
+		exists := len(rows) > 0
+		row := defaults
+		row.ID = models.TorrentIssueSettingsID
+		if exists {
+			row = rows[0]
+		}
+		if err := mutate(&row); err != nil {
+			return err
+		}
+		row.UpdatedAt = time.Now().UTC()
+		if exists {
+			if err := tx.Save(&row).Error; err != nil {
+				return err
+			}
+		} else if err := tx.Create(&row).Error; err != nil {
+			return err
+		}
+		result = row
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+// ListIssues returns the observed issues, confirmed or not, oldest first
+func (r *Repository) ListIssues(ctx context.Context) ([]models.TorrentIssue, error) {
+	var rows []models.TorrentIssue
+	if err := r.db.DB.WithContext(ctx).Order("since ASC").Order("hash ASC").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+// ReplaceWorkerIssues makes rows the complete set of issues of one worker. A
+// row that already exists keeps its UUID and creation time.
+func (r *Repository) ReplaceWorkerIssues(ctx context.Context, workerID uuid.UUID, rows []models.TorrentIssue) error {
+	return r.db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("worker_uuid = ?", workerID).Delete(&models.TorrentIssue{}).Error; err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			return nil
+		}
+		for i := range rows {
+			rows[i].WorkerUUID = workerID
+			rows[i].UpdatedAt = time.Now().UTC()
+		}
+		return tx.CreateInBatches(&rows, 100).Error
+	})
+}

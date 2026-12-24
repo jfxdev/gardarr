@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CleanupCard } from "../CleanupCard";
-import type { CleanupConfig, CleanupPlan } from "@/types/cleanup";
+import type { CleanupConfig, CleanupPlan, IssueSettings } from "@/types/cleanup";
 
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -33,6 +33,8 @@ const cleanupMock = vi.hoisted(() => ({
   deleteRule: vi.fn(),
   setDiskGuard: vi.fn(),
   deleteDiskGuard: vi.fn(),
+  listIssues: vi.fn(),
+  saveIssueSettings: vi.fn(),
 }));
 const categoriesMock = vi.hoisted(() => ({ listCategories: vi.fn() }));
 const workersMock = vi.hoisted(() => ({ listWorkersBasic: vi.fn() }));
@@ -41,12 +43,20 @@ vi.mock("@/services/cleanup", () => ({ cleanupService: cleanupMock }));
 vi.mock("@/services/categories", () => ({ categoryService: categoriesMock }));
 vi.mock("@/services/workers", () => ({ workerService: workersMock }));
 
-const emptyConfig: CleanupConfig = { settings: { protect_tags: ["keep"] }, rules: [], disk_guards: [] };
+vi.mock("@/services/torrents", () => ({ torrentService: { bulkTaskAction: vi.fn() } }));
+
+const issueSettings: IssueSettings = {
+  enabled: false, auto_tag: true, stalled_days: 3, no_sources_days: 2, unregistered_hours: 1,
+  stalled_action: "none", unregistered_action: "none", missing_files_action: "none", no_sources_action: "none",
+};
+
+const emptyConfig: CleanupConfig = { settings: { protect_tags: ["keep"] }, rules: [], disk_guards: [], issues: issueSettings };
 
 const configWithRule: CleanupConfig = {
   settings: { protect_tags: ["keep"] },
   rules: [{ uuid: "r1", scope: "default", enabled: false, min_ratio: 2, min_seed_minutes: 2880, condition: "any", action: "remove" }],
   disk_guards: [{ uuid: "g1", worker_id: "w1", enabled: true, min_free_gb: 5, resume_free_gb: 10, engaged: true, paused_count: 3 }],
+  issues: issueSettings,
 };
 
 async function renderCard(config: CleanupConfig = emptyConfig) {
@@ -75,6 +85,7 @@ describe("CleanupCard", () => {
     vi.mocked(cleanupMock.saveSettings).mockResolvedValue({ data: {} });
     vi.mocked(cleanupMock.setDiskGuard).mockResolvedValue({ data: {} });
     vi.mocked(cleanupMock.deleteDiskGuard).mockResolvedValue({ data: null });
+    vi.mocked(cleanupMock.listIssues).mockResolvedValue({ data: { enabled: false, issues: [], counts: {} } });
   });
 
   it("lists the default rule and every category", async () => {
@@ -205,6 +216,7 @@ describe("CleanupCard", () => {
       workers: [{
         worker_id: "w1",
         worker_name: "Seedbox",
+        issues: [],
         torrents: [
           { hash: "a", name: "Ubuntu ISO", rule: "default", action: "remove", reason: "ratio 2.50 reached the goal of 2.00", status: "would_apply" },
           { hash: "b", name: "Private thing", rule: "default", action: "remove", reason: "ratio 3.00 reached the goal of 2.00", status: "skipped", detail: "private torrent" },
@@ -225,8 +237,23 @@ describe("CleanupCard", () => {
       expect(screen.getByText("settings.cleanup.simulation.disk.pause_downloads")).toBeInTheDocument();
     });
 
+    it("lists the tags and actions of the dead torrent detector", async () => {
+      const issues: CleanupPlan["workers"][number]["issues"] = [
+        { hash: "c", name: "Stuck ISO", reason: "stalled", kind: "tag", status: "would_apply" },
+        { hash: "d", name: "Gone ISO", reason: "unregistered", kind: "action", action: "remove", status: "skipped", detail: "private torrent" },
+      ];
+      vi.mocked(cleanupMock.simulate).mockResolvedValue({ data: { ...plan, workers: [{ ...plan.workers[0], torrents: [], disk: undefined, issues }] } });
+      await renderCard();
+      fireEvent.click(screen.getByRole("button", { name: "settings.cleanup.simulation.run" }));
+
+      expect(await screen.findByText("Stuck ISO")).toBeInTheDocument();
+      expect(screen.getByText("settings.cleanup.issues.steps.tag")).toBeInTheDocument();
+      expect(screen.getByText("Gone ISO")).toBeInTheDocument();
+      expect(screen.getByText("settings.cleanup.issues.actions.remove")).toBeInTheDocument();
+    });
+
     it("says when there is nothing to do", async () => {
-      vi.mocked(cleanupMock.simulate).mockResolvedValue({ data: { ...plan, workers: [{ worker_id: "w1", worker_name: "Seedbox", torrents: [] }] } });
+      vi.mocked(cleanupMock.simulate).mockResolvedValue({ data: { ...plan, workers: [{ worker_id: "w1", worker_name: "Seedbox", torrents: [], issues: [] }] } });
       await renderCard();
       fireEvent.click(screen.getByRole("button", { name: "settings.cleanup.simulation.run" }));
 

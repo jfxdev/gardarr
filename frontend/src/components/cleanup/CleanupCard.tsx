@@ -17,6 +17,7 @@ import type { Worker } from "@/types/worker";
 import { CleanupGuardDialog } from "./CleanupGuardDialog";
 import { CleanupRuleDialog } from "./CleanupRuleDialog";
 import { CleanupSimulation } from "./CleanupSimulation";
+import { IssuesSection } from "./IssuesSection";
 import { describeGoals } from "./format";
 
 interface RuleTarget {
@@ -174,7 +175,7 @@ export function CleanupCard() {
       <CardContent className="space-y-6">
         {loading ? (
           <p className="py-6 text-center text-sm text-muted-foreground">{t("settings.cleanup.loading")}</p>
-        ) : (
+        ) : (config &&
           <>
             <section className="space-y-3">
               <div>
@@ -214,6 +215,10 @@ export function CleanupCard() {
                 ? <p className="text-sm text-muted-foreground">{t("settings.cleanup.guards.noWorkers")}</p>
                 : workers.map((worker) => renderGuard(worker))}
             </section>
+
+            <Separator />
+
+            <IssuesSection settings={config.issues} onSettingsChanged={() => { void load(); }} />
 
             <Separator />
 

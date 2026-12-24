@@ -26,6 +26,8 @@ type WorkerAPI interface {
 	ListWorkerTasks(ctx context.Context, id string) ([]*entities.Task, error)
 	BulkTaskAction(ctx context.Context, schema schemas.BulkTaskActionSchema) (*entities.BulkTaskActionResult, error)
 	WorkerFreeSpace(ctx context.Context, id string) (int64, error)
+	ListWorkerTaskTrackers(ctx context.Context, workerID, taskID string) ([]*entities.TaskTracker, error)
+	SetWorkerTaskTags(ctx context.Context, workerID, taskID string, schema schemas.TaskSetTagsSchema) ([]string, error)
 }
 
 // CategoryAPI lists the categories rules can belong to

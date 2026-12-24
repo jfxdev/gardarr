@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getTaskTarget, getTaskTorrentKey } from "../helpers";
+import { getTaskTarget, getTaskTorrentKey, getTorrentIssueReasons } from "../helpers";
 
 describe("getTaskTorrentKey", () => {
   it("keeps equal torrent hashes distinct across workers", () => {
@@ -30,5 +30,16 @@ describe("getTaskTorrentKey", () => {
       worker_id: "worker-b",
       hash: "shared-hash",
     });
+  });
+});
+
+describe("getTorrentIssueReasons", () => {
+  it("reads the reasons from the tags the detector adds, in a fixed order", () => {
+    expect(getTorrentIssueReasons({ tags: ["movies", "issue::no_sources", "issue::stalled"] })).toEqual(["stalled", "no_sources"]);
+  });
+
+  it("ignores look-alike tags", () => {
+    expect(getTorrentIssueReasons({ tags: ["issue::other", "issue:stalled", "stalled"] })).toEqual([]);
+    expect(getTorrentIssueReasons({ tags: [] })).toEqual([]);
   });
 });

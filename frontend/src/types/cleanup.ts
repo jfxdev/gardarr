@@ -50,10 +50,69 @@ export interface CleanupDiskGuardPatch {
   resume_free_gb?: number;
 }
 
+export type IssueReason = "stalled" | "unregistered" | "missing_files" | "no_sources";
+
+export const ISSUE_REASONS: readonly IssueReason[] = ["stalled", "unregistered", "missing_files", "no_sources"];
+
+/** Prefix of the tag the detector puts on a torrent, one per reason */
+export const ISSUE_TAG_PREFIX = "issue::";
+
+/** What a round, or a suggestion, can do to a torrent with an issue */
+export type IssueAction = "none" | "recheck" | "reannounce" | "pause" | "remove" | "remove_with_files";
+
+export const ISSUE_ACTIONS: readonly IssueAction[] = ["none", "recheck", "reannounce", "pause", "remove", "remove_with_files"];
+
+export interface IssueSettings {
+  enabled: boolean;
+  auto_tag: boolean;
+  stalled_days: number;
+  no_sources_days: number;
+  unregistered_hours: number;
+  stalled_action: IssueAction;
+  unregistered_action: IssueAction;
+  missing_files_action: IssueAction;
+  no_sources_action: IssueAction;
+}
+
+export type IssueSettingsPatch = Partial<IssueSettings>;
+
+export interface TorrentIssue {
+  worker_id: string;
+  worker_name: string;
+  hash: string;
+  name: string;
+  category?: string;
+  reason: IssueReason;
+  tag: string;
+  detail?: string;
+  since: string;
+  confirmed_at: string;
+  actioned_at?: string;
+  suggested: IssueAction[];
+}
+
+export interface TorrentIssueList {
+  enabled: boolean;
+  issues: TorrentIssue[];
+  counts: Partial<Record<IssueReason, number>>;
+}
+
+export interface IssueStep {
+  hash: string;
+  name: string;
+  category?: string;
+  reason: IssueReason;
+  kind: "tag" | "untag" | "action";
+  action?: IssueAction;
+  status: CleanupStepStatus;
+  detail?: string;
+}
+
 export interface CleanupConfig {
   settings: CleanupSettings;
   rules: CleanupRule[];
   disk_guards: CleanupDiskGuard[];
+  issues: IssueSettings;
 }
 
 export type CleanupStepStatus = "would_apply" | "applied" | "failed" | "skipped";
@@ -86,6 +145,7 @@ export interface CleanupWorkerPlan {
   error?: string;
   torrents: CleanupTorrentStep[];
   disk?: CleanupDiskStep;
+  issues: IssueStep[];
 }
 
 export interface CleanupPlan {

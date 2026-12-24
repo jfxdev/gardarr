@@ -33,6 +33,10 @@ type roundConfig struct {
 	// byCategory maps a lower-cased category name to its rule
 	byCategory map[string]*models.CleanupRule
 	guards     map[uuid.UUID]models.CleanupDiskGuard
+	// issues are the settings of the dead torrent detector and issueRows what
+	// earlier rounds observed, per worker
+	issues    IssueSettings
+	issueRows map[uuid.UUID][]models.TorrentIssue
 }
 
 // Run executes a round: torrents that reached their goal get the action of
@@ -76,8 +80,22 @@ func (s *Service) loadRoundConfig(ctx context.Context) (*roundConfig, error) {
 	if err != nil {
 		return nil, err
 	}
+	issues, err := s.GetIssueSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	issueRows, err := s.repo.ListIssues(ctx)
+	if err != nil {
+		return nil, err
+	}
 
-	cfg := &roundConfig{protect: settings.ProtectTags, byCategory: map[string]*models.CleanupRule{}, guards: map[uuid.UUID]models.CleanupDiskGuard{}}
+	cfg := &roundConfig{
+		protect: settings.ProtectTags, byCategory: map[string]*models.CleanupRule{}, guards: map[uuid.UUID]models.CleanupDiskGuard{},
+		issues: *issues, issueRows: map[uuid.UUID][]models.TorrentIssue{},
+	}
+	for _, row := range issueRows {
+		cfg.issueRows[row.WorkerUUID] = append(cfg.issueRows[row.WorkerUUID], row)
+	}
 	for i := range rows {
 		row := &rows[i]
 		if row.CategoryID == "" {
@@ -154,16 +172,19 @@ func (s *Service) round(ctx context.Context, dryRun bool, onlyWorker string) (*P
 		if worker.Disk != nil && worker.Disk.Status != "" {
 			plan.Counts["disk_"+worker.Disk.Status]++
 		}
+		for _, step := range worker.Issues {
+			plan.Counts["issue_"+step.Status]++
+		}
 	}
 	return plan, nil
 }
 
 func (s *Service) workerRound(ctx context.Context, worker *entities.Worker, cfg *roundConfig, dryRun bool) WorkerPlan {
-	plan := WorkerPlan{WorkerID: worker.UUID, WorkerName: worker.Name, Torrents: []TorrentStep{}}
+	plan := WorkerPlan{WorkerID: worker.UUID, WorkerName: worker.Name, Torrents: []TorrentStep{}, Issues: []IssueStep{}}
 	guard, hasGuard := cfg.guards[worker.UUID]
 	// A disabled guard still matters while it keeps downloads paused
 	guardActive := hasGuard && (guard.Enabled || guard.Engaged)
-	if !cfg.anyRuleEnabled() && !guardActive {
+	if !cfg.anyRuleEnabled() && !guardActive && !cfg.issuesActive(worker.UUID) {
 		return plan
 	}
 
@@ -185,9 +206,12 @@ func (s *Service) workerRound(ctx context.Context, worker *entities.Worker, cfg 
 		}
 	}
 
+	remaining := slices.DeleteFunc(slices.Clone(tasks), func(t *entities.Task) bool { return removed[strings.ToLower(t.Hash)] })
 	if guardActive {
-		remaining := slices.DeleteFunc(slices.Clone(tasks), func(t *entities.Task) bool { return removed[strings.ToLower(t.Hash)] })
 		plan.Disk = s.diskRound(ctx, worker, guard, remaining, dryRun)
+	}
+	if cfg.issuesActive(worker.UUID) {
+		plan.Issues = s.issuesRound(ctx, worker, remaining, cfg, dryRun)
 	}
 	return plan
 }

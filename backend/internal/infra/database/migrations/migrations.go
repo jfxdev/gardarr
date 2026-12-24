@@ -1036,6 +1036,16 @@ func Register(m *migration.Migrator) {
 				return db.Migrator().DropTable(&models.TrackerHostFailure{}, &models.TrackerSettings{})
 			},
 		},
+		{
+			Version:     "059_create_torrent_issues",
+			Description: "Cria as opções do detector de torrents mortos e os problemas observados nos torrents",
+			Up: func(db *gorm.DB) error {
+				return db.AutoMigrate(&models.TorrentIssueSettings{}, &models.TorrentIssue{})
+			},
+			Down: func(db *gorm.DB) error {
+				return db.Migrator().DropTable(&models.TorrentIssue{}, &models.TorrentIssueSettings{})
+			},
+		},
 	})
 }
 
