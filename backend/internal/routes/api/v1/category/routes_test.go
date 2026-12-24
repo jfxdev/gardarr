@@ -17,7 +17,7 @@ import (
 func setupTestRouter(t *testing.T) (*gin.Engine, *database.Database) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	db := database.SetupTestDBWithCache(t, &models.Category{}, &models.User{}, &models.Session{})
+	db := database.SetupTestDBWithCache(t, &models.Category{}, &models.CleanupRule{}, &models.User{}, &models.Session{})
 
 	// Create the API v1 group
 	v1 := router.Group("/api/v1")

@@ -394,6 +394,101 @@
       "orphansDeleted": "{{count}} arquivos órfãos excluídos",
       "deleteError": "Falha ao excluir: {{message}}",
       "deleteFailedGeneric": "Falha ao excluir imagens"
+    },
+    "cleanup": {
+      "title": "Limpeza",
+      "description": "Pause ou remova torrents que atingiram uma meta de compartilhamento e proteja o disco de cada worker. Tudo começa desligado.",
+      "loading": "Carregando configurações de limpeza...",
+      "loadError": "Não foi possível carregar as configurações de limpeza",
+      "on": "Ligada",
+      "off": "Desligada",
+      "enable": "Ligar",
+      "disable": "Desligar",
+      "actions": {
+        "pause": "Pausar",
+        "remove": "Remover (manter arquivos)",
+        "remove_with_files": "Remover com arquivos"
+      },
+      "conditions": {
+        "any": "Qualquer meta basta",
+        "all": "Todas as metas",
+        "anyJoin": "ou",
+        "allJoin": "e"
+      },
+      "rules": {
+        "title": "Metas de compartilhamento",
+        "description": "A regra de uma categoria substitui a padrão nessa categoria, mesmo desligada. Torrents privados e com tag de proteção nunca são removidos."
+      },
+      "rule": {
+        "title": "Meta de compartilhamento: {{name}}",
+        "description": "A ação roda nos torrents concluídos que atingirem a meta. Uma regra nova começa desligada.",
+        "defaultName": "Padrão (demais categorias)",
+        "noDefault": "Sem meta padrão",
+        "noRule": "Usa a meta padrão",
+        "set": "Definir meta",
+        "enabled": "Regra ligada",
+        "minRatio": "Ratio mínimo",
+        "minSeedHours": "Tempo mínimo de seed (horas)",
+        "condition": "Quando agir",
+        "action": "Ação",
+        "ratioShort": "ratio",
+        "seedShort": "seed",
+        "goalRequired": "Defina um ratio mínimo ou um tempo mínimo de seed.",
+        "deleteFilesWarning": "Os arquivos baixados são apagados do disco do worker.",
+        "protectionNote": "Torrents privados nunca são removidos, e torrents com tag de proteção nunca são alterados.",
+        "saved": "Meta salva",
+        "deleted": "Meta excluída",
+        "delete": "Excluir meta"
+      },
+      "protection": {
+        "title": "Tags de proteção",
+        "description": "Torrents com uma dessas tags nunca são pausados nem removidos por uma meta. Separe as tags por vírgula.",
+        "tags": "Tags",
+        "saved": "Tags de proteção salvas"
+      },
+      "guards": {
+        "title": "Proteção de disco",
+        "description": "Abaixo do espaço livre mínimo, os downloads do worker são pausados (os uploads continuam); acima do limiar de retomada, voltam.",
+        "noWorkers": "Nenhum worker cadastrado."
+      },
+      "guard": {
+        "title": "Proteção de disco: {{name}}",
+        "description": "O espaço livre é o que o qBittorrent informa para o diretório de salvamento padrão.",
+        "enabled": "Proteção ligada",
+        "minFree": "Pausar downloads abaixo de (GB livres)",
+        "resumeFree": "Retomar acima de (GB livres)",
+        "hysteresisNote": "O limiar de retomada precisa ser maior que o mínimo, para os downloads não oscilarem em torno de um valor.",
+        "invalid": "O mínimo precisa ser maior que 0 e o limiar de retomada maior que o mínimo.",
+        "summary": "Pausa abaixo de {{min}} GB, retoma acima de {{resume}} GB",
+        "none": "Sem proteção",
+        "set": "Definir proteção",
+        "engaged_one": "Downloads pausados ({{count}})",
+        "engaged_other": "Downloads pausados ({{count}})",
+        "saved": "Proteção de disco salva",
+        "deleted": "Proteção de disco excluída",
+        "delete": "Excluir proteção"
+      },
+      "simulation": {
+        "title": "Simulação",
+        "description": "Veja o que a próxima rodada faria, sem executá-la.",
+        "run": "Simular próxima rodada",
+        "running": "Simulando...",
+        "error": "Não foi possível rodar a simulação",
+        "nothing": "Nada a fazer agora.",
+        "free": "{{value}} GB livres",
+        "disk": {
+          "pause_downloads": "Pausaria os downloads",
+          "resume_downloads": "Retomaria os downloads",
+          "unreadable": "Não foi possível ler o espaço livre",
+          "none": "Nada a fazer"
+        },
+        "status": {
+          "would_apply": "Aplicaria",
+          "applied": "Aplicado",
+          "failed": "Falhou",
+          "skipped": "Ignorado"
+        }
+      }
     }
   },
   "timezones": {
@@ -1904,7 +1999,10 @@
       "transferReportDaily": "Relatório diário de transferências",
       "transferReportWeekly": "Relatório semanal de transferências",
       "mediaMaidOrganized": "Enviado ao Media Maid",
-      "mediaMaidFailed": "Falha no Media Maid"
+      "mediaMaidFailed": "Falha no Media Maid",
+      "cleanupTorrentActioned": "Meta de compartilhamento atingida",
+      "cleanupDiskPaused": "Downloads pausados (pouco disco)",
+      "cleanupDiskResumed": "Downloads retomados"
     },
     "time": {
       "justNow": "Agora mesmo",
@@ -1924,16 +2022,23 @@
       "worker": "Worker",
       "subject": "Assunto",
       "schedule": "Agendamento",
-      "report": "Relatório"
+      "report": "Relatório",
+      "cleanup": "Torrent / Worker"
     },
     "groups": {
       "torrent": "Eventos de Torrent",
       "worker": "Eventos de Worker",
       "schedule": "Eventos de Agendamento",
-      "report": "Relatórios"
+      "report": "Relatórios",
+      "cleanup": "Limpeza"
     },
     "mediaMaid": {
       "organized": "Organizado"
+    },
+    "cleanup": {
+      "freeSpace": "{{value}} GB livres",
+      "torrents_one": "{{count}} torrent",
+      "torrents_other": "{{count}} torrents"
     }
   },
   "reports": {
@@ -2029,7 +2134,8 @@
       "torrents": "Torrents",
       "workers": "Workers",
       "schedule": "Agendamento de banda",
-      "reports": "Relatórios de transferência"
+      "reports": "Relatórios de transferência",
+      "cleanup": "Limpeza"
     },
     "statusFilter": "Status",
     "categoryFilter": "Categorias",

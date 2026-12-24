@@ -39,6 +39,9 @@ type Task struct {
 	WasCreated       bool
 	ShareLimits      ShareLimits
 	LogName          string // Exact qBittorrent name, when unique on the worker.
+	// Private is nil when qBittorrent did not report the flag (older versions);
+	// callers that must never touch private torrents treat nil as private.
+	Private *bool
 }
 
 type TaskMagnetLink struct {

@@ -10,7 +10,7 @@ import (
 )
 
 func TestRepositoryCreateCategory(t *testing.T) {
-	db := database.SetupTestDB(t, &models.Category{})
+	db := database.SetupTestDB(t, &models.Category{}, &models.CleanupRule{})
 	repo := NewRepository(db)
 	ctx := context.Background()
 
@@ -49,7 +49,7 @@ func TestRepositoryCreateCategory(t *testing.T) {
 }
 
 func TestRepositoryCreateCategoryDuplicate(t *testing.T) {
-	db := database.SetupTestDB(t, &models.Category{})
+	db := database.SetupTestDB(t, &models.Category{}, &models.CleanupRule{})
 	repo := NewRepository(db)
 	ctx := context.Background()
 
@@ -74,7 +74,7 @@ func TestRepositoryCreateCategoryDuplicate(t *testing.T) {
 }
 
 func TestRepositoryListCategories(t *testing.T) {
-	db := database.SetupTestDB(t, &models.Category{})
+	db := database.SetupTestDB(t, &models.Category{}, &models.CleanupRule{})
 	repo := NewRepository(db)
 	ctx := context.Background()
 
@@ -114,7 +114,7 @@ func TestRepositoryListCategories(t *testing.T) {
 }
 
 func TestRepositoryGetCategoryByID(t *testing.T) {
-	db := database.SetupTestDB(t, &models.Category{})
+	db := database.SetupTestDB(t, &models.Category{}, &models.CleanupRule{})
 	repo := NewRepository(db)
 	ctx := context.Background()
 
@@ -153,7 +153,7 @@ func TestRepositoryGetCategoryByID(t *testing.T) {
 }
 
 func TestRepositoryGetCategoryByName(t *testing.T) {
-	db := database.SetupTestDB(t, &models.Category{})
+	db := database.SetupTestDB(t, &models.Category{}, &models.CleanupRule{})
 	repo := NewRepository(db)
 	ctx := context.Background()
 
@@ -192,7 +192,7 @@ func TestRepositoryGetCategoryByName(t *testing.T) {
 }
 
 func TestRepositoryFindCategoryByName(t *testing.T) {
-	db := database.SetupTestDB(t, &models.Category{})
+	db := database.SetupTestDB(t, &models.Category{}, &models.CleanupRule{})
 	repo := NewRepository(db)
 	ctx := context.Background()
 
@@ -248,7 +248,7 @@ func TestRepositoryFindCategoryByName(t *testing.T) {
 }
 
 func TestRepositoryFindCategoryByNameStorageError(t *testing.T) {
-	db := database.SetupTestDB(t, &models.Category{})
+	db := database.SetupTestDB(t, &models.Category{}, &models.CleanupRule{})
 	repo := NewRepository(db)
 	if err := db.DB.Migrator().DropTable(&models.Category{}); err != nil {
 		t.Fatalf("Failed to drop table: %v", err)
@@ -260,7 +260,7 @@ func TestRepositoryFindCategoryByNameStorageError(t *testing.T) {
 }
 
 func TestRepositoryUpdateCategory(t *testing.T) {
-	db := database.SetupTestDB(t, &models.Category{})
+	db := database.SetupTestDB(t, &models.Category{}, &models.CleanupRule{})
 	repo := NewRepository(db)
 	ctx := context.Background()
 
@@ -324,7 +324,7 @@ func TestRepositoryUpdateCategory(t *testing.T) {
 }
 
 func TestRepositoryDeleteCategory(t *testing.T) {
-	db := database.SetupTestDB(t, &models.Category{})
+	db := database.SetupTestDB(t, &models.Category{}, &models.CleanupRule{})
 	repo := NewRepository(db)
 	ctx := context.Background()
 

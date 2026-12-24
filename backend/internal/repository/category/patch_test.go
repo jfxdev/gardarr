@@ -10,7 +10,7 @@ import (
 )
 
 func TestRepositoryPatchCategory(t *testing.T) {
-	db := database.SetupTestDB(t, &models.Category{})
+	db := database.SetupTestDB(t, &models.Category{}, &models.CleanupRule{})
 	repo := NewRepository(db)
 	ctx := context.Background()
 

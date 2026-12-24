@@ -15,6 +15,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/middlewares"
 	"github.com/jfxdev/gardarr/internal/services/bandwidthscheduler"
 	"github.com/jfxdev/gardarr/internal/services/category"
+	"github.com/jfxdev/gardarr/internal/services/cleanup"
 	"github.com/jfxdev/gardarr/internal/services/events"
 	"github.com/jfxdev/gardarr/internal/services/tag"
 	task_metadata "github.com/jfxdev/gardarr/internal/services/task_metadata"
@@ -32,7 +33,8 @@ providers such as TGDB (games) and TMDB (movies, series): list_torrents has_meta
 without it, search_metadata and set_metadata pick the right entry, update_metadata edits it by hand. list_tags and
 list_categories show Gardarr's view; list_worker_tags and list_worker_categories show what exists inside one worker's
 qBittorrent, by exact name. migrate_torrent moves a torrent to another worker over BitTorrent and get_migration
-follows it. Write tools are only listed when the API token
+follows it. get_cleanup_config and simulate_cleanup show the share goals and disk guards that remove or pause
+torrents on their own, and what the next round would do. Write tools are only listed when the API token
 has the write scope; worker lifecycle tools additionally require an admin token owner.`
 
 // maxRequestBodyBytes lets add_torrent receive a 5 MiB .torrent file: base64
@@ -49,6 +51,7 @@ var (
 type Dependencies struct {
 	Workers    *workermanager.Service
 	Scheduler  *bandwidthscheduler.Service
+	Cleanup    *cleanup.Service
 	Tags       *tag.Service
 	Categories *category.Service
 	Events     *events.Service
@@ -143,6 +146,7 @@ func (s *Server) Build(identity Identity) *mcp.Server {
 	registerRSSTools(r)
 	registerScheduleTools(r)
 	registerMigrationTools(r)
+	registerCleanupTools(r)
 	return server
 }
 

@@ -13,7 +13,7 @@ import (
 )
 
 func TestServicePatchCategoryPreferredWorker(t *testing.T) {
-	db := database.SetupTestDB(t, &models.Category{}, &models.Worker{})
+	db := database.SetupTestDB(t, &models.Category{}, &models.CleanupRule{}, &models.Worker{})
 	service := NewService(db)
 	ctx := context.Background()
 

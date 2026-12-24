@@ -19,6 +19,9 @@ const (
     EventTypeTransferReportWeekly         = "report.transfer.weekly"
     EventTypeMediaMaidOrganized           = "media_maid.organized"
     EventTypeMediaMaidFailed              = "media_maid.failed"
+    EventTypeCleanupTorrentActioned       = "cleanup.torrent_actioned"
+    EventTypeCleanupDiskPaused            = "cleanup.disk_paused"
+    EventTypeCleanupDiskResumed           = "cleanup.disk_resumed"
 )
 ```
 
@@ -46,6 +49,15 @@ Disparado quando um torrent atinge 100% de progresso
 Disparado quando Gardarr aplica um limite de banda programado ou restaura o limite padrão do worker.
 - **Campos**: `old_value`, `new_value`
 - **Metadata**: `source`, `download_limit`, `upload_limit`, `old_limits`; quando a origem for uma programação, também `schedule_uuid`, `schedule_name`
+
+### `cleanup.torrent_actioned`
+Disparado quando um torrent atinge a meta de compartilhamento da sua regra e recebe a ação (pausar, remover ou remover com arquivos). Veja [CLEANUP.md](CLEANUP.md).
+- **Campos**: `old_value` (estado anterior), `new_value` (ação), `task_hash`
+- **Metadata**: `name`, `category`, `size`, `action`, `rule`, `reason`
+
+### `cleanup.disk_paused` e `cleanup.disk_resumed`
+Disparados quando a proteção de disco de um worker pausa os downloads por pouco espaço livre e quando os retoma.
+- **Metadata**: `free_gb`, `min_free_gb`, `resume_free_gb`, `paused_count`/`resumed_count`, `torrents`
 
 ### `report.transfer.daily` e `report.transfer.weekly`
 Emitidos ao concluir os rankings de tráfego. São eventos globais e não têm

@@ -140,6 +140,10 @@ Essential infrastructure for seedbox operators managing single or multiple serve
 
 Create up to five weekly rules per worker with separate download and upload limits (`0` means unlimited). Rules follow Gardarr's configured timezone; when they overlap, the higher rule wins. Outside scheduled windows, Gardarr restores the worker's saved default limits. Avoid using qBittorrent's own alternative speed-limit scheduler for the same worker.
 
+## 🧹 Cleanup
+
+Set a **share goal** (minimum ratio and/or seeding time) per category, or a default one, and choose what happens when a torrent reaches it: pause, remove keeping the files, or remove with the files. A **disk guard** per worker pauses downloads (never uploads) when free space falls under a threshold and resumes them once space is back above a higher one. Everything starts off, private torrents and torrents tagged `keep` are never removed, every action is recorded in the event history and sent to webhooks and Discord, and **Settings → Cleanup** can simulate the next round without running it. Details in [backend/docs/CLEANUP.md](backend/docs/CLEANUP.md).
+
 ## 📋 Requirements
 
 - **Docker** (Docker Compose is optional)
@@ -364,6 +368,7 @@ Gardarr is configured via environment variables. Create a `.env` file beside you
 | `APP_URL` | Public URL (CORS, cookies). Origin-only, no trailing slash | `http://localhost:3200` |
 | `APP_DOMAINS` | Additional allowed CORS origins, separated by commas | - |
 | `BANDWIDTH_SCHEDULE_INTERVAL` | Frequency for evaluating bandwidth schedules | `1m` |
+| `CLEANUP_INTERVAL` | Frequency of the cleanup round (share goals, disk guard) | `5m` |
 | `WS_STATS_INTERVAL` | Frequency for WebSocket worker-stat updates | `2s` |
 | `GIN_MODE` | `debug` or `release` (enables HSTS) | `release` |
 | `LOG_LEVEL` | Log level: `DEBUG`, `INFO`, `WARN`, `ERROR` | `INFO` |

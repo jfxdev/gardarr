@@ -394,6 +394,101 @@
       "orphansDeleted": "{{count}} orphan files deleted",
       "deleteError": "Delete failed: {{message}}",
       "deleteFailedGeneric": "Failed to delete images"
+    },
+    "cleanup": {
+      "title": "Cleanup",
+      "description": "Pause or remove torrents that reached a share goal, and protect each worker's disk. Everything starts off.",
+      "loading": "Loading cleanup settings...",
+      "loadError": "Could not load the cleanup settings",
+      "on": "On",
+      "off": "Off",
+      "enable": "Enable",
+      "disable": "Disable",
+      "actions": {
+        "pause": "Pause",
+        "remove": "Remove (keep files)",
+        "remove_with_files": "Remove with files"
+      },
+      "conditions": {
+        "any": "Any goal is enough",
+        "all": "Every goal",
+        "anyJoin": "or",
+        "allJoin": "and"
+      },
+      "rules": {
+        "title": "Share goals",
+        "description": "A category's rule replaces the default for that category, even while it is off. Private torrents and protected tags are never removed."
+      },
+      "rule": {
+        "title": "Share goal: {{name}}",
+        "description": "The action runs on finished torrents that reach the goal. A new rule starts off.",
+        "defaultName": "Default (all other categories)",
+        "noDefault": "No default goal",
+        "noRule": "Uses the default goal",
+        "set": "Set goal",
+        "enabled": "Rule enabled",
+        "minRatio": "Minimum ratio",
+        "minSeedHours": "Minimum seeding time (hours)",
+        "condition": "When to act",
+        "action": "Action",
+        "ratioShort": "ratio",
+        "seedShort": "seeded",
+        "goalRequired": "Set a minimum ratio or a minimum seeding time.",
+        "deleteFilesWarning": "The downloaded files are deleted from the worker's disk.",
+        "protectionNote": "Private torrents are never removed, and torrents with a protection tag are never touched.",
+        "saved": "Share goal saved",
+        "deleted": "Share goal deleted",
+        "delete": "Delete goal"
+      },
+      "protection": {
+        "title": "Protection tags",
+        "description": "Torrents carrying one of these tags are never paused or removed by a share goal. Separate tags with commas.",
+        "tags": "Tags",
+        "saved": "Protection tags saved"
+      },
+      "guards": {
+        "title": "Disk guard",
+        "description": "Below the minimum free space a worker's downloads are paused (uploads keep running); above the resume threshold they continue.",
+        "noWorkers": "No workers registered."
+      },
+      "guard": {
+        "title": "Disk guard: {{name}}",
+        "description": "Free space is what qBittorrent reports for its default save path.",
+        "enabled": "Guard enabled",
+        "minFree": "Pause downloads below (GB free)",
+        "resumeFree": "Resume above (GB free)",
+        "hysteresisNote": "The resume threshold must be higher than the minimum, so downloads do not flap around one value.",
+        "invalid": "The minimum must be above 0 and the resume threshold above the minimum.",
+        "summary": "Pause below {{min}} GB, resume above {{resume}} GB",
+        "none": "No guard",
+        "set": "Set guard",
+        "engaged_one": "Downloads paused ({{count}})",
+        "engaged_other": "Downloads paused ({{count}})",
+        "saved": "Disk guard saved",
+        "deleted": "Disk guard deleted",
+        "delete": "Delete guard"
+      },
+      "simulation": {
+        "title": "Simulation",
+        "description": "See what the next round would do, without running it.",
+        "run": "Simulate next round",
+        "running": "Simulating...",
+        "error": "Could not run the simulation",
+        "nothing": "Nothing to do right now.",
+        "free": "{{value}} GB free",
+        "disk": {
+          "pause_downloads": "Would pause downloads",
+          "resume_downloads": "Would resume downloads",
+          "unreadable": "Free space could not be read",
+          "none": "Nothing to do"
+        },
+        "status": {
+          "would_apply": "Would apply",
+          "applied": "Applied",
+          "failed": "Failed",
+          "skipped": "Skipped"
+        }
+      }
     }
   },
   "timezones": {
@@ -1848,7 +1943,10 @@
       "transferReportDaily": "Daily transfer report",
       "transferReportWeekly": "Weekly transfer report",
       "mediaMaidOrganized": "Sent to Media Maid",
-      "mediaMaidFailed": "Media Maid failed"
+      "mediaMaidFailed": "Media Maid failed",
+      "cleanupTorrentActioned": "Share goal reached",
+      "cleanupDiskPaused": "Downloads paused (low disk)",
+      "cleanupDiskResumed": "Downloads resumed"
     },
     "time": {
       "justNow": "Just now",
@@ -1868,16 +1966,23 @@
       "worker": "Worker",
       "subject": "Subject",
       "schedule": "Schedule",
-      "report": "Report"
+      "report": "Report",
+      "cleanup": "Torrent / Worker"
     },
     "groups": {
       "torrent": "Torrent events",
       "worker": "Worker events",
       "schedule": "Schedule events",
-      "report": "Reports"
+      "report": "Reports",
+      "cleanup": "Cleanup"
     },
     "mediaMaid": {
       "organized": "Organized"
+    },
+    "cleanup": {
+      "freeSpace": "{{value}} GB free",
+      "torrents_one": "{{count}} torrent",
+      "torrents_other": "{{count}} torrents"
     }
   },
   "reports": {
@@ -1973,7 +2078,8 @@
       "torrents": "Torrents",
       "workers": "Workers",
       "schedule": "Bandwidth schedule",
-      "reports": "Transfer reports"
+      "reports": "Transfer reports",
+      "cleanup": "Cleanup"
     },
     "statusFilter": "Statuses",
     "categoryFilter": "Categories",

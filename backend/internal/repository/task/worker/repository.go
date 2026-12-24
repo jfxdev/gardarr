@@ -840,8 +840,14 @@ func toTask(item *qbt.TorrentResponse) *entities.Task {
 		completedAt = &completedTime
 	}
 
+	var private *bool
+	if value, known := item.IsPrivateTorrent(); known {
+		private = &value
+	}
+
 	return &entities.Task{
 		ID:               item.Hash,
+		Private:          private,
 		Name:             torrentDisplayName(item.Name),
 		Hash:             item.Hash,
 		InfoHashV1:       item.InfoHashV1,

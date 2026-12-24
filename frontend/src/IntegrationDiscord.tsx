@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRightLeft, BarChart3, Bell, CheckCircle, CheckCircle2, Plus, PlusCircle, Send, Trash2, Wifi, WifiOff, XCircle, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, ArrowRightLeft, BarChart3, Bell, CheckCircle, CheckCircle2, Eraser, HardDrive, Plus, PlusCircle, Send, Trash2, Wifi, WifiOff, XCircle, type LucideIcon } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -26,6 +26,7 @@ const EVENT_TYPE_GROUPS: readonly { group: Exclude<EventGroup, 'all'>; labelKey:
   { group: 'worker', labelKey: 'discord.eventTypeGroup.workers', defaultLabel: 'Workers', types: EVENT_TYPES_BY_GROUP.worker },
   { group: 'schedule', labelKey: 'discord.eventTypeGroup.schedule', defaultLabel: 'Bandwidth schedule', types: EVENT_TYPES_BY_GROUP.schedule },
   { group: 'report', labelKey: 'discord.eventTypeGroup.reports', defaultLabel: 'Transfer reports', types: EVENT_TYPES_BY_GROUP.report },
+  { group: 'cleanup', labelKey: 'discord.eventTypeGroup.cleanup', defaultLabel: 'Cleanup', types: EVENT_TYPES_BY_GROUP.cleanup },
 ]
 
 // Maps (not Records) so lookups use .get() instead of a computed member
@@ -41,6 +42,9 @@ const EVENT_TYPE_ICONS = new Map<EventType, LucideIcon>([
   ['worker.recovered', Wifi],
   ['report.transfer.daily', BarChart3],
   ['report.transfer.weekly', BarChart3],
+  ['cleanup.torrent_actioned', Eraser],
+  ['cleanup.disk_paused', HardDrive],
+  ['cleanup.disk_resumed', HardDrive],
 ])
 
 const EVENT_TYPE_ICON_COLORS = new Map<EventType, string>([
@@ -53,6 +57,9 @@ const EVENT_TYPE_ICON_COLORS = new Map<EventType, string>([
   ['worker.recovered', 'text-emerald-600 dark:text-emerald-400'],
   ['report.transfer.daily', 'text-orange-600 dark:text-orange-400'],
   ['report.transfer.weekly', 'text-orange-600 dark:text-orange-400'],
+  ['cleanup.torrent_actioned', 'text-orange-600 dark:text-orange-400'],
+  ['cleanup.disk_paused', 'text-red-600 dark:text-red-400'],
+  ['cleanup.disk_resumed', 'text-emerald-600 dark:text-emerald-400'],
 ])
 
 const EVENT_TYPE_LABEL_MAP = new Map<EventType, string>(Object.entries(EVENT_TYPE_LABELS) as [EventType, string][])

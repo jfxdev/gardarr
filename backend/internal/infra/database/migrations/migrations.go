@@ -1016,6 +1016,16 @@ func Register(m *migration.Migrator) {
 				return db.Migrator().DropTable(&models.MediaMaidConfig{})
 			},
 		},
+		{
+			Version:     "056_create_cleanup",
+			Description: "Cria metas de compartilhamento por categoria, proteção de disco por worker e opções de limpeza",
+			Up: func(db *gorm.DB) error {
+				return db.AutoMigrate(&models.CleanupSettings{}, &models.CleanupRule{}, &models.CleanupDiskGuard{})
+			},
+			Down: func(db *gorm.DB) error {
+				return db.Migrator().DropTable(&models.CleanupDiskGuard{}, &models.CleanupRule{}, &models.CleanupSettings{})
+			},
+		},
 	})
 }
 

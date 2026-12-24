@@ -68,19 +68,19 @@ func TestToolVisibilityFollowsScopeAndRole(t *testing.T) {
 		{
 			name:       "read token sees only read tools",
 			identity:   identity("admin", entities.APITokenScopeRead),
-			present:    []string{"list_workers", "list_torrents", "get_torrent", "list_tags", "list_events", "list_schedules", "get_metadata", "search_metadata", "get_migration", "list_migrations"},
-			notPresent: []string{"add_torrent", "torrent_action", "delete_torrents", "create_tag", "create_worker", "delete_worker", "set_metadata", "refresh_metadata", "update_metadata", "migrate_torrent", "cancel_migration", "resume_migration"},
+			present:    []string{"list_workers", "list_torrents", "get_torrent", "list_tags", "list_events", "list_schedules", "get_metadata", "search_metadata", "get_migration", "list_migrations", "get_cleanup_config", "simulate_cleanup"},
+			notPresent: []string{"set_cleanup_rule", "set_disk_guard", "add_torrent", "torrent_action", "delete_torrents", "create_tag", "create_worker", "delete_worker", "set_metadata", "refresh_metadata", "update_metadata", "migrate_torrent", "cancel_migration", "resume_migration"},
 		},
 		{
 			name:       "user write token has no admin tools",
 			identity:   identity("user", entities.APITokenScopeWrite),
 			present:    []string{"list_torrents", "add_torrent", "torrent_action", "delete_torrents", "create_tag", "create_category", "create_schedule", "set_metadata", "refresh_metadata", "update_metadata", "migrate_torrent", "cancel_migration", "resume_migration"},
-			notPresent: []string{"create_worker", "update_worker", "delete_worker", "set_worker_speed_limits", "set_worker_active_limits", "ban_peer"},
+			notPresent: []string{"create_worker", "update_worker", "delete_worker", "set_worker_speed_limits", "set_worker_active_limits", "ban_peer", "set_cleanup_rule", "delete_cleanup_rule", "set_cleanup_protect_tags", "set_disk_guard", "delete_disk_guard"},
 		},
 		{
 			name:     "admin write token sees worker lifecycle tools",
 			identity: identity("admin", entities.APITokenScopeWrite),
-			present:  []string{"create_worker", "update_worker", "delete_worker", "set_worker_speed_limits", "ban_peer", "add_torrent"},
+			present:  []string{"create_worker", "update_worker", "delete_worker", "set_worker_speed_limits", "ban_peer", "add_torrent", "set_cleanup_rule", "delete_cleanup_rule", "set_cleanup_protect_tags", "set_disk_guard", "delete_disk_guard"},
 		},
 	}
 
@@ -106,7 +106,7 @@ func TestReadToolsAreAnnotatedReadOnly(t *testing.T) {
 	require.NoError(t, err)
 
 	for _, tool := range result.Tools {
-		readOnly := strings.HasPrefix(tool.Name, "list_") || strings.HasPrefix(tool.Name, "get_") || strings.HasPrefix(tool.Name, "search_")
+		readOnly := strings.HasPrefix(tool.Name, "list_") || strings.HasPrefix(tool.Name, "get_") || strings.HasPrefix(tool.Name, "search_") || strings.HasPrefix(tool.Name, "simulate_")
 		require.NotNil(t, tool.Annotations, tool.Name)
 		assert.Equal(t, readOnly, tool.Annotations.ReadOnlyHint, tool.Name)
 	}
