@@ -404,6 +404,23 @@ func (s *Repository) AddTags(hash string, tags []string) error {
 	return nil
 }
 
+// RemoveTags takes tags off one or more torrents (hash may be "h1|h2|...")
+// and leaves every other tag alone, unlike SetTags, which rewrites the whole
+// set from a snapshot that may be stale by the time it is written.
+func (s *Repository) RemoveTags(hash string, tags []string) error {
+	normalized, err := validTags(tags)
+	if err != nil {
+		return err
+	}
+	if len(normalized) == 0 {
+		return nil
+	}
+	if err := s.removeTorrentTags(hash, normalized); err != nil {
+		return errors.Wrap(err, "failed to remove torrent tags")
+	}
+	return nil
+}
+
 // removeConflictingScopedTags strips, per torrent in the "h1|h2|..." batch,
 // any current tag whose scope collides with one of the incoming tags but
 // whose value differs. It's a no-op (skipping the ListTorrents call

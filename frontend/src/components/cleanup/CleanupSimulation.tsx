@@ -82,7 +82,7 @@ export function CleanupSimulation() {
                   <span>
                     {step.kind === "action" && step.action
                       ? t(`settings.cleanup.issues.actions.${step.action}`)
-                      : t(`settings.cleanup.issues.steps.${step.kind}`, { tag: `issue::${step.reason}` })}
+                      : t(`settings.cleanup.issues.steps.${step.kind}`, { tag: `issue:${step.reason}` })}
                   </span>
                   <Badge variant="secondary" className={statusClass(step.status)}>{t(`settings.cleanup.simulation.status.${step.status}`)}</Badge>
                 </div>

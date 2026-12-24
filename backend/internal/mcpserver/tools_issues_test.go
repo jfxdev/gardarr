@@ -101,7 +101,7 @@ func TestIssueDetectionEndToEnd(t *testing.T) {
 			require.Len(t, issues, 1)
 			issue := issues[0].(map[string]any)
 			assert.Equal(t, "missing_files", issue["reason"])
-			assert.Equal(t, "issue::missing_files", issue["tag"])
+			assert.Equal(t, "issue:missing_files", issue["tag"])
 			assert.Equal(t, fixtureHash, issue["hash"])
 			assert.Equal(t, "Fixture", issue["worker_name"])
 			assert.NotNil(t, issue["actioned_at"])
@@ -113,7 +113,7 @@ func TestIssueDetectionEndToEnd(t *testing.T) {
 		{name: "list_torrents", args: map[string]any{"has_issue": false}, check: func(t *testing.T, out map[string]any) {
 			assert.EqualValues(t, 0, out["total"])
 		}},
-		{name: "list_torrents", args: map[string]any{"tag": "issue::missing_files"}, check: func(t *testing.T, out map[string]any) {
+		{name: "list_torrents", args: map[string]any{"tag": "issue:missing_files"}, check: func(t *testing.T, out map[string]any) {
 			assert.EqualValues(t, 1, out["total"])
 		}},
 		{name: "torrent_action", args: map[string]any{

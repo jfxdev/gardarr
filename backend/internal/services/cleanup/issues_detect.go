@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jfxdev/gardarr/internal/entities"
 	"github.com/jfxdev/gardarr/pkg/logger"
 )
@@ -108,7 +109,7 @@ func detectLocal(task *entities.Task, settings IssueSettings, now time.Time) []o
 
 // detect lists what is wrong with the torrents of a worker. failed holds the
 // torrents whose tracker list could not be read, so their earlier verdict stands.
-func (s *Service) detect(ctx context.Context, worker *entities.Worker, tasks []*entities.Task, settings IssueSettings, now time.Time) (found []observation, failed map[string]bool) {
+func (s *Service) detect(ctx context.Context, worker *entities.Worker, tasks []*entities.Task, settings IssueSettings, now time.Time, dryRun bool) (found []observation, failed map[string]bool) {
 	var candidates []*entities.Task
 	for _, task := range tasks {
 		if task == nil {
@@ -120,7 +121,7 @@ func (s *Service) detect(ctx context.Context, worker *entities.Worker, tasks []*
 		}
 	}
 
-	details, failed := s.lookupUnregistered(ctx, worker, candidates)
+	details, failed := s.lookupUnregistered(ctx, worker, candidates, dryRun)
 	for _, task := range candidates {
 		if detail, unregistered := details[strings.ToLower(task.Hash)]; unregistered {
 			found = append(found, observation{task: task, reason: ReasonUnregistered, detail: detail, threshold: time.Duration(settings.UnregisteredHours) * time.Hour})
@@ -130,16 +131,28 @@ func (s *Service) detect(ctx context.Context, worker *entities.Worker, tasks []*
 }
 
 // lookupUnregistered reads the live tracker list of each candidate and returns
-// the ones whose trackers dropped the torrent, with the tracker's message
-func (s *Service) lookupUnregistered(ctx context.Context, worker *entities.Worker, candidates []*entities.Task) (map[string]string, map[string]bool) {
+// the ones whose trackers dropped the torrent, with the tracker's message. A
+// worker with more than maxTrackerLookups candidates is read in turns, a
+// window of them each round, so none is starved; the others keep their earlier
+// verdict until their turn comes.
+func (s *Service) lookupUnregistered(ctx context.Context, worker *entities.Worker, candidates []*entities.Task, dryRun bool) (map[string]string, map[string]bool) {
 	found := map[string]string{}
 	failed := map[string]bool{}
 	if len(candidates) > maxTrackerLookups {
-		logger.Warn("cleanup: too many torrents to read the trackers of; the rest keep their earlier verdict", "worker_id", worker.UUID.String(), "candidates", len(candidates), "limit", maxTrackerLookups)
-		for _, task := range candidates[maxTrackerLookups:] {
-			failed[strings.ToLower(task.Hash)] = true
+		slices.SortFunc(candidates, func(a, b *entities.Task) int {
+			return strings.Compare(strings.ToLower(a.Hash), strings.ToLower(b.Hash))
+		})
+		start := s.trackerWindowStart(worker.UUID, len(candidates), dryRun)
+		window := make([]*entities.Task, 0, maxTrackerLookups)
+		for i, task := range candidates {
+			if (i-start+len(candidates))%len(candidates) < maxTrackerLookups {
+				window = append(window, task)
+			} else {
+				failed[strings.ToLower(task.Hash)] = true
+			}
 		}
-		candidates = candidates[:maxTrackerLookups]
+		logger.Warn("cleanup: too many torrents to read the trackers of in one round; the rest are read in the next rounds and keep their earlier verdict", "worker_id", worker.UUID.String(), "candidates", len(candidates), "limit", maxTrackerLookups)
+		candidates = window
 	}
 
 	var (
@@ -198,4 +211,20 @@ func trackerHost(raw string) string {
 		return parsed.Host
 	}
 	return raw
+}
+
+// trackerWindowStart returns where the window of tracker lookups starts among
+// total candidates and, unless this is a simulation, moves it on for the next
+// round. The position lives in memory: a restart begins again at the first.
+func (s *Service) trackerWindowStart(workerID uuid.UUID, total int, dryRun bool) int {
+	s.cursorMu.Lock()
+	defer s.cursorMu.Unlock()
+	start := s.trackerCursor[workerID] % total
+	if !dryRun {
+		if s.trackerCursor == nil {
+			s.trackerCursor = map[uuid.UUID]int{}
+		}
+		s.trackerCursor[workerID] = (start + maxTrackerLookups) % total
+	}
+	return start
 }

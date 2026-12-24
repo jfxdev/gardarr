@@ -25,7 +25,7 @@ describe("TorrentDisplayName", () => {
   });
 
   it("marks a torrent the detector tagged, naming the reasons", () => {
-    render(<TorrentDisplayName torrent={torrent(["issue::stalled", "issue::no_sources"])} />);
+    render(<TorrentDisplayName torrent={torrent(["issue:stalled", "issue:no_sources"])} />);
 
     expect(screen.getByText("Ubuntu ISO")).toBeInTheDocument();
     expect(screen.getByTestId("torrent-issue-marker")).toHaveAttribute(

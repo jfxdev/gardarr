@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jfxdev/gardarr/internal/entities"
 	"github.com/jfxdev/gardarr/internal/infra/database"
 	cleanuprepo "github.com/jfxdev/gardarr/internal/repository/cleanup"
@@ -27,7 +28,7 @@ type WorkerAPI interface {
 	BulkTaskAction(ctx context.Context, schema schemas.BulkTaskActionSchema) (*entities.BulkTaskActionResult, error)
 	WorkerFreeSpace(ctx context.Context, id string) (int64, error)
 	ListWorkerTaskTrackers(ctx context.Context, workerID, taskID string) ([]*entities.TaskTracker, error)
-	SetWorkerTaskTags(ctx context.Context, workerID, taskID string, schema schemas.TaskSetTagsSchema) ([]string, error)
+	RemoveWorkerTaskTags(ctx context.Context, workerID, taskID string, tags []string) error
 }
 
 // CategoryAPI lists the categories rules can belong to
@@ -50,6 +51,9 @@ type Service struct {
 	// runMu keeps rounds from overlapping: a slow worker must not make two
 	// rounds act on the same torrents
 	runMu sync.Mutex
+	// trackerCursor is, per worker, where the next window of tracker lookups starts
+	trackerCursor map[uuid.UUID]int
+	cursorMu      sync.Mutex
 }
 
 func NewService(db *database.Database, workers *workermanager.Service, categories *category.Service, events *eventsservice.Service) *Service {

@@ -18,7 +18,7 @@ const (
 var Reasons = []string{ReasonStalled, ReasonUnregistered, ReasonMissingFiles, ReasonNoSources}
 
 // IssueTagPrefix starts the tag the detector puts on a torrent, one per reason
-const IssueTagPrefix = "issue::"
+const IssueTagPrefix = "issue:"
 
 // Actions only issue rules and suggestions use, next to the cleanup actions
 const (
@@ -52,7 +52,7 @@ func IssueTag(reason string) string { return IssueTagPrefix + reason }
 // action rule the user set.
 type IssueSettings struct {
 	Enabled bool `json:"enabled"`
-	// AutoTag puts issue::<reason> on each torrent with an issue and removes it when the issue is gone
+	// AutoTag puts issue:<reason> on each torrent with an issue and removes it when the issue is gone
 	AutoTag bool `json:"auto_tag"`
 	// StalledDays: an incomplete torrent without progress for this long is stalled
 	StalledDays int `json:"stalled_days"`
@@ -70,7 +70,7 @@ type IssueSettings struct {
 // IssueSettingsPatch lists the settings to change; absent fields keep their value
 type IssueSettingsPatch struct {
 	Enabled            *bool   `json:"enabled,omitempty" jsonschema:"turn the detector on or off; it starts off"`
-	AutoTag            *bool   `json:"auto_tag,omitempty" jsonschema:"tag torrents with issue::<reason> and remove the tag when the issue is gone"`
+	AutoTag            *bool   `json:"auto_tag,omitempty" jsonschema:"tag torrents with issue:<reason> and remove the tag when the issue is gone"`
 	StalledDays        *int    `json:"stalled_days,omitempty" jsonschema:"days without progress before an incomplete torrent is stalled (1-365)"`
 	NoSourcesDays      *int    `json:"no_sources_days,omitempty" jsonschema:"days without any peer or seed before a torrent has no sources (1-365)"`
 	UnregisteredHours  *int    `json:"unregistered_hours,omitempty" jsonschema:"hours the tracker must keep answering unregistered (0-720; 0 reports it at once)"`

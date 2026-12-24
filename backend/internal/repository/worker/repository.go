@@ -743,6 +743,17 @@ func (r *Repository) AddWorkerTaskTags(worker *entities.Worker, taskID string, t
 	return taskservice.New(client).AddTaskTags(context.Background(), taskID, tags)
 }
 
+// RemoveWorkerTaskTags takes tags off one or more tasks (taskID may be a
+// "|"-separated hash batch), leaving the other tags of each task as they are.
+func (r *Repository) RemoveWorkerTaskTags(worker *entities.Worker, taskID string, tags []string) error {
+	client, err := r.getClient(worker)
+	if err != nil {
+		return err
+	}
+
+	return taskservice.New(client).RemoveTaskTags(context.Background(), taskID, tags)
+}
+
 // CreateWorkerTags creates one or more tags on the worker's qBittorrent
 // server without attaching them to any torrent.
 func (r *Repository) CreateWorkerTags(worker *entities.Worker, tags []string) error {

@@ -35,11 +35,11 @@ describe("getTaskTorrentKey", () => {
 
 describe("getTorrentIssueReasons", () => {
   it("reads the reasons from the tags the detector adds, in a fixed order", () => {
-    expect(getTorrentIssueReasons({ tags: ["movies", "issue::no_sources", "issue::stalled"] })).toEqual(["stalled", "no_sources"]);
+    expect(getTorrentIssueReasons({ tags: ["movies", "issue:no_sources", "issue:stalled"] })).toEqual(["stalled", "no_sources"]);
   });
 
   it("ignores look-alike tags", () => {
-    expect(getTorrentIssueReasons({ tags: ["issue::other", "issue:stalled", "stalled"] })).toEqual([]);
+    expect(getTorrentIssueReasons({ tags: ["issue:other", "issue::stalled", "stalled"] })).toEqual([]);
     expect(getTorrentIssueReasons({ tags: [] })).toEqual([]);
   });
 });

@@ -40,6 +40,7 @@ type RepositoryInterface interface {
 	SetWorkerTaskUploadLimit(worker *entities.Worker, taskID string, schema schemas.TaskSetUploadLimitSchema) error
 	SetWorkerTaskTags(worker *entities.Worker, taskID string, schema schemas.TaskSetTagsSchema) ([]string, error)
 	AddWorkerTaskTags(worker *entities.Worker, taskID string, tags []string) error
+	RemoveWorkerTaskTags(worker *entities.Worker, taskID string, tags []string) error
 	CreateWorkerTags(worker *entities.Worker, tags []string) error
 	DeleteWorkerTags(worker *entities.Worker, tags []string) error
 	ListWorkerTags(worker *entities.Worker) ([]string, error)

@@ -35,7 +35,7 @@ type listTorrentsInput struct {
 	Tag        string   `json:"tag,omitempty" jsonschema:"only torrents carrying this tag"`
 	WithoutTag string   `json:"without_tag,omitempty" jsonschema:"only torrents without this exact tag"`
 	Untagged   bool     `json:"untagged,omitempty" jsonschema:"true: only torrents with no tags"`
-	HasIssue   *bool    `json:"has_issue,omitempty" jsonschema:"true: only torrents the dead torrent detector tagged (issue::stalled, issue::unregistered, issue::missing_files, issue::no_sources); false: only torrents without such a tag"`
+	HasIssue   *bool    `json:"has_issue,omitempty" jsonschema:"true: only torrents the dead torrent detector tagged (issue:stalled, issue:unregistered, issue:missing_files, issue:no_sources); false: only torrents without such a tag"`
 	Search     string   `json:"search,omitempty" jsonschema:"case-insensitive substring of the torrent name"`
 	SortBy     string   `json:"sort_by,omitempty" jsonschema:"size, ratio, added_at (default), or last_activity"`
 	SortOrder  string   `json:"sort_order,omitempty" jsonschema:"asc or desc (default)"`

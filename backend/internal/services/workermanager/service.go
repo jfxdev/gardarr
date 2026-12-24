@@ -1064,6 +1064,17 @@ func (s *Service) SetWorkerTaskTags(ctx context.Context, workerID, taskID string
 	return s.repository.SetWorkerTaskTags(worker, taskID, schema)
 }
 
+// RemoveWorkerTaskTags takes tags off torrents (taskID may be a "|"-separated
+// hash batch) without touching their other tags.
+func (s *Service) RemoveWorkerTaskTags(ctx context.Context, workerID, taskID string, tags []string) error {
+	worker, err := s.fetchWorker(workerID)
+	if err != nil {
+		return err
+	}
+
+	return s.repository.RemoveWorkerTaskTags(worker, taskID, tags)
+}
+
 // fanOutAcrossWorkers runs op against every registered worker concurrently.
 // A worker whose op fails is reported in the returned map (keyed by worker
 // ID, logged with logMsg) rather than failing the whole call, so tag

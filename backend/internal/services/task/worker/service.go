@@ -152,6 +152,10 @@ func (s *service) AddTaskTags(ctx context.Context, hash string, tags []string) e
 	return s.repository.AddTags(hash, tags)
 }
 
+func (s *service) RemoveTaskTags(ctx context.Context, hash string, tags []string) error {
+	return s.repository.RemoveTags(hash, tags)
+}
+
 func (s *service) SetTaskCategory(ctx context.Context, hash string, schema schemas.TaskSetCategorySchema) error {
 	return s.repository.SetCategory(hash, schema.Category)
 }

@@ -36,11 +36,17 @@ type fakeWorkers struct {
 	freeErr  error
 	bulkErr  error
 	bulkFail map[string]string
-	calls    []bulkCall
+	// failBulkCall makes the nth bulk call (1-based) fail, the others work
+	failBulkCall int
+	bulkCalls    int
+	calls        []bulkCall
 	// trackers maps a hash to its live tracker list; trackerErr makes a lookup fail
-	trackers   map[string][]*entities.TaskTracker
-	trackerErr map[string]error
-	tagSets    map[string][]string
+	trackers     map[string][]*entities.TaskTracker
+	trackerErr   map[string]error
+	trackerReads map[string]int
+	// removedTags maps a hash to the tags taken off it; removeErr makes the removal fail
+	removedTags map[string][]string
+	removeErr   error
 }
 
 func (f *fakeWorkers) ListWorkersBasic() ([]*entities.Worker, error) { return f.workers, nil }
@@ -67,8 +73,12 @@ func (f *fakeWorkers) ListWorkerTasks(_ context.Context, id string) ([]*entities
 func (f *fakeWorkers) BulkTaskAction(_ context.Context, schema schemas.BulkTaskActionSchema) (*entities.BulkTaskActionResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.bulkCalls++
 	if f.bulkErr != nil {
 		return nil, f.bulkErr
+	}
+	if f.bulkCalls == f.failBulkCall {
+		return nil, errors.New("bulk call refused")
 	}
 	call := bulkCall{Action: schema.Action, Purge: schema.Purge}
 	for _, item := range schema.Items {
@@ -82,20 +92,29 @@ func (f *fakeWorkers) BulkTaskAction(_ context.Context, schema schemas.BulkTaskA
 func (f *fakeWorkers) ListWorkerTaskTrackers(_ context.Context, _, taskID string) ([]*entities.TaskTracker, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.trackerReads == nil {
+		f.trackerReads = map[string]int{}
+	}
+	f.trackerReads[taskID]++
 	if err := f.trackerErr[taskID]; err != nil {
 		return nil, err
 	}
 	return f.trackers[taskID], nil
 }
 
-func (f *fakeWorkers) SetWorkerTaskTags(_ context.Context, _, taskID string, schema schemas.TaskSetTagsSchema) ([]string, error) {
+func (f *fakeWorkers) RemoveWorkerTaskTags(_ context.Context, _, taskID string, tags []string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.tagSets == nil {
-		f.tagSets = map[string][]string{}
+	if f.removeErr != nil {
+		return f.removeErr
 	}
-	f.tagSets[taskID] = schema.Tags
-	return schema.Tags, nil
+	if f.removedTags == nil {
+		f.removedTags = map[string][]string{}
+	}
+	for _, hash := range strings.Split(taskID, "|") {
+		f.removedTags[hash] = append(f.removedTags[hash], tags...)
+	}
+	return nil
 }
 
 func (f *fakeWorkers) WorkerFreeSpace(_ context.Context, id string) (int64, error) {

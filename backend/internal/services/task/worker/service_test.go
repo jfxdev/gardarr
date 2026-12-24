@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/jfxdev/gardarr/internal/entities"
@@ -143,6 +144,15 @@ func (m *mockRepository) AddTags(hash string, tags []string) error {
 		return nil
 	}
 	return errors.New("task not found")
+}
+
+func (m *mockRepository) RemoveTags(hash string, tags []string) error {
+	task, exists := m.tasks[hash]
+	if !exists {
+		return errors.New("task not found")
+	}
+	task.Tags = slices.DeleteFunc(task.Tags, func(tag string) bool { return slices.Contains(tags, tag) })
+	return nil
 }
 
 func (m *mockRepository) SetCategory(hash string, category string) error {
@@ -1209,5 +1219,22 @@ func TestServiceGetTasksStats(t *testing.T) {
 		if stats.TagsUsage[tag] != expectedCount {
 			t.Errorf("Expected tag '%s' count %d, got %d", tag, expectedCount, stats.TagsUsage[tag])
 		}
+	}
+}
+
+func TestServiceRemoveTaskTags(t *testing.T) {
+	ctx := context.Background()
+	mockRepo := newMockRepository()
+	service := &service{repository: mockRepo}
+	mockRepo.tasks["h"] = &entities.Task{Hash: "h", Tags: []string{"keep", "drop", "issue:stalled"}}
+
+	if err := service.RemoveTaskTags(ctx, "h", []string{"drop", "issue:stalled"}); err != nil {
+		t.Fatalf("Expected no error, got %v", err)
+	}
+	if got := mockRepo.tasks["h"].Tags; len(got) != 1 || got[0] != "keep" {
+		t.Errorf("tags = %v, want [keep]", got)
+	}
+	if err := service.RemoveTaskTags(ctx, "missing", []string{"drop"}); err == nil {
+		t.Error("Expected an error for an unknown task")
 	}
 }

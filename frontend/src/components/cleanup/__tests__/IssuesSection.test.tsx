@@ -43,7 +43,7 @@ const settings: IssueSettings = {
 
 function issue(overrides: Partial<TorrentIssue> = {}): TorrentIssue {
   return {
-    worker_id: "w1", worker_name: "Seedbox", hash: "abc", name: "Ubuntu ISO", reason: "unregistered", tag: "issue::unregistered",
+    worker_id: "w1", worker_name: "Seedbox", hash: "abc", name: "Ubuntu ISO", reason: "unregistered", tag: "issue:unregistered",
     detail: "tracker.example: Unregistered torrent", since: "2026-12-20T00:00:00Z", confirmed_at: "2026-12-20T01:00:00Z",
     suggested: ["remove", "reannounce"], ...overrides,
   };
@@ -78,7 +78,7 @@ describe("IssuesSection", () => {
     render(<IssuesSection settings={settings} onSettingsChanged={onSettingsChanged} />);
 
     expect(await screen.findByText("Ubuntu ISO")).toBeInTheDocument();
-    expect(screen.getByText("issue::unregistered")).toBeInTheDocument();
+    expect(screen.getByText("issue:unregistered")).toBeInTheDocument();
     expect(screen.getByText(/tracker\.example: Unregistered torrent/)).toBeInTheDocument();
     expect(screen.getByText(/settings\.cleanup\.issues\.reasons\.unregistered: 1/)).toBeInTheDocument();
     expect(screen.getByText(/settings\.cleanup\.issues\.reasons\.stalled: 0/)).toBeInTheDocument();
@@ -101,7 +101,7 @@ describe("IssuesSection", () => {
   });
 
   describe("reinforcing trackers", () => {
-    const stalled = issue({ reason: "stalled", tag: "issue::stalled", suggested: ["reinforce_trackers"] });
+    const stalled = issue({ reason: "stalled", tag: "issue:stalled", suggested: ["reinforce_trackers"] });
     const reinforceName = "settings.cleanup.issues.actions.reinforce_trackers";
 
     async function clickReinforce() {
@@ -198,6 +198,34 @@ describe("IssuesSection", () => {
     render(<IssuesSection settings={settings} onSettingsChanged={onSettingsChanged} />);
 
     await waitFor(async () => { expect((await toastMock()).error).toHaveBeenCalledWith("settings.cleanup.issues.loadError"); });
+  });
+
+  it("tries the load again from the retry button", async () => {
+    vi.mocked(cleanupMock.listIssues).mockResolvedValueOnce({ error: "boom" });
+    render(<IssuesSection settings={settings} onSettingsChanged={onSettingsChanged} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "settings.cleanup.issues.retry" }));
+
+    expect(await screen.findByText("Ubuntu ISO")).toBeInTheDocument();
+    expect(cleanupMock.listIssues).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("button", { name: "settings.cleanup.issues.retry" })).not.toBeInTheDocument();
+  });
+
+  it("refreshes the list on demand", async () => {
+    render(<IssuesSection settings={settings} onSettingsChanged={onSettingsChanged} />);
+    expect(await screen.findByText("Ubuntu ISO")).toBeInTheDocument();
+    vi.mocked(cleanupMock.listIssues).mockResolvedValue({ data: list([issue({ hash: "def", name: "Debian ISO" })]) });
+
+    fireEvent.click(screen.getByRole("button", { name: "settings.cleanup.issues.refresh" }));
+
+    expect(await screen.findByText("Debian ISO")).toBeInTheDocument();
+    expect(screen.queryByText("Ubuntu ISO")).not.toBeInTheDocument();
+  });
+
+  it("has no refresh button while the detector is off", () => {
+    render(<IssuesSection settings={{ ...settings, enabled: false }} onSettingsChanged={onSettingsChanged} />);
+
+    expect(screen.queryByRole("button", { name: "settings.cleanup.issues.refresh" })).not.toBeInTheDocument();
   });
 
   describe("settings dialog", () => {
