@@ -109,6 +109,16 @@ describe('IntegrationMediaMaidPage', () => {
     expect(screen.getByRole('button', { name: 'Test connection' })).toBeDisabled()
   })
 
+  it('does not reload the settings when the translation function changes', async () => {
+    const { rerender } = render(<IntegrationMediaMaidPage />)
+    await screen.findByDisplayValue('http://media-maid:8080')
+    await waitFor(() => { expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled() })
+
+    rerender(<IntegrationMediaMaidPage />)
+
+    expect(mocks.get).toHaveBeenCalledTimes(1)
+  })
+
   it('links back to the integrations list', async () => {
     await renderLoaded()
 
