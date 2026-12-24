@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, CheckCircle2, FolderSync, Plus, Send, Trash2 } from 'lucide-react'
 import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
@@ -32,6 +32,10 @@ const blank: FormState = { enabled: false, url: '', token: '', category_kinds: [
 
 export default function IntegrationMediaMaidPage() {
   const { t } = useTranslation()
+  // Messages read the latest `t`, but a language change must not reload the
+  // settings and discard unsaved edits.
+  const tRef = useRef(t)
+  useEffect(() => { tRef.current = t }, [t])
   const [form, setForm] = useState<FormState>(blank)
   const [tokenConfigured, setTokenConfigured] = useState(false)
   const [savedUrl, setSavedUrl] = useState('')
@@ -50,14 +54,14 @@ export default function IntegrationMediaMaidPage() {
         setTokenConfigured(result.data.token_configured)
         setLoaded(true)
       } else {
-        toast.error(result.error || t('mediaMaid.loadFailed', 'Could not load Media Maid settings.'))
+        toast.error(result.error || tRef.current('mediaMaid.loadFailed', 'Could not load Media Maid settings.'))
       }
     } catch {
-      toast.error(t('mediaMaid.loadFailed', 'Could not load Media Maid settings.'))
+      toast.error(tRef.current('mediaMaid.loadFailed', 'Could not load Media Maid settings.'))
     } finally {
       setLoading(false)
     }
-  }, [t])
+  }, [])
 
   useEffect(() => { void load() }, [load])
 

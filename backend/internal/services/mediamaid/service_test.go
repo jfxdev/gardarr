@@ -495,6 +495,7 @@ func TestEnqueueRecordsFailureWhenQueueIsFull(t *testing.T) {
 
 	h.svc.enqueue(context.Background(), completed("movies"))
 
+	require.Eventually(t, func() bool { h.rec.mu.Lock(); defer h.rec.mu.Unlock(); return len(h.rec.events) == 1 }, 3*time.Second, 10*time.Millisecond)
 	event := h.rec.last(t)
 	assert.Equal(t, constants.EventTypeMediaMaidFailed, event.Type)
 	assert.Equal(t, "Media Maid queue is full", event.Metadata["error"])

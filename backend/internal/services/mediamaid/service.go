@@ -96,7 +96,10 @@ func (s *Service) enqueue(ctx context.Context, event *entities.Event) {
 	select {
 	case s.jobs <- event:
 	default:
-		s.rejectCompleted(ctx, event)
+		// Off this goroutine: a slow database must not stall the subscription,
+		// whose buffer would then overflow and drop later completions.
+		logger.Warn("media maid: queue full", "service", "mediamaid", "task_hash", event.TaskHash)
+		go s.rejectCompleted(ctx, event)
 	}
 }
 
@@ -105,7 +108,11 @@ func (s *Service) enqueue(ctx context.Context, event *entities.Event) {
 // would leave a mapped torrent with no outcome at all.
 func (s *Service) rejectCompleted(ctx context.Context, event *entities.Event) {
 	cfg, err := s.repo.Get(ctx)
-	if err != nil || !cfg.Enabled {
+	if err != nil {
+		logger.Warn("media maid: load settings failed", "service", "mediamaid", "error", err.Error())
+		return
+	}
+	if !cfg.Enabled {
 		return
 	}
 	kind := kindForCategory(cfg.CategoryKinds, metadataString(event, "category"))
