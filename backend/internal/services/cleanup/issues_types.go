@@ -25,6 +25,9 @@ const (
 	ActionNone       = "none"
 	ActionRecheck    = "recheck"
 	ActionReannounce = "reannounce"
+	// ActionReinforce adds trackers from the public list. It is only ever suggested: it needs a public torrent,
+	// and the tracker feature already skips private ones, so no rule can run it.
+	ActionReinforce = "reinforce_trackers"
 )
 
 // Kinds of step the detector takes on a torrent
@@ -91,7 +94,7 @@ type Issue struct {
 	ConfirmedAt time.Time `json:"confirmed_at"`
 	// ActionedAt is when the rule of the reason acted on the torrent
 	ActionedAt *time.Time `json:"actioned_at,omitempty"`
-	// Suggested lists what to try, best first, as actions (recheck, reannounce, pause, remove, remove_with_files).
+	// Suggested lists what to try, best first, as actions (recheck, reannounce, reinforce_trackers, pause, remove, remove_with_files).
 	// Nothing runs by itself unless the rule of the reason says so.
 	Suggested []string `json:"suggested"`
 }
@@ -119,10 +122,10 @@ type IssueStep struct {
 
 // suggestions says what to try for each reason, best first
 var suggestions = map[string][]string{
-	ReasonStalled:      {ActionReannounce, ActionRecheck, ActionRemove},
+	ReasonStalled:      {ActionReannounce, ActionReinforce, ActionRecheck, ActionRemove},
 	ReasonUnregistered: {ActionRemove, ActionReannounce},
 	ReasonMissingFiles: {ActionRecheck, ActionRemove},
-	ReasonNoSources:    {ActionReannounce, ActionRemove},
+	ReasonNoSources:    {ActionReinforce, ActionReannounce, ActionRemove},
 }
 
 func validReason(reason string) bool {

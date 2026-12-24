@@ -57,10 +57,13 @@ export const ISSUE_REASONS: readonly IssueReason[] = ["stalled", "unregistered",
 /** Prefix of the tag the detector puts on a torrent, one per reason */
 export const ISSUE_TAG_PREFIX = "issue::";
 
-/** What a round, or a suggestion, can do to a torrent with an issue */
-export type IssueAction = "none" | "recheck" | "reannounce" | "pause" | "remove" | "remove_with_files";
+/** What an action rule of the detector can do to a torrent with an issue */
+export type IssueRuleAction = "none" | "recheck" | "reannounce" | "pause" | "remove" | "remove_with_files";
 
-export const ISSUE_ACTIONS: readonly IssueAction[] = ["none", "recheck", "reannounce", "pause", "remove", "remove_with_files"];
+export const ISSUE_ACTIONS: readonly IssueRuleAction[] = ["none", "recheck", "reannounce", "pause", "remove", "remove_with_files"];
+
+/** What can be suggested for a torrent with an issue: the rule actions, and adding public trackers */
+export type IssueAction = IssueRuleAction | "reinforce_trackers";
 
 export interface IssueSettings {
   enabled: boolean;
@@ -68,10 +71,10 @@ export interface IssueSettings {
   stalled_days: number;
   no_sources_days: number;
   unregistered_hours: number;
-  stalled_action: IssueAction;
-  unregistered_action: IssueAction;
-  missing_files_action: IssueAction;
-  no_sources_action: IssueAction;
+  stalled_action: IssueRuleAction;
+  unregistered_action: IssueRuleAction;
+  missing_files_action: IssueRuleAction;
+  no_sources_action: IssueRuleAction;
 }
 
 export type IssueSettingsPatch = Partial<IssueSettings>;

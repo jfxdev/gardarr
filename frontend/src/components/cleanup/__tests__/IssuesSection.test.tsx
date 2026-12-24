@@ -11,6 +11,7 @@ vi.mock("sonner", () => ({
 function translate(key: string, opts?: Record<string, unknown>) {
   if (typeof opts?.action === "string") return `${key}:${opts.action}`;
   if (typeof opts?.count === "number") return `${key}:${String(opts.count)}`;
+  if (typeof opts?.reason === "string") return `${key}:${opts.reason}`;
   return key;
 }
 
@@ -29,9 +30,11 @@ vi.mock("@/components/ui/dialog", () => ({
 
 const cleanupMock = vi.hoisted(() => ({ listIssues: vi.fn(), saveIssueSettings: vi.fn() }));
 const torrentsMock = vi.hoisted(() => ({ bulkTaskAction: vi.fn() }));
+const trackersMock = vi.hoisted(() => ({ reinforce: vi.fn() }));
 
 vi.mock("@/services/cleanup", () => ({ cleanupService: cleanupMock }));
 vi.mock("@/services/torrents", () => ({ torrentService: torrentsMock }));
+vi.mock("@/services/trackers", () => ({ trackerService: trackersMock }));
 
 const settings: IssueSettings = {
   enabled: true, auto_tag: true, stalled_days: 3, no_sources_days: 2, unregistered_hours: 1,
@@ -95,6 +98,53 @@ describe("IssuesSection", () => {
     await waitFor(() => { expect(torrentsMock.bulkTaskAction).toHaveBeenCalledWith("force_reannounce", [{ worker_id: "w1", hash: "abc" }], undefined); });
     expect((await toastMock()).success).toHaveBeenCalledWith("settings.cleanup.issues.actionDone:settings.cleanup.issues.actions.reannounce");
     await waitFor(() => { expect(cleanupMock.listIssues).toHaveBeenCalledTimes(2); });
+  });
+
+  describe("reinforcing trackers", () => {
+    const stalled = issue({ reason: "stalled", tag: "issue::stalled", suggested: ["reinforce_trackers"] });
+    const reinforceName = "settings.cleanup.issues.actions.reinforce_trackers";
+
+    async function clickReinforce() {
+      vi.mocked(cleanupMock.listIssues).mockResolvedValue({ data: list([stalled]) });
+      render(<IssuesSection settings={settings} onSettingsChanged={onSettingsChanged} />);
+      fireEvent.click(await screen.findByRole("button", { name: reinforceName }));
+    }
+
+    it("adds the public trackers through the tracker feature, without asking twice", async () => {
+      vi.mocked(trackersMock.reinforce).mockResolvedValue({ data: { dry_run: false, matched: 1, counts: { applied: 1 }, results: [{ worker_id: "w1", hash: "abc", status: "applied" }] } });
+      await clickReinforce();
+
+      await waitFor(() => { expect(trackersMock.reinforce).toHaveBeenCalledWith({ items: [{ worker_id: "w1", hash: "abc" }] }); });
+      expect((await toastMock()).success).toHaveBeenCalled();
+      expect(torrentsMock.bulkTaskAction).not.toHaveBeenCalled();
+    });
+
+    it("says why a private torrent was left alone", async () => {
+      vi.mocked(trackersMock.reinforce).mockResolvedValue({ data: { dry_run: false, matched: 1, counts: { skipped: 1 }, results: [{ worker_id: "w1", hash: "abc", status: "skipped", reason: "private" }] } });
+      await clickReinforce();
+
+      await waitFor(async () => { expect((await toastMock()).error).toHaveBeenCalledWith("settings.cleanup.issues.reinforce.skipped:trackers.batch.reason.private"); });
+    });
+
+    it.each([
+      ["a torrent that already has them", { status: "unchanged" }, "settings.cleanup.issues.reinforce.unchanged"],
+      ["a failure", { status: "failed", reason: "worker refused" }, "worker refused"],
+    ])("reports %s", async (_name, outcome, message) => {
+      vi.mocked(trackersMock.reinforce).mockResolvedValue({ data: { dry_run: false, matched: 1, counts: {}, results: [{ worker_id: "w1", hash: "abc", ...outcome }] } });
+      await clickReinforce();
+
+      await waitFor(async () => { expect((await toastMock()).error).toHaveBeenCalledWith(expect.stringContaining(message)); });
+    });
+
+    it("reports an API error and an empty answer", async () => {
+      vi.mocked(trackersMock.reinforce).mockResolvedValue({ error: "list unavailable" });
+      await clickReinforce();
+      await waitFor(async () => { expect((await toastMock()).error).toHaveBeenCalledWith("list unavailable"); });
+
+      vi.mocked(trackersMock.reinforce).mockResolvedValue({ data: { dry_run: false, matched: 0, counts: {}, results: [] } });
+      fireEvent.click(screen.getByRole("button", { name: reinforceName }));
+      await waitFor(async () => { expect((await toastMock()).error).toHaveBeenCalledWith("settings.cleanup.issues.reinforceNothing"); });
+    });
   });
 
   it("asks twice before removing a torrent", async () => {

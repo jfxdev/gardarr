@@ -514,7 +514,8 @@
           "reannounce": "Reanunciar",
           "pause": "Pausar",
           "remove": "Remover (manter arquivos)",
-          "remove_with_files": "Remover com arquivos"
+          "remove_with_files": "Remover com arquivos",
+          "reinforce_trackers": "Adicionar trackers públicos"
         },
         "steps": {
           "tag": "Marcar {{tag}}",
@@ -533,7 +534,12 @@
         "removeWarning": "Uma regra de remoção apaga torrents sem perguntar, assim que o problema é confirmado.",
         "invalid": "Os dias devem ficar entre 1 e 365 e as horas entre 0 e 720.",
         "saved": "Configurações do detector salvas",
-        "more_one": "…e mais {{count}}"
+        "more_one": "…e mais {{count}}",
+        "reinforce": {
+          "skipped": "Não alterado: {{reason}}",
+          "unchanged": "O torrent já tem todos os trackers públicos"
+        },
+        "reinforceNothing": "The tracker feature did not answer"
       }
     }
   },

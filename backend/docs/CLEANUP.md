@@ -59,16 +59,16 @@ The same round (`CLEANUP_INTERVAL`, never overlapping itself, one torrent listin
 
 A torrent can have several reasons. With `auto_tag` (default on) a torrent gets `issue::<reason>` once the issue is confirmed and loses it when the issue is gone (or when the detector is turned off). The `issue::` prefix is reserved for this. The tags make the usual filters work: the Torrents page highlights them and filters by them, and `list_torrents` takes `tag` or `has_issue`.
 
-**Suggested actions** come with each issue, best first, and run through the regular bulk actions, by hand:
+**Suggested actions** come with each issue, best first, and run by hand (the regular bulk actions, or the tracker reinforcement):
 
 | Reason | Suggested |
 |---|---|
-| `stalled` | `reannounce`, `recheck`, `remove` |
+| `stalled` | `reannounce`, `reinforce_trackers`, `recheck`, `remove` |
 | `unregistered` | `remove`, `reannounce` |
 | `missing_files` | `recheck`, `remove` |
-| `no_sources` | `reannounce`, `remove` |
+| `no_sources` | `reinforce_trackers`, `reannounce`, `remove` |
 
-Reinforcing public torrents with extra trackers (the tracker health work) is not suggested yet; it joins this list when that feature is in.
+`reinforce_trackers` adds trackers from the public list through `POST /v1/trackers/reinforce` (see the tracker settings). That feature never touches private torrents or torrents whose privacy is unknown, so the suggestion is safe on any torrent, but no action rule can run it: it only exists as a suggestion.
 
 **Action rules.** `stalled_action`, `unregistered_action`, `missing_files_action` and `no_sources_action` are `none` by default. Set one to `recheck`, `reannounce`, `pause`, `remove` or `remove_with_files` and the round runs it **once per issue** after the issue is confirmed. The same protection as share goals applies: a protection tag shields a torrent from every action, and private torrents (or torrents whose privacy is unknown) are never removed. A rule that fails is retried in the next round.
 

@@ -19,7 +19,7 @@ export function describeGoals(rule: Pick<CleanupRule, "min_ratio" | "min_seed_mi
   return parts.join(rule.condition === "all" ? ` ${labels.all} ` : ` ${labels.any} `);
 }
 
-/** The bulk action that carries out an issue action; "none" has none */
+/** The bulk action that carries out an issue action; "none" and the tracker reinforcement have none */
 export function issueActionToBulk(action: IssueAction): { action: BulkTaskAction; options?: BulkTaskActionOptions } | null {
   switch (action) {
     case "recheck":

@@ -95,7 +95,7 @@ func TestStalledNeedsNoProgressForTheThreshold(t *testing.T) {
 	require.Equal(t, "old", issues[0].Hash)
 	require.Equal(t, issueNow.Add(-4*24*time.Hour), issues[0].Since)
 	require.Contains(t, issues[0].Detail, "no progress since")
-	require.Equal(t, []string{ActionReannounce, ActionRecheck, ActionRemove}, issues[0].Suggested)
+	require.Equal(t, []string{ActionReannounce, ActionReinforce, ActionRecheck, ActionRemove}, issues[0].Suggested)
 	require.Equal(t, []string{"add_tags:old"}, h.workers.actions())
 	require.Len(t, plan.Workers[0].Issues, 1)
 	require.Equal(t, StepTag, plan.Workers[0].Issues[0].Kind)
