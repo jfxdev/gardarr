@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cleanupService } from "@/services/cleanup";
 import { torrentService } from "@/services/torrents";
+import { trackerService } from "@/services/trackers";
 import { ISSUE_REASONS, type IssueSettings, type TorrentIssue, type TorrentIssueList } from "@/types/cleanup";
 import { IssueSettingsDialog } from "./IssueSettingsDialog";
 import { isRemovalAction, issueActionToBulk } from "./format";
@@ -41,9 +42,20 @@ export function IssuesSection({ settings, onSettingsChanged }: Readonly<IssuesSe
     void load();
   }, [load, settings.enabled]);
 
+  const reinforce = async (issue: TorrentIssue) => {
+    const response = await trackerService.reinforce({ items: [{ worker_id: issue.worker_id, hash: issue.hash }] });
+    const outcome = response.data?.results[0];
+    if (response.error || !outcome) return response.error ?? t("settings.cleanup.issues.reinforceNothing");
+    if (outcome.status === "failed" || outcome.status === "not_found") return outcome.reason ?? outcome.status;
+    if (outcome.status === "skipped" || outcome.status === "unchanged") {
+      return t(`settings.cleanup.issues.reinforce.${outcome.status}`, { reason: outcome.reason ? t(`trackers.batch.reason.${outcome.reason}`, outcome.reason) : "" });
+    }
+    return undefined;
+  };
+
   const run = async (issue: TorrentIssue, action: TorrentIssue["suggested"][number]) => {
     const bulk = issueActionToBulk(action);
-    if (!bulk) return;
+    if (!bulk && action !== "reinforce_trackers") return;
     const key = `${issueKey(issue)}:${action}`;
     if (isRemovalAction(action) && armed !== key) {
       setArmed(key);
@@ -51,9 +63,14 @@ export function IssuesSection({ settings, onSettingsChanged }: Readonly<IssuesSe
     }
     setArmed(null);
     setBusyKey(key);
-    const response = await torrentService.bulkTaskAction(bulk.action, [{ worker_id: issue.worker_id, hash: issue.hash }], bulk.options);
+    let failure: string | undefined;
+    if (bulk) {
+      const response = await torrentService.bulkTaskAction(bulk.action, [{ worker_id: issue.worker_id, hash: issue.hash }], bulk.options);
+      failure = response.error ?? Object.values(response.data?.failed ?? {})[0];
+    } else {
+      failure = await reinforce(issue);
+    }
     setBusyKey(null);
-    const failure = response.error ?? Object.values(response.data?.failed ?? {})[0];
     if (failure) {
       toast.error(failure);
       return;

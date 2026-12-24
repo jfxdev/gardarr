@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { cleanupService } from "@/services/cleanup";
-import { ISSUE_ACTIONS, ISSUE_REASONS, type IssueAction, type IssueReason, type IssueSettings } from "@/types/cleanup";
+import { ISSUE_ACTIONS, ISSUE_REASONS, type IssueReason, type IssueRuleAction, type IssueSettings } from "@/types/cleanup";
 
 interface IssueSettingsDialogProps {
   open: boolean;
@@ -30,7 +30,7 @@ export function IssueSettingsDialog({ open, settings, onOpenChange, onChanged }:
   const [stalledDays, setStalledDays] = useState("");
   const [noSourcesDays, setNoSourcesDays] = useState("");
   const [unregisteredHours, setUnregisteredHours] = useState("");
-  const [actions, setActions] = useState<Record<IssueReason, IssueAction>>({ stalled: "none", unregistered: "none", missing_files: "none", no_sources: "none" });
+  const [actions, setActions] = useState<Record<IssueReason, IssueRuleAction>>({ stalled: "none", unregistered: "none", missing_files: "none", no_sources: "none" });
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -133,7 +133,7 @@ export function IssueSettingsDialog({ open, settings, onOpenChange, onChanged }:
                   name={ACTION_FIELDS[reason]}
                   className="h-9 rounded-md border bg-background px-3 text-sm"
                   value={actions[reason]}
-                  onChange={(event) => { setActions((current) => ({ ...current, [reason]: event.target.value as IssueAction })); }}
+                  onChange={(event) => { setActions((current) => ({ ...current, [reason]: event.target.value as IssueRuleAction })); }}
                 >
                   {ISSUE_ACTIONS.map((action) => (
                     <option key={action} value={action}>{t(`settings.cleanup.issues.actions.${action}`)}</option>
