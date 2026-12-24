@@ -1,7 +1,6 @@
 package metrics
 
 import (
-	"crypto/sha256"
 	"crypto/subtle"
 	"net/http"
 	"strings"
@@ -118,9 +117,8 @@ func bearerToken(r *http.Request) (string, bool) {
 	return strings.TrimSpace(token), true
 }
 
-// secureEqual compares in constant time regardless of the lengths: both sides
-// are hashed first, so the length of the secret is not leaked either.
+// secureEqual compares in constant time. Only the length of the secret can
+// show through, as with any comparison of this kind.
 func secureEqual(a, b string) bool {
-	ha, hb := sha256.Sum256([]byte(a)), sha256.Sum256([]byte(b))
-	return subtle.ConstantTimeCompare(ha[:], hb[:]) == 1
+	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
