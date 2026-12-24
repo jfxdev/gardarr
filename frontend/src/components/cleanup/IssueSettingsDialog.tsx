@@ -16,13 +16,6 @@ interface IssueSettingsDialogProps {
   onChanged: () => void;
 }
 
-const ACTION_FIELDS: Record<IssueReason, "stalled_action" | "unregistered_action" | "missing_files_action" | "no_sources_action"> = {
-  stalled: "stalled_action",
-  unregistered: "unregistered_action",
-  missing_files: "missing_files_action",
-  no_sources: "no_sources_action",
-};
-
 export function IssueSettingsDialog({ open, settings, onOpenChange, onChanged }: Readonly<IssueSettingsDialogProps>) {
   const { t } = useTranslation();
   const [enabled, setEnabled] = useState(false);
@@ -30,7 +23,8 @@ export function IssueSettingsDialog({ open, settings, onOpenChange, onChanged }:
   const [stalledDays, setStalledDays] = useState("");
   const [noSourcesDays, setNoSourcesDays] = useState("");
   const [unregisteredHours, setUnregisteredHours] = useState("");
-  const [actions, setActions] = useState<Record<IssueReason, IssueRuleAction>>({ stalled: "none", unregistered: "none", missing_files: "none", no_sources: "none" });
+  // A Map, so a reason read from the list is never used as an object key
+  const [actions, setActions] = useState<ReadonlyMap<IssueReason, IssueRuleAction>>(new Map());
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -40,12 +34,12 @@ export function IssueSettingsDialog({ open, settings, onOpenChange, onChanged }:
     setStalledDays(String(settings.stalled_days));
     setNoSourcesDays(String(settings.no_sources_days));
     setUnregisteredHours(String(settings.unregistered_hours));
-    setActions({
-      stalled: settings.stalled_action,
-      unregistered: settings.unregistered_action,
-      missing_files: settings.missing_files_action,
-      no_sources: settings.no_sources_action,
-    });
+    setActions(new Map<IssueReason, IssueRuleAction>([
+      ["stalled", settings.stalled_action],
+      ["unregistered", settings.unregistered_action],
+      ["missing_files", settings.missing_files_action],
+      ["no_sources", settings.no_sources_action],
+    ]));
   }, [open, settings]);
 
   const stalled = Number(stalledDays);
@@ -55,7 +49,8 @@ export function IssueSettingsDialog({ open, settings, onOpenChange, onChanged }:
     Number.isInteger(stalled) && stalled >= 1 && stalled <= 365 &&
     Number.isInteger(noSources) && noSources >= 1 && noSources <= 365 &&
     unregisteredHours.trim() !== "" && Number.isInteger(unregistered) && unregistered >= 0 && unregistered <= 720;
-  const removes = ISSUE_REASONS.some((reason) => actions[reason] === "remove" || actions[reason] === "remove_with_files");
+  const actionOf = (reason: IssueReason): IssueRuleAction => actions.get(reason) ?? "none";
+  const removes = ISSUE_REASONS.some((reason) => actionOf(reason) === "remove" || actionOf(reason) === "remove_with_files");
 
   const save = async () => {
     if (!valid) {
@@ -69,10 +64,10 @@ export function IssueSettingsDialog({ open, settings, onOpenChange, onChanged }:
       stalled_days: stalled,
       no_sources_days: noSources,
       unregistered_hours: unregistered,
-      stalled_action: actions.stalled,
-      unregistered_action: actions.unregistered,
-      missing_files_action: actions.missing_files,
-      no_sources_action: actions.no_sources,
+      stalled_action: actionOf("stalled"),
+      unregistered_action: actionOf("unregistered"),
+      missing_files_action: actionOf("missing_files"),
+      no_sources_action: actionOf("no_sources"),
     });
     setBusy(false);
     if (response.error) {
@@ -130,10 +125,9 @@ export function IssueSettingsDialog({ open, settings, onOpenChange, onChanged }:
                 <Label htmlFor={`issues-action-${reason}`}>{t(`settings.cleanup.issues.reasons.${reason}`)}</Label>
                 <select
                   id={`issues-action-${reason}`}
-                  name={ACTION_FIELDS[reason]}
                   className="h-9 rounded-md border bg-background px-3 text-sm"
-                  value={actions[reason]}
-                  onChange={(event) => { setActions((current) => ({ ...current, [reason]: event.target.value as IssueRuleAction })); }}
+                  value={actionOf(reason)}
+                  onChange={(event) => { setActions((current) => new Map(current).set(reason, event.target.value as IssueRuleAction)); }}
                 >
                   {ISSUE_ACTIONS.map((action) => (
                     <option key={action} value={action}>{t(`settings.cleanup.issues.actions.${action}`)}</option>
