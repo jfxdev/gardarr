@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Webhook, Bell, Plug, Monitor, BookOpen, Joystick, Activity, Gamepad2, Clapperboard, MessageCircle, Rss } from 'lucide-react';
+import { Webhook, Bell, Plug, Monitor, BookOpen, Joystick, Activity, Gamepad2, Clapperboard, MessageCircle, Rss, FolderSync } from 'lucide-react';
 import { api } from '@/lib/api';
 import { EventList } from '@/components/EventList';
 import { useEventHistory } from '@/hooks/useEventHistory';
@@ -44,7 +44,7 @@ function getProviderStatusText(
 export default function IntegrationsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const integrationPages = new Map([['webhook', '/integrations/webhooks'], ['rss-sources', '/integrations/rss-sources']]);
+  const integrationPages = new Map([['webhook', '/integrations/webhooks'], ['rss-sources', '/integrations/rss-sources'], ['media-maid', '/integrations/media-maid']]);
   const openIntegration = async (id: string) => {
     const page = integrationPages.get(id);
     if (page) await navigate(page);
@@ -176,6 +176,14 @@ export default function IntegrationsPage() {
       name: t('integrations.rssSources.name', 'RSS sources'),
       description: t('integrations.rssSources.description', 'Download the magnet of items you mark in your RSS reader (Google Reader API: FreshRSS, Miniflux…)'),
       icon: Rss,
+      category: 'synchronizations',
+      status: 'available'
+    },
+    {
+      id: 'media-maid',
+      name: 'Media Maid',
+      description: t('integrations.mediaMaid.description', 'Hand completed movies and series to Media Maid so they are linked into your library'),
+      icon: FolderSync,
       category: 'synchronizations',
       status: 'available'
     },
@@ -419,12 +427,12 @@ export default function IntegrationsPage() {
                   <Button 
                     variant="outline" 
                     className="w-full"
-                    disabled={integration.id !== 'webhook' && integration.id !== 'rss-sources'}
+                    disabled={!integrationPages.has(integration.id)}
                     onClick={() => {
                       void openIntegration(integration.id)
                     }}
                   >
-                    {integration.id === 'webhook' || integration.id === 'rss-sources'
+                    {integrationPages.has(integration.id)
                       ? t('integrations.configure') 
                       : t('integrations.comingSoon')
                     }

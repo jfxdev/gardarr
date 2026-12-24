@@ -58,6 +58,7 @@ const IntegrationsPage = lazyWithRetry(() => import('./Integrations'))
 const IntegrationWebhookPage = lazyWithRetry(() => import('./IntegrationWebhook'))
 const IntegrationDiscordPage = lazyWithRetry(() => import('./IntegrationDiscord'))
 const IntegrationRSSSourcePage = lazyWithRetry(() => import('./IntegrationRSSSource'))
+const IntegrationMediaMaidPage = lazyWithRetry(() => import('./IntegrationMediaMaid'))
 const SettingsPage = lazyWithRetry(() => import('./Settings'))
 const AboutPage = lazyWithRetry(() => import('./About'))
 const ProfilePage = lazyWithRetry(() => import('./Profile'))
@@ -132,6 +133,7 @@ function App() {
                   <Route path="integrations/webhooks" element={<IntegrationWebhookPage />} />
                   <Route path="integrations/discord" element={<IntegrationDiscordPage />} />
                   <Route path="integrations/rss-sources" element={<IntegrationRSSSourcePage />} />
+                  <Route path="integrations/media-maid" element={<IntegrationMediaMaidPage />} />
                   <Route path="users" element={<UsersPage />} />
                   <Route path="settings" element={<ProtectedRoute adminOnly><SettingsPage /></ProtectedRoute>} />
                   <Route path="profile" element={<ProfilePage />} />

@@ -1006,6 +1006,16 @@ func Register(m *migration.Migrator) {
 				return db.Migrator().DropTable(&models.RSSSourceGrab{}, &models.RSSSourceRule{}, &models.RSSSource{})
 			},
 		},
+		{
+			Version:     "055_create_media_maid_configs",
+			Description: "Cria a configuração da integração com o Media Maid",
+			Up: func(db *gorm.DB) error {
+				return db.AutoMigrate(&models.MediaMaidConfig{})
+			},
+			Down: func(db *gorm.DB) error {
+				return db.Migrator().DropTable(&models.MediaMaidConfig{})
+			},
+		},
 	})
 }
 

@@ -1437,6 +1437,9 @@
     "rssSources": {
       "name": "RSS sources",
       "description": "Download the magnet of items you mark in your RSS reader (Google Reader API: FreshRSS, Miniflux…)"
+    },
+    "mediaMaid": {
+      "description": "Hand completed movies and series to Media Maid so they are linked into your library"
     }
   },
   "tgdb": {
@@ -1843,7 +1846,9 @@
       "workerOffline": "Worker offline",
       "workerRecovered": "Worker recovered",
       "transferReportDaily": "Daily transfer report",
-      "transferReportWeekly": "Weekly transfer report"
+      "transferReportWeekly": "Weekly transfer report",
+      "mediaMaidOrganized": "Sent to Media Maid",
+      "mediaMaidFailed": "Media Maid failed"
     },
     "time": {
       "justNow": "Just now",
@@ -1870,6 +1875,9 @@
       "worker": "Worker events",
       "schedule": "Schedule events",
       "report": "Reports"
+    },
+    "mediaMaid": {
+      "organized": "Organized"
     }
   },
   "reports": {
@@ -2354,5 +2362,35 @@
     "noCategory": "No category",
     "loadMore": "Load more ({{shown}} of {{total}})",
     "historyFailed": "Could not load more items."
+  },
+  "mediaMaid": {
+    "loadFailed": "Could not load Media Maid settings.",
+    "saveFailed": "Could not save Media Maid settings.",
+    "saved": "Media Maid settings saved.",
+    "testOk": "Media Maid answered.",
+    "testFailed": "Media Maid test failed.",
+    "test": "Test connection",
+    "testing": "Testing…",
+    "subtitle": "Send completed movies and series to Media Maid so they are linked into your library.",
+    "connection": "Connection",
+    "secretHelp": "The API token is encrypted and is never shown again after saving.",
+    "enabled": "Send completed torrents to Media Maid",
+    "url": "Media Maid URL",
+    "token": "API token",
+    "keepToken": "Leave blank to keep the current token",
+    "categories": "Categories",
+    "categoriesHelp": "Only torrents in a mapped category are sent. Match is not case sensitive.",
+    "category": "Category",
+    "kind": "Kind",
+    "kindMovie": "Movie",
+    "kindEpisode": "Series",
+    "addCategory": "Add category",
+    "removeCategory": "Remove category mapping",
+    "paths": "Path mapping",
+    "pathsHelp": "Only needed when Media Maid sees the downloads folder under a different path than the worker. The longest matching prefix wins.",
+    "workerPath": "Worker path",
+    "mediaMaidPath": "Media Maid path",
+    "addPath": "Add path mapping",
+    "removePath": "Remove path mapping"
   }
 }

@@ -25,6 +25,8 @@ import {
 } from "@/components/ui/pagination";
 import {
   AlertCircle,
+  AlertTriangle,
+  FolderCheck,
   CheckCircle,
   XCircle,
   PlusCircle,
@@ -56,6 +58,7 @@ export interface Event {
     schedule_name?: string;
     download_limit?: number;
     upload_limit?: number;
+    error?: string;
   };
   created_at: string;
 }
@@ -137,6 +140,10 @@ export function EventList({
       case "report.transfer.daily":
       case "report.transfer.weekly":
         return <BarChart3 className="h-5 w-5" />;
+      case "media_maid.organized":
+        return <FolderCheck className="h-5 w-5" />;
+      case "media_maid.failed":
+        return <AlertTriangle className="h-5 w-5" />;
     }
   };
 
@@ -159,6 +166,10 @@ export function EventList({
       case "report.transfer.daily":
       case "report.transfer.weekly":
         return "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20";
+      case "media_maid.organized":
+        return "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20";
+      case "media_maid.failed":
+        return "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20";
     }
   };
 
@@ -210,6 +221,14 @@ export function EventList({
     );
   };
 
+  const renderMediaMaid = (event: Event) => {
+    const error = event.metadata?.error;
+    if (typeof error === "string" && error) {
+      return <span className="text-xs text-amber-600 dark:text-amber-400 line-clamp-2" title={error}>{error}</span>;
+    }
+    return <span className="text-xs text-muted-foreground">{t("history.mediaMaid.organized", "Organized")}</span>;
+  };
+
   const getEventBadge = (type: EventType) => {
     const typeMap: Record<EventType, string> = {
       "torrent.state_change": t("history.badge.stateChange"),
@@ -221,6 +240,8 @@ export function EventList({
       "worker.recovered": t("history.badge.workerRecovered", "Worker recovered"),
       "report.transfer.daily": t("history.badge.transferReportDaily", "Daily transfer report"),
       "report.transfer.weekly": t("history.badge.transferReportWeekly", "Weekly transfer report"),
+      "media_maid.organized": t("history.badge.mediaMaidOrganized", "Sent to Media Maid"),
+      "media_maid.failed": t("history.badge.mediaMaidFailed", "Media Maid failed"),
     };
 
     return typeMap[type];
@@ -413,7 +434,9 @@ export function EventList({
                           ? renderStateChange(event.old_value, event.new_value)
                           : event.type === "bandwidth.schedule_applied"
                             ? renderScheduleApplied(event)
-                            : <span className="text-xs text-muted-foreground">—</span>}
+                            : event.type === "media_maid.organized" || event.type === "media_maid.failed"
+                              ? renderMediaMaid(event)
+                              : <span className="text-xs text-muted-foreground">—</span>}
                     </td>
                     <td className="px-3 py-2 text-right whitespace-nowrap">
                       <Tooltip>

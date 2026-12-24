@@ -28,6 +28,7 @@ import (
 	eventsRoutes "github.com/jfxdev/gardarr/internal/routes/api/v1/events"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/health"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/integrations"
+	mediaMaidRoutes "github.com/jfxdev/gardarr/internal/routes/api/v1/mediamaid"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/profile"
 	pushRoutes "github.com/jfxdev/gardarr/internal/routes/api/v1/push"
 	reportsRoutes "github.com/jfxdev/gardarr/internal/routes/api/v1/reports"
@@ -52,6 +53,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/services/integration"
 	tgdbintegration "github.com/jfxdev/gardarr/internal/services/integrations/tgdb"
 	tmdbintegration "github.com/jfxdev/gardarr/internal/services/integrations/tmdb"
+	mediaMaidService "github.com/jfxdev/gardarr/internal/services/mediamaid"
 	pushService "github.com/jfxdev/gardarr/internal/services/push"
 	rssSourceService "github.com/jfxdev/gardarr/internal/services/rsssource"
 	settingsService "github.com/jfxdev/gardarr/internal/services/settings"
@@ -82,6 +84,7 @@ type routeDependencies struct {
 	providerConfig    *integration.ProviderConfigService
 	transferReports   *transferreport.Service
 	discord           *discordService.Service
+	mediaMaid         *mediaMaidService.Service
 	rssSources        *rssSourceService.Service
 	websocket         *websocketSvc.Hub
 	events            *eventsService.Service
@@ -211,6 +214,10 @@ func Run(cmd *cobra.Command, args []string) error {
 	discordSvc := discordService.NewService(eventSvc.Subscribe(0), db, cryptoSvc, settingsSvc)
 	discordSvc.Start(ctx)
 
+	// Media Maid — hands completed torrents to the optional library organizer
+	mediaMaidSvc := mediaMaidService.NewService(eventSvc.Subscribe(0), db, cryptoSvc, workerSvc, eventSvc)
+	mediaMaidSvc.Start(ctx)
+
 	transferReportSvc := transferreport.NewService(db, workerSvc, settingsSvc, eventSvc)
 	transferReportSvc.Start(ctx)
 
@@ -256,6 +263,7 @@ func Run(cmd *cobra.Command, args []string) error {
 		providerConfig:    providerConfigSvc,
 		transferReports:   transferReportSvc,
 		discord:           discordSvc,
+		mediaMaid:         mediaMaidSvc,
 		rssSources:        rssSourceSvc,
 		websocket:         wsHub,
 		events:            eventSvc,
@@ -622,6 +630,7 @@ func setRoutes(dependencies routeDependencies, allowedOrigins []string) error {
 	settings.NewModule(v1, dependencies.db, dependencies.metadata).Register()
 	reportsRoutes.NewModule(v1, dependencies.db, dependencies.transferReports, dependencies.discord).Register()
 	discordRoutes.NewModule(v1, dependencies.db, dependencies.discord).Register()
+	mediaMaidRoutes.NewModule(v1, dependencies.db, dependencies.mediaMaid).Register()
 	if dependencies.rssSources != nil {
 		rssSourcesRoutes.NewModule(v1, dependencies.db, dependencies.rssSources).Register()
 	}
