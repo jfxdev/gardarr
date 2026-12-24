@@ -10,6 +10,8 @@ const serviceMock = vi.hoisted(() => ({
   editTaskTracker: vi.fn(),
 }));
 vi.mock("@/services/torrents", () => ({ torrentService: serviceMock }));
+const trackerServiceMock = vi.hoisted(() => ({ reinforce: vi.fn() }));
+vi.mock("@/services/trackers", () => ({ trackerService: trackerServiceMock }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 function translate(key: string) {
@@ -166,5 +168,24 @@ describe("TrackersTab", () => {
 
     expect(screen.getByText("udp://broken.example")).toBeInTheDocument();
     expect(serviceMock.editTaskTracker).not.toHaveBeenCalled();
+  });
+
+  it("previews reinforcing a public torrent with a dry run", async () => {
+    trackerServiceMock.reinforce.mockResolvedValue({ data: { dry_run: true, matched: 1, counts: {}, results: [] } });
+    await renderTab([broken]);
+
+    fireEvent.click(screen.getByRole("button", { name: /trackers\.reinforce\.button/ }));
+
+    await waitFor(() => {
+      expect(trackerServiceMock.reinforce).toHaveBeenCalledWith({ items: [{ worker_id: "w1", hash: "t1" }], dry_run: true });
+    });
+  });
+
+  it("offers no reinforcement for a private torrent", async () => {
+    serviceMock.listTaskTrackers.mockResolvedValue({ data: [broken] });
+    render(<TrackersTab torrent={{ ...torrent, private: true }} />);
+    await screen.findByRole("table");
+
+    expect(screen.queryByRole("button", { name: /trackers\.reinforce\.button/ })).not.toBeInTheDocument();
   });
 });

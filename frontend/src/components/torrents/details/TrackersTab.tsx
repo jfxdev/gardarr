@@ -7,6 +7,7 @@ import {
   Loader2,
   Plus,
   Radio,
+  Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -15,6 +16,8 @@ import { Input } from "@/components/ui/input";
 import { formatBytes } from "@/utils/bytes";
 import type { Task, TaskTracker } from "@/types/torrent";
 import { torrentService } from "@/services/torrents";
+import { trackerService } from "@/services/trackers";
+import { TrackerBatchDialog } from "@/components/trackers/TrackerBatchDialog";
 import { DetailCard } from "./DetailCard";
 import { LastTrackerDialog, type LastTrackerChange } from "./LastTrackerDialog";
 import { TrackerTable } from "./TrackerTable";
@@ -49,6 +52,7 @@ export function TrackersTab({ torrent }: TrackersTabProps) {
   const [editingUrl, setEditingUrl] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
   const [pendingChange, setPendingChange] = useState<LastTrackerChange | null>(null);
+  const [reinforceOpen, setReinforceOpen] = useState(false);
   // Tracks which torrent/worker the component is currently showing, so an
   // in-flight request for a torrent the user has since navigated away from
   // (e.g. a post-mutation refresh) can't overwrite the newly active one.
@@ -296,8 +300,31 @@ export function TrackersTab({ torrent }: TrackersTabProps) {
               <span className="ml-1">{t("torrentDetails.trackersLive.add", { defaultValue: "Add" })}</span>
             </Button>
           </div>
+
+          {torrent.private !== true && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8"
+              disabled={!workerId}
+              onClick={() => { setReinforceOpen(true); }}
+            >
+              <Sparkles className="h-4 w-4" />
+              <span className="ml-1">{t("trackers.reinforce.button")}</span>
+            </Button>
+          )}
         </div>
       </DetailCard>
+
+      <TrackerBatchDialog
+        open={reinforceOpen}
+        title={t("trackers.reinforce.singleTitle")}
+        description={t("trackers.reinforce.singleDescription")}
+        applyLabel={t("trackers.reinforce.apply")}
+        run={(dryRun) => trackerService.reinforce({ items: [{ worker_id: workerId, hash: torrent.hash }], dry_run: dryRun })}
+        onClose={() => { setReinforceOpen(false); }}
+        onApplied={() => { void loadTrackers(); }}
+      />
 
       <LastTrackerDialog
         change={pendingChange}

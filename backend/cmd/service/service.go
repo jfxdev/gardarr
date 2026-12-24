@@ -21,6 +21,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/infra/database"
 	"github.com/jfxdev/gardarr/internal/mcpserver"
 	"github.com/jfxdev/gardarr/internal/middlewares"
+	trackerRepository "github.com/jfxdev/gardarr/internal/repository/tracker"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/apitokens"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/auth"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/category"
@@ -39,6 +40,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/signup"
 	tagsRoutes "github.com/jfxdev/gardarr/internal/routes/api/v1/tags"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/task_metadata"
+	trackersRoutes "github.com/jfxdev/gardarr/internal/routes/api/v1/trackers"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/users"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/version"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/workers"
@@ -62,6 +64,7 @@ import (
 	tagService "github.com/jfxdev/gardarr/internal/services/tag"
 	metadata "github.com/jfxdev/gardarr/internal/services/task_metadata"
 	"github.com/jfxdev/gardarr/internal/services/torrentmigration"
+	trackerService "github.com/jfxdev/gardarr/internal/services/trackers"
 	transferreport "github.com/jfxdev/gardarr/internal/services/transferreport"
 	websocketSvc "github.com/jfxdev/gardarr/internal/services/websocket"
 	"github.com/jfxdev/gardarr/internal/services/workermanager"
@@ -82,6 +85,7 @@ type routeDependencies struct {
 	workers           *workermanager.Service
 	bandwidthSchedule *bandwidthscheduler.Service
 	cleanup           *cleanupService.Service
+	trackers          *trackerService.Service
 	metadata          *metadata.Service
 	integrations      *integration.Service
 	providerConfig    *integration.ProviderConfigService
@@ -221,6 +225,14 @@ func Run(cmd *cobra.Command, args []string) error {
 	cleanupSvc := cleanupService.NewService(db, workerSvc, categoryService.NewService(db), eventSvc)
 	cleanupSvc.Start(ctx)
 
+	// Trackers — reinforces stalled public torrents when the rule is on.
+	trackerSvc := trackerService.NewService(
+		trackerRepository.NewRepository(db),
+		workerSvc,
+		env.Get("TRACKER_AUTO_INTERVAL").Default("15m").ValueDuration(),
+	)
+	trackerSvc.Start(ctx)
+
 	// Subscribe Discord before report reconciliation: report events are
 	// broadcast live and are not replayed to subscribers created afterwards.
 	discordSvc := discordService.NewService(eventSvc.Subscribe(0), db, cryptoSvc, settingsSvc)
@@ -272,6 +284,7 @@ func Run(cmd *cobra.Command, args []string) error {
 		workers:           workerSvc,
 		bandwidthSchedule: bandwidthSchedulerSvc,
 		cleanup:           cleanupSvc,
+		trackers:          trackerSvc,
 		metadata:          metaSvc,
 		integrations:      integrationSvc,
 		providerConfig:    providerConfigSvc,
@@ -607,6 +620,7 @@ func registerMCPRoute(v1 *gin.RouterGroup, dependencies routeDependencies) bool 
 		Events:     dependencies.events,
 		Metadata:   dependencies.metadata,
 		Migrations: dependencies.migrations,
+		Trackers:   dependencies.trackers,
 	})
 	v1.Any("/mcp", middlewares.SessionMiddleware(dependencies.db), middlewares.RequireAPIToken(), mcpServer.GinHandler())
 	return true
@@ -638,6 +652,7 @@ func setRoutes(dependencies routeDependencies, allowedOrigins []string) error {
 	category.NewModule(v1, dependencies.db).Register()
 	cleanupRoutes.NewModule(v1, dependencies.db, dependencies.cleanup).Register()
 	tagsRoutes.NewModule(v1, dependencies.db, dependencies.workers).Register()
+	trackersRoutes.NewModule(v1, dependencies.db, dependencies.trackers).Register()
 	users.NewModule(v1, dependencies.db).Register()
 	profile.NewModule(v1, dependencies.db).Register()
 	pushRoutes.NewModule(v1, dependencies.db, dependencies.push).Register()

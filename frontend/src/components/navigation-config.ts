@@ -6,6 +6,7 @@ import {
   FolderOpen,
   History,
   Plug,
+  Radio,
   Rss,
   Server,
   Tag,
@@ -39,6 +40,7 @@ export function getManagementNavigation(t: Translate): AppNavigationItem[] {
   return [
     { href: "/categories", icon: FolderOpen, label: t("navigation.categories") },
     { href: "/tags", icon: Tag, label: t("navigation.tags") },
+    { href: "/trackers", icon: Radio, label: t("navigation.trackers", { defaultValue: "Trackers" }) },
     { href: "/rss", icon: Rss, label: t("navigation.rss") },
   ]
 }

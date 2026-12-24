@@ -69,7 +69,8 @@
       "administration": "Administration"
     },
     "tags": "Tags",
-    "rss": "RSS"
+    "rss": "RSS",
+    "trackers": "Trackers"
   },
   "profile": {
     "push": {
@@ -1211,7 +1212,8 @@
       "apply": "Apply",
       "success": "Action applied to {{count}} torrent(s)",
       "partial": "Applied to {{succeeded}} torrent(s), but some workers failed",
-      "error": "Bulk action failed"
+      "error": "Bulk action failed",
+      "reinforce": "Add public trackers"
     },
     "addFile": "Add file",
     "workerErrorWarning": {
@@ -2500,5 +2502,93 @@
     "removePath": "Remove path mapping",
     "testSavedHint": "The test uses the saved URL and token. Save your changes first.",
     "retry": "Retry"
+  },
+  "trackers": {
+    "title": "Trackers",
+    "subtitle": "Reinforce public torrents and watch tracker health across every worker.",
+    "reinforce": {
+      "title": "Reinforce public torrents",
+      "description": "Adds trackers from a public list to public downloads that have stalled. Private torrents are never changed, nor torrents whose worker does not say whether they are private.",
+      "stalledHours": "Stalled for at least (hours)",
+      "preview": "Preview",
+      "dialogTitle": "Reinforce stalled torrents",
+      "dialogDescription": "Public downloads without activity for {{hours}} hours or more.",
+      "apply": "Add trackers",
+      "done": "Trackers added to {{count}} torrents",
+      "singleTitle": "Reinforce with public trackers",
+      "singleDescription": "Adds the trackers of the public list that this torrent lacks.",
+      "button": "Add public trackers",
+      "bulkLabel": "Add public trackers"
+    },
+    "health": {
+      "title": "Tracker health",
+      "description": "Every tracker host in use, across all workers.",
+      "summary": "{{torrents}} torrents scanned. A host that fails for {{days}} days counts as dead.",
+      "refresh": "Scan again",
+      "scanning": "Reading the trackers of every torrent...",
+      "loadError": "Failed to load tracker health",
+      "partial": "Some workers or torrents could not be read, so the numbers may be incomplete.",
+      "empty": "No tracker in use.",
+      "host": "Tracker",
+      "torrents": "Torrents",
+      "working": "Working",
+      "notWorking": "Failing",
+      "message": "Most common message",
+      "since": "Failing since",
+      "status": "Status",
+      "actions": "Actions",
+      "failing": "Failing",
+      "dead": "Dead",
+      "remove": "Remove",
+      "replace": "Replace",
+      "privateCount": "{{count}} private"
+    },
+    "resolve": {
+      "removeTitle": "Remove dead tracker",
+      "replaceTitle": "Replace dead tracker",
+      "replaceWith": "New announce URL",
+      "continue": "Continue",
+      "done": "Dead tracker fixed on {{count}} torrents"
+    },
+    "batch": {
+      "previewing": "Checking what would change...",
+      "previewTitle": "Preview, nothing changed yet",
+      "appliedTitle": "Done",
+      "error": "The request failed",
+      "cancel": "Cancel",
+      "close": "Close",
+      "skippedPrivate": "Private torrents left out",
+      "nothingMatched": "No torrent matches.",
+      "workerErrors": "{{count}} workers could not be read.",
+      "more": "and {{count}} more",
+      "status": {
+        "would_apply": "Would change",
+        "applied": "Changed",
+        "unchanged": "Nothing to add",
+        "skipped": "Skipped",
+        "not_found": "Not found",
+        "failed": "Failed"
+      },
+      "reason": {
+        "private": "private torrent",
+        "privacy_unknown": "privacy unknown",
+        "last_tracker": "it would be the last tracker"
+      }
+    },
+    "settings": {
+      "title": "Tracker settings",
+      "description": "Where the public list comes from and when a tracker counts as dead.",
+      "listUrl": "Public tracker list URL",
+      "listUrlHint": "One tracker per line. Leave empty for ngosang/trackerslist trackers_best. The list is kept for 6 hours.",
+      "auto": "Reinforce stalled torrents automatically",
+      "autoHint": "Public downloads stalled for the hours below get the missing trackers, once a day at most per torrent.",
+      "autoHours": "Stalled for (hours)",
+      "deadDays": "Dead after (days)",
+      "save": "Save",
+      "saved": "Tracker settings saved",
+      "loadError": "Failed to load tracker settings",
+      "saveError": "Failed to save tracker settings",
+      "invalidNumbers": "Hours and days must be whole numbers"
+    }
   }
 }

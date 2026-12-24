@@ -108,6 +108,7 @@ func ToTaskResponse(e *entities.Task) models.TaskResponseModel {
 		Tags:       e.Tags,
 		Metadata:   ToTaskMetadataResponse(e.Metadata),
 		WasCreated: e.WasCreated,
+		Private:    e.Private,
 		Network: models.TaskNetworkResponseModel{
 			Download: models.TaskDownloadResponseModel{
 				Speed:  e.Network.Download.Speed,

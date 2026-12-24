@@ -58,6 +58,11 @@ This document lists all environment variables used by Gardarr backend.
 - **Example**: `CLEANUP_INTERVAL=2m`
 - **Note**: values under `30s` are raised to `30s`. Rules and guards start disabled, so the round does nothing until one is enabled.
 
+### `TRACKER_AUTO_INTERVAL`
+- **Description**: Frequency for the automatic tracker rule, which adds public trackers to public downloads stalled for the configured hours. The rule itself is switched on in the tracker settings and does nothing until then.
+- **Default**: `15m`
+- **Example**: `TRACKER_AUTO_INTERVAL=1h`
+
 ### `GIN_MODE`
 - **Description**: Gin framework mode
 - **Values**: `debug` (development) or `release` (production)

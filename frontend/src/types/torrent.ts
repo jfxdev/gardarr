@@ -5,6 +5,8 @@ export interface Task {
   id: string;
   worker_id?: string;
   worker?: Worker;
+  // Absent when the worker does not report whether the torrent is private
+  private?: boolean;
   name: string;
   hash: string;
   created_at: string;

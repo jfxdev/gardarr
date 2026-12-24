@@ -1026,6 +1026,16 @@ func Register(m *migration.Migrator) {
 				return db.Migrator().DropTable(&models.CleanupDiskGuard{}, &models.CleanupRule{}, &models.CleanupSettings{})
 			},
 		},
+		{
+			Version:     "057_create_tracker_tables",
+			Description: "Cria as configurações de trackers e o registro de hosts de trackers com falha",
+			Up: func(db *gorm.DB) error {
+				return db.AutoMigrate(&models.TrackerSettings{}, &models.TrackerHostFailure{})
+			},
+			Down: func(db *gorm.DB) error {
+				return db.Migrator().DropTable(&models.TrackerHostFailure{}, &models.TrackerSettings{})
+			},
+		},
 	})
 }
 

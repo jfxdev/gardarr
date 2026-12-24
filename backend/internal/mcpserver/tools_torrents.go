@@ -234,6 +234,7 @@ func registerTorrentTools(r *registry) {
 	})
 
 	registerTrackerTools(r)
+	registerTrackerHealthTools(r)
 
 	addTool(r, accessRead, &mcp.Tool{
 		Name:        "list_torrent_peers",
