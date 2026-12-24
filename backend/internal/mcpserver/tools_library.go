@@ -71,7 +71,7 @@ type updateCategoryInput struct {
 type listEventsInput struct {
 	WorkerID string `json:"worker_id,omitempty"`
 	Type     string `json:"type,omitempty" jsonschema:"exact event type, e.g. torrent.completed"`
-	Group    string `json:"group,omitempty" jsonschema:"worker, torrent, schedule or report"`
+	Group    string `json:"group,omitempty" jsonschema:"worker, torrent, schedule, report or cleanup"`
 	Search   string `json:"search,omitempty"`
 	Limit    int    `json:"limit,omitempty" jsonschema:"page size (default 50, max 200)"`
 	Offset   int    `json:"offset,omitempty"`
@@ -301,8 +301,10 @@ func registerEventTools(r *registry) {
 			eventTypes = constants.ScheduleEventTypes
 		case in.Group == "report":
 			eventTypes = constants.ReportEventTypes
+		case in.Group == "cleanup":
+			eventTypes = constants.CleanupEventTypes
 		case in.Group != "":
-			return nil, errors.New("group must be worker, torrent, schedule or report")
+			return nil, errors.New("group must be worker, torrent, schedule, report or cleanup")
 		}
 
 		list, total, err := events.ListEvents(ctx, workerID, eventTypes, in.Search, clamp(in.Limit, 50, 200), max(in.Offset, 0))

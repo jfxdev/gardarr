@@ -178,16 +178,21 @@ func (r *Repository) PatchCategory(ctx context.Context, id string, patch entitie
 
 // DeleteCategory removes a category from the database by ID
 func (r *Repository) DeleteCategory(ctx context.Context, id string) error {
-	result := r.db.DB.WithContext(ctx).Where("id = ?", id).Delete(&models.Category{})
-	if result.Error != nil {
-		return result.Error
-	}
-
-	if result.RowsAffected == 0 {
-		return errors.New("category not found")
-	}
-
-	return nil
+	return r.db.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// The cleanup rule of the category goes with it: it has no meaning
+		// without the category and would otherwise leak into the rule list.
+		if err := tx.Where("category_id = ?", id).Delete(&models.CleanupRule{}).Error; err != nil {
+			return err
+		}
+		result := tx.Where("id = ?", id).Delete(&models.Category{})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return errors.New("category not found")
+		}
+		return nil
+	})
 }
 
 // toCategory converts a models.Category to entities.Category

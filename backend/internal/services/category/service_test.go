@@ -10,7 +10,7 @@ import (
 )
 
 func TestServiceCreateCategory(t *testing.T) {
-	db := database.SetupTestDB(t, &models.Category{})
+	db := database.SetupTestDB(t, &models.Category{}, &models.CleanupRule{})
 	service := NewService(db)
 	ctx := context.Background()
 
@@ -51,7 +51,7 @@ func TestServiceCreateCategory(t *testing.T) {
 }
 
 func TestServiceListCategories(t *testing.T) {
-	db := database.SetupTestDB(t, &models.Category{})
+	db := database.SetupTestDB(t, &models.Category{}, &models.CleanupRule{})
 	service := NewService(db)
 	ctx := context.Background()
 
@@ -90,7 +90,7 @@ func TestServiceListCategories(t *testing.T) {
 }
 
 func TestServiceGetCategoryByID(t *testing.T) {
-	db := database.SetupTestDB(t, &models.Category{})
+	db := database.SetupTestDB(t, &models.Category{}, &models.CleanupRule{})
 	service := NewService(db)
 	ctx := context.Background()
 
@@ -125,7 +125,7 @@ func TestServiceGetCategoryByID(t *testing.T) {
 }
 
 func TestServiceGetCategoryByName(t *testing.T) {
-	db := database.SetupTestDB(t, &models.Category{})
+	db := database.SetupTestDB(t, &models.Category{}, &models.CleanupRule{})
 	service := NewService(db)
 	ctx := context.Background()
 
@@ -160,7 +160,7 @@ func TestServiceGetCategoryByName(t *testing.T) {
 }
 
 func TestServiceUpdateCategory(t *testing.T) {
-	db := database.SetupTestDB(t, &models.Category{})
+	db := database.SetupTestDB(t, &models.Category{}, &models.CleanupRule{})
 	service := NewService(db)
 	ctx := context.Background()
 
@@ -208,7 +208,7 @@ func TestServiceUpdateCategory(t *testing.T) {
 }
 
 func TestServiceDeleteCategory(t *testing.T) {
-	db := database.SetupTestDB(t, &models.Category{})
+	db := database.SetupTestDB(t, &models.Category{}, &models.CleanupRule{})
 	service := NewService(db)
 	ctx := context.Background()
 
@@ -239,7 +239,7 @@ func TestServiceDeleteCategory(t *testing.T) {
 }
 
 func TestServiceIntegrationFullCRUD(t *testing.T) {
-	db := database.SetupTestDB(t, &models.Category{})
+	db := database.SetupTestDB(t, &models.Category{}, &models.CleanupRule{})
 	service := NewService(db)
 	ctx := context.Background()
 

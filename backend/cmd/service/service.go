@@ -24,6 +24,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/apitokens"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/auth"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/category"
+	cleanupRoutes "github.com/jfxdev/gardarr/internal/routes/api/v1/cleanup"
 	discordRoutes "github.com/jfxdev/gardarr/internal/routes/api/v1/discord"
 	eventsRoutes "github.com/jfxdev/gardarr/internal/routes/api/v1/events"
 	"github.com/jfxdev/gardarr/internal/routes/api/v1/health"
@@ -46,6 +47,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/schemas"
 	"github.com/jfxdev/gardarr/internal/services/bandwidthscheduler"
 	categoryService "github.com/jfxdev/gardarr/internal/services/category"
+	cleanupService "github.com/jfxdev/gardarr/internal/services/cleanup"
 	"github.com/jfxdev/gardarr/internal/services/crypto"
 	discordService "github.com/jfxdev/gardarr/internal/services/discord"
 	"github.com/jfxdev/gardarr/internal/services/eventpoller"
@@ -79,6 +81,7 @@ type routeDependencies struct {
 	db                *database.Database
 	workers           *workermanager.Service
 	bandwidthSchedule *bandwidthscheduler.Service
+	cleanup           *cleanupService.Service
 	metadata          *metadata.Service
 	integrations      *integration.Service
 	providerConfig    *integration.ProviderConfigService
@@ -213,6 +216,11 @@ func Run(cmd *cobra.Command, args []string) error {
 	bandwidthSchedulerSvc := bandwidthscheduler.NewService(db, workerSvc, settingsSvc, eventSvc)
 	bandwidthSchedulerSvc.Start(ctx)
 
+	// Cleanup — acts on torrents that reached their share goal and pauses
+	// downloads when a worker's disk runs low. Every rule starts disabled.
+	cleanupSvc := cleanupService.NewService(db, workerSvc, categoryService.NewService(db), eventSvc)
+	cleanupSvc.Start(ctx)
+
 	// Subscribe Discord before report reconciliation: report events are
 	// broadcast live and are not replayed to subscribers created afterwards.
 	discordSvc := discordService.NewService(eventSvc.Subscribe(0), db, cryptoSvc, settingsSvc)
@@ -263,6 +271,7 @@ func Run(cmd *cobra.Command, args []string) error {
 		db:                db,
 		workers:           workerSvc,
 		bandwidthSchedule: bandwidthSchedulerSvc,
+		cleanup:           cleanupSvc,
 		metadata:          metaSvc,
 		integrations:      integrationSvc,
 		providerConfig:    providerConfigSvc,
@@ -592,6 +601,7 @@ func registerMCPRoute(v1 *gin.RouterGroup, dependencies routeDependencies) bool 
 	mcpServer := mcpserver.New(mcpserver.Dependencies{
 		Workers:    dependencies.workers,
 		Scheduler:  dependencies.bandwidthSchedule,
+		Cleanup:    dependencies.cleanup,
 		Tags:       tagService.NewService(dependencies.db, dependencies.workers),
 		Categories: categoryService.NewService(dependencies.db),
 		Events:     dependencies.events,
@@ -626,6 +636,7 @@ func setRoutes(dependencies routeDependencies, allowedOrigins []string) error {
 	auth.NewModule(v1, dependencies.db, dependencies.websocket).Register()
 	workers.NewModule(v1, dependencies.db, dependencies.workers, dependencies.bandwidthSchedule).Register()
 	category.NewModule(v1, dependencies.db).Register()
+	cleanupRoutes.NewModule(v1, dependencies.db, dependencies.cleanup).Register()
 	tagsRoutes.NewModule(v1, dependencies.db, dependencies.workers).Register()
 	users.NewModule(v1, dependencies.db).Register()
 	profile.NewModule(v1, dependencies.db).Register()

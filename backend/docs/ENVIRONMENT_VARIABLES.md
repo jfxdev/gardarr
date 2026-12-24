@@ -52,6 +52,12 @@ This document lists all environment variables used by Gardarr backend.
 - **Example**: `BANDWIDTH_SCHEDULE_INTERVAL=30s`
 - **Note**: schedules use Gardarr's configured timezone. Do not enable qBittorrent's alternative-rate scheduler for the same worker.
 
+### `CLEANUP_INTERVAL`
+- **Description**: Frequency of the cleanup round that applies share goals and the disk guard (see [CLEANUP.md](CLEANUP.md)).
+- **Default**: `5m`
+- **Example**: `CLEANUP_INTERVAL=2m`
+- **Note**: values under `30s` are raised to `30s`. Rules and guards start disabled, so the round does nothing until one is enabled.
+
 ### `GIN_MODE`
 - **Description**: Gin framework mode
 - **Values**: `debug` (development) or `release` (production)

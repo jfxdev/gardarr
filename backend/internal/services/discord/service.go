@@ -466,6 +466,7 @@ func knownEventType(value string) bool {
 	eventTypes = append(eventTypes, constants.WorkerEventTypes...)
 	eventTypes = append(eventTypes, constants.ScheduleEventTypes...)
 	eventTypes = append(eventTypes, constants.ReportEventTypes...)
+	eventTypes = append(eventTypes, constants.CleanupEventTypes...)
 	for _, candidate := range eventTypes {
 		if value == candidate {
 			return true
@@ -592,12 +593,32 @@ func buildPayload(event *entities.Event, language string) payload {
 	if event.NewValue != "" {
 		fields = append(fields, embedField{Name: "Status", Value: truncate(event.NewValue, 1024), Inline: true})
 	}
+	fields = append(fields, cleanupFields(event)...)
 	return payload{Embeds: []embed{{Title: title, Description: description, Color: color, Fields: fields, Timestamp: event.CreatedAt.UTC().Format(time.RFC3339)}}}
+}
+
+// cleanupFields adds the goal a torrent reached, or the free space that made
+// the disk guard act
+func cleanupFields(event *entities.Event) []embedField {
+	var fields []embedField
+	if reason := metadataString(event, "reason"); reason != "" {
+		fields = append(fields, embedField{Name: "Reason", Value: truncate(reason, 1024), Inline: false})
+	}
+	if free, ok := event.Metadata["free_gb"].(float64); ok && strings.HasPrefix(event.Type, "cleanup.disk_") {
+		fields = append(fields, embedField{Name: "Free space", Value: fmt.Sprintf("%.1f GB", free), Inline: true})
+	}
+	return fields
 }
 
 func eventTitle(event *entities.Event, language string) (string, string, int) {
 	if language == "pt-BR" {
 		switch event.Type {
+		case constants.EventTypeCleanupTorrentActioned:
+			return "Gardarr · Meta de compartilhamento atingida", "Um torrent atingiu a meta e recebeu a ação da regra.", 0xFEE75C
+		case constants.EventTypeCleanupDiskPaused:
+			return "Gardarr · Disco quase cheio", "Os downloads de um worker foram pausados por pouco espaço livre.", 0xED4245
+		case constants.EventTypeCleanupDiskResumed:
+			return "Gardarr · Downloads retomados", "O espaço livre voltou e os downloads pausados foram retomados.", 0x57F287
 		case constants.EventTypeTransferReportDaily:
 			if metadataBool(event, "in_progress") {
 				return reportTitle("Gardarr · Relatório diário", event), "Ranking de transferências até agora hoje.", 0x5865F2
@@ -619,6 +640,12 @@ func eventTitle(event *entities.Event, language string) (string, string, int) {
 		}
 	}
 	switch event.Type {
+	case constants.EventTypeCleanupTorrentActioned:
+		return "Gardarr · Share goal reached", "A torrent reached its goal and got the action of its rule.", 0xFEE75C
+	case constants.EventTypeCleanupDiskPaused:
+		return "Gardarr · Disk almost full", "A worker's downloads were paused because free space is low.", 0xED4245
+	case constants.EventTypeCleanupDiskResumed:
+		return "Gardarr · Downloads resumed", "Free space is back and the paused downloads were resumed.", 0x57F287
 	case constants.EventTypeTransferReportDaily:
 		if metadataBool(event, "in_progress") {
 			return reportTitle("Gardarr · Daily transfer report", event), "Top transfer activity so far today.", 0x5865F2

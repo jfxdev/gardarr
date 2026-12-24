@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Activity, RefreshCw, Download, Server, Gauge, BarChart3 } from 'lucide-react';
+import { Activity, RefreshCw, Download, Server, Gauge, BarChart3, Eraser } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { EventList } from '@/components/EventList';
@@ -16,6 +16,7 @@ export default function HistoryPage() {
   const workerEvents = useEventHistory('worker');
   const scheduleEvents = useEventHistory('schedule');
   const reportEvents = useEventHistory('report');
+  const cleanupEvents = useEventHistory('cleanup');
 
   useEffect(() => {
     workerService.listWorkersBasic().then((response) => {
@@ -28,12 +29,13 @@ export default function HistoryPage() {
     });
   }, []);
 
-  const isRefreshing = torrentEvents.isLoading || workerEvents.isLoading || scheduleEvents.isLoading || reportEvents.isLoading;
+  const isRefreshing = torrentEvents.isLoading || workerEvents.isLoading || scheduleEvents.isLoading || reportEvents.isLoading || cleanupEvents.isLoading;
   const refreshAll = () => {
     torrentEvents.refresh();
     workerEvents.refresh();
     scheduleEvents.refresh();
     reportEvents.refresh();
+    void cleanupEvents.refresh();
   };
 
   return (
@@ -62,7 +64,7 @@ export default function HistoryPage() {
       <Card>
         <CardContent className="p-4 sm:p-6">
           <Tabs defaultValue="torrent">
-            <TabsList className="grid w-full grid-cols-4 max-w-2xl">
+            <TabsList className="grid w-full grid-cols-5 max-w-3xl">
               <TabsTrigger value="torrent" className="gap-2">
                 <Download className="h-4 w-4" />
                 {t('history.groups.torrent') || 'Torrent events'}
@@ -79,6 +81,10 @@ export default function HistoryPage() {
                 <BarChart3 className="h-4 w-4" />
                 {t('history.groups.report', 'Reports')}
               </TabsTrigger>
+              <TabsTrigger value="cleanup" className="gap-2">
+                <Eraser className="h-4 w-4" />
+                {t('history.groups.cleanup', 'Cleanup')}
+              </TabsTrigger>
             </TabsList>
 
             <TabsContent value="torrent" className="mt-4">
@@ -94,6 +100,9 @@ export default function HistoryPage() {
             </TabsContent>
             <TabsContent value="report" className="mt-4">
               <EventList group="report" {...reportEvents} />
+            </TabsContent>
+            <TabsContent value="cleanup" className="mt-4">
+              <EventList group="cleanup" {...cleanupEvents} workerNames={workerNames} />
             </TabsContent>
           </Tabs>
         </CardContent>

@@ -21,6 +21,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/schemas"
 	"github.com/jfxdev/gardarr/internal/services/bandwidthscheduler"
 	"github.com/jfxdev/gardarr/internal/services/category"
+	"github.com/jfxdev/gardarr/internal/services/cleanup"
 	"github.com/jfxdev/gardarr/internal/services/crypto"
 	"github.com/jfxdev/gardarr/internal/services/events"
 	"github.com/jfxdev/gardarr/internal/services/settings"
@@ -220,6 +221,7 @@ func newFixtureWithQBittorrent(t *testing.T, qbt *fakeQBittorrent) *fixture {
 		Migrations: migrations,
 		Workers:    workers,
 		Scheduler:  bandwidthscheduler.NewService(db, workers, settingsSvc, eventSvc),
+		Cleanup:    cleanup.NewService(db, workers, category.NewService(db), eventSvc),
 		Tags:       tag.NewService(db, workers),
 		Categories: category.NewService(db),
 		Events:     eventSvc,

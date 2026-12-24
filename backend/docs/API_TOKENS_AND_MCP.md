@@ -95,11 +95,11 @@ The tool list depends on the token: `read` tokens only see read tools, and worke
 
 | Access | Tools |
 |---|---|
-| read | `list_workers`, `get_worker`, `get_worker_stats`, `get_worker_logs`, `list_torrents`, `get_torrent`, `list_torrent_files`, `list_torrent_trackers`, `list_torrent_peers`, `get_metadata`, `search_metadata`, `list_tags`, `list_categories`, `list_worker_tags`, `list_worker_categories`, `list_events`, `get_event`, `list_rss_feeds`, `list_rss_rules`, `list_schedules` |
+| read | `list_workers`, `get_worker`, `get_worker_stats`, `get_worker_logs`, `list_torrents`, `get_torrent`, `list_torrent_files`, `list_torrent_trackers`, `list_torrent_peers`, `get_metadata`, `search_metadata`, `list_tags`, `list_categories`, `list_worker_tags`, `list_worker_categories`, `list_events`, `get_event`, `list_rss_feeds`, `list_rss_rules`, `list_schedules`, `get_cleanup_config`, `simulate_cleanup` |
 | write | `add_torrent`, `torrent_action`, `delete_torrents`, `set_torrent_location`, `rename_torrent`, `add_torrent_trackers`, `edit_torrent_tracker`, `remove_torrent_trackers`, `set_torrent_tags`, `set_torrent_limits`, `set_file_priority`, `set_metadata`, `refresh_metadata`, `update_metadata`, `create_tag`, `update_tag`, `rename_tag`, `merge_tags`, `delete_tag`, `delete_worker_tags`, `create_category`, `update_category`, `delete_category`, `delete_worker_categories`, `apply_category_default_tags`, `add_rss_feed`, `remove_rss_feed`, `refresh_rss_feed`, `set_rss_rule`, `delete_rss_rule`, `create_schedule`, `update_schedule`, `delete_schedule` |
-| write + admin owner | `create_worker`, `update_worker`, `delete_worker`, `set_worker_speed_limits`, `set_worker_active_limits`, `ban_peer` |
+| write + admin owner | `create_worker`, `update_worker`, `delete_worker`, `set_worker_speed_limits`, `set_worker_active_limits`, `ban_peer`, `set_cleanup_rule`, `delete_cleanup_rule`, `set_cleanup_protect_tags`, `set_disk_guard`, `delete_disk_guard` |
 
-The torrent migration tools are described in [Torrent migration](#torrent-migration).
+The torrent migration tools are described in [Torrent migration](#torrent-migration). The cleanup tools (share goals, protection tags, disk guard and the simulation of the next round) are described in [CLEANUP.md](CLEANUP.md); `simulate_cleanup` is annotated `readOnlyHint` like the `list_*`, `get_*` and `search_*` tools.
 
 Notes:
 

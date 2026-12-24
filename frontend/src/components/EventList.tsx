@@ -6,7 +6,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { normalizeTaskStatus } from "@/utils/statusUtils";
 import { formatBytesPerSecond } from "@/utils/bytes";
-import { type EventType, type EventGroup, EVENT_TYPES_BY_GROUP, REPORT_EVENT_TYPES } from "@/constants/eventTypes";
+import { type EventType, type EventGroup, CLEANUP_DISK_EVENT_TYPES, EVENT_TYPES_BY_GROUP, REPORT_EVENT_TYPES } from "@/constants/eventTypes";
 import {
   Select,
   SelectContent,
@@ -38,6 +38,8 @@ import {
   Wifi,
   Server,
   BarChart3,
+  Eraser,
+  HardDrive,
 } from "lucide-react";
 
 export type FilterType = EventType | "all";
@@ -59,6 +61,10 @@ export interface Event {
     download_limit?: number;
     upload_limit?: number;
     error?: string;
+    reason?: string;
+    free_gb?: number;
+    paused_count?: number;
+    resumed_count?: number;
   };
   created_at: string;
 }
@@ -144,6 +150,11 @@ export function EventList({
         return <FolderCheck className="h-5 w-5" />;
       case "media_maid.failed":
         return <AlertTriangle className="h-5 w-5" />;
+      case "cleanup.torrent_actioned":
+        return <Eraser className="h-5 w-5" />;
+      case "cleanup.disk_paused":
+      case "cleanup.disk_resumed":
+        return <HardDrive className="h-5 w-5" />;
     }
   };
 
@@ -170,6 +181,12 @@ export function EventList({
         return "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20";
       case "media_maid.failed":
         return "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20";
+      case "cleanup.torrent_actioned":
+        return "bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/20";
+      case "cleanup.disk_paused":
+        return "bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20";
+      case "cleanup.disk_resumed":
+        return "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20";
     }
   };
 
@@ -189,6 +206,7 @@ export function EventList({
   };
 
   const isWorkerEvent = (type: EventType) => type === "worker.offline" || type === "worker.recovered";
+  const isDiskEvent = (type: EventType) => CLEANUP_DISK_EVENT_TYPES.includes(type);
   const isReportEvent = (type: EventType) => REPORT_EVENT_TYPES.includes(type);
 
   const getWorkerLabel = (event: Event) =>
@@ -229,6 +247,26 @@ export function EventList({
     return <span className="text-xs text-muted-foreground">{t("history.mediaMaid.organized", "Organized")}</span>;
   };
 
+  const renderCleanup = (event: Event) => {
+    if (event.type === "cleanup.torrent_actioned") {
+      const action = event.new_value ?? "";
+      return (
+        <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
+          <span className="font-medium text-foreground">{t(`settings.cleanup.actions.${action}`, action)}</span>
+          {event.metadata?.reason && <span className="truncate max-w-[320px]" title={event.metadata.reason}>{event.metadata.reason}</span>}
+        </div>
+      );
+    }
+    const free = event.metadata?.free_gb;
+    const count = event.metadata?.paused_count ?? event.metadata?.resumed_count;
+    return (
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+        {typeof free === "number" && <span>{t("history.cleanup.freeSpace", "{{value}} GB free", { value: free.toFixed(1) })}</span>}
+        {typeof count === "number" && <span>{t("history.cleanup.torrents", "{{count}} torrents", { count })}</span>}
+      </div>
+    );
+  };
+
   const getEventBadge = (type: EventType) => {
     const typeMap: Record<EventType, string> = {
       "torrent.state_change": t("history.badge.stateChange"),
@@ -242,6 +280,9 @@ export function EventList({
       "report.transfer.weekly": t("history.badge.transferReportWeekly", "Weekly transfer report"),
       "media_maid.organized": t("history.badge.mediaMaidOrganized", "Sent to Media Maid"),
       "media_maid.failed": t("history.badge.mediaMaidFailed", "Media Maid failed"),
+      "cleanup.torrent_actioned": t("history.badge.cleanupTorrentActioned", "Share goal reached"),
+      "cleanup.disk_paused": t("history.badge.cleanupDiskPaused", "Downloads paused (low disk)"),
+      "cleanup.disk_resumed": t("history.badge.cleanupDiskResumed", "Downloads resumed"),
     };
 
     return typeMap[type];
@@ -371,6 +412,8 @@ export function EventList({
                         ? t("history.table.schedule") || "Schedule"
                         : group === "report"
                           ? t("history.table.report") || "Report"
+                        : group === "cleanup"
+                          ? t("history.table.cleanup", "Torrent / Worker")
                         : t("history.table.subject") || "Torrent / Worker"}
                   </th>
                   <th className="text-left font-semibold px-3 py-2 hidden md:table-cell">{t("history.table.change") || "Change"}</th>
@@ -393,7 +436,7 @@ export function EventList({
                       </Popover>
                     </td>
                     <td className="px-3 py-2 max-w-[220px]">
-                      {isWorkerEvent(event.type) ? (
+                      {isWorkerEvent(event.type) || isDiskEvent(event.type) ? (
                         <p className="font-medium text-foreground truncate flex items-center gap-1.5" title={getWorkerLabel(event)}>
                           <Server className="h-3.5 w-3.5 text-muted-foreground/70 shrink-0" />
                           {getWorkerLabel(event)}
@@ -436,7 +479,9 @@ export function EventList({
                             ? renderScheduleApplied(event)
                             : event.type === "media_maid.organized" || event.type === "media_maid.failed"
                               ? renderMediaMaid(event)
-                              : <span className="text-xs text-muted-foreground">—</span>}
+                              : event.type === "cleanup.torrent_actioned" || isDiskEvent(event.type)
+                                ? renderCleanup(event)
+                                : <span className="text-xs text-muted-foreground">—</span>}
                     </td>
                     <td className="px-3 py-2 text-right whitespace-nowrap">
                       <Tooltip>

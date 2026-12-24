@@ -89,6 +89,8 @@ func (m *Module) listEvents(c *gin.Context) {
 		eventTypes = constants.ScheduleEventTypes
 	case group == "report":
 		eventTypes = constants.ReportEventTypes
+	case group == "cleanup":
+		eventTypes = constants.CleanupEventTypes
 	}
 
 	// Get events from service

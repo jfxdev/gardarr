@@ -9,6 +9,7 @@ import { settingsService, type TimezoneInfo, type ImageStorageStatsResponse } fr
 import { formatBytes } from "@/utils/bytes";
 import { toast } from "sonner";
 import { AdminApiTokensCard } from "@/components/apiTokens/AdminApiTokensCard";
+import { CleanupCard } from "@/components/cleanup/CleanupCard";
 
 const TIMEZONES = [
   "America/New_York",
@@ -545,6 +546,9 @@ export default function SettingsPage() {
           {renderImageStorageContent()}
         </CardContent>
       </Card>
+
+      {/* Cleanup: share goals and disk guard */}
+      <CleanupCard />
 
       {/* API Tokens (all users) */}
       <AdminApiTokensCard />
