@@ -58,3 +58,26 @@ describe('CleanupService', () => {
     expect(apiMock.delete).toHaveBeenCalledWith('/cleanup/disk-guards/w1');
   });
 });
+
+describe('CleanupService dead torrent detector', () => {
+  let service: CleanupService;
+
+  beforeEach(() => {
+    service = new CleanupService();
+    vi.clearAllMocks();
+  });
+
+  it('lists the issues of everyone, or of one worker and reason', async () => {
+    vi.mocked(apiMock.get).mockResolvedValue({ data: undefined });
+    await service.listIssues();
+    expect(apiMock.get).toHaveBeenLastCalledWith('/cleanup/issues');
+    await service.listIssues({ workerId: 'w 1', reason: 'stalled' });
+    expect(apiMock.get).toHaveBeenLastCalledWith('/cleanup/issues?worker_id=w+1&reason=stalled');
+  });
+
+  it('sends only the settings that changed', async () => {
+    vi.mocked(apiMock.put).mockResolvedValue({ data: undefined });
+    await service.saveIssueSettings({ enabled: true, stalled_days: 5 });
+    expect(apiMock.put).toHaveBeenCalledWith('/cleanup/issues/settings', { enabled: true, stalled_days: 5 });
+  });
+});

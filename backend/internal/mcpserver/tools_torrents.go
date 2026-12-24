@@ -15,6 +15,7 @@ import (
 	"github.com/jfxdev/gardarr/internal/entities"
 	"github.com/jfxdev/gardarr/internal/mappers"
 	"github.com/jfxdev/gardarr/internal/schemas"
+	"github.com/jfxdev/gardarr/internal/services/cleanup"
 	"github.com/jfxdev/gardarr/internal/services/workermanager"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -34,6 +35,7 @@ type listTorrentsInput struct {
 	Tag        string   `json:"tag,omitempty" jsonschema:"only torrents carrying this tag"`
 	WithoutTag string   `json:"without_tag,omitempty" jsonschema:"only torrents without this exact tag"`
 	Untagged   bool     `json:"untagged,omitempty" jsonschema:"true: only torrents with no tags"`
+	HasIssue   *bool    `json:"has_issue,omitempty" jsonschema:"true: only torrents the dead torrent detector tagged (issue::stalled, issue::unregistered, issue::missing_files, issue::no_sources); false: only torrents without such a tag"`
 	Search     string   `json:"search,omitempty" jsonschema:"case-insensitive substring of the torrent name"`
 	SortBy     string   `json:"sort_by,omitempty" jsonschema:"size, ratio, added_at (default), or last_activity"`
 	SortOrder  string   `json:"sort_order,omitempty" jsonschema:"asc or desc (default)"`
@@ -464,6 +466,9 @@ func filterTorrents(tasks []*entities.Task, in listTorrentsInput) []*entities.Ta
 		if in.Untagged && len(task.Tags) > 0 {
 			continue
 		}
+		if in.HasIssue != nil && hasIssueTag(task.Tags) != *in.HasIssue {
+			continue
+		}
 		if search != "" && !strings.Contains(strings.ToLower(task.Name), search) {
 			continue
 		}
@@ -473,6 +478,10 @@ func filterTorrents(tasks []*entities.Task, in listTorrentsInput) []*entities.Ta
 		filtered = append(filtered, task)
 	}
 	return filtered
+}
+
+func hasIssueTag(tags []string) bool {
+	return slices.ContainsFunc(tags, func(tag string) bool { return strings.HasPrefix(tag, cleanup.IssueTagPrefix) })
 }
 
 func torrentOrder(field, direction string) (func(a, b *entities.Task) int, error) {

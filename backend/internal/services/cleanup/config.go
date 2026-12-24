@@ -32,7 +32,11 @@ func (s *Service) Config(ctx context.Context) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Config{Settings: *settings, Rules: rules, DiskGuards: guards}, nil
+	issues, err := s.GetIssueSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &Config{Settings: *settings, Rules: rules, DiskGuards: guards, Issues: *issues}, nil
 }
 
 // GetSettings returns the shared options, with the defaults when none were saved

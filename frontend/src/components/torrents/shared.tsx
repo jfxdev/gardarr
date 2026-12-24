@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowDown, ArrowUp, Check, Clock3, Download, Image as ImageIcon } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Check, Clock3, Download, Image as ImageIcon } from "lucide-react";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -10,7 +10,7 @@ import { formatBytes, formatBytesPerSecond } from "@/utils/bytes";
 import { truncateText, isTextTruncated } from "@/utils/textUtils";
 import TorrentContextMenu from "./TorrentContextMenu";
 import type { TorrentActionHandlers, TorrentListItem, TorrentSelectionProps } from "./types";
-import { getTorrentDisplayName, getTorrentImageUrl } from "./helpers";
+import { getTorrentDisplayName, getTorrentImageUrl, getTorrentIssueReasons } from "./helpers";
 
 export function TorrentContextMenuWrapper({
   torrent,
@@ -188,13 +188,24 @@ export function TorrentDisplayName({
   truncate?: boolean;
   className?: string;
 }) {
+  const { t } = useTranslation();
   const displayName = getTorrentDisplayName(torrent);
+  const issues = getTorrentIssueReasons(torrent);
 
   return (
     <span
       className={className}
       title={isTextTruncated(displayName) ? `${displayName} (truncado)` : displayName}
     >
+      {issues.length > 0 && (
+        <span
+          className="mr-1 inline-block align-[-2px] text-amber-500"
+          title={issues.map((reason) => t(`settings.cleanup.issues.reasons.${reason}`)).join(", ")}
+          data-testid="torrent-issue-marker"
+        >
+          <AlertTriangle className="size-3.5" aria-label={t("torrents.issueMarker")} />
+        </span>
+      )}
       {truncate ? truncateText(displayName) : displayName}
     </span>
   );

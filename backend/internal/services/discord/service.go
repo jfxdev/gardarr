@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -604,8 +605,29 @@ func cleanupFields(event *entities.Event) []embedField {
 	if reason := metadataString(event, "reason"); reason != "" {
 		fields = append(fields, embedField{Name: "Reason", Value: truncate(reason, 1024), Inline: false})
 	}
+	if event.Type == constants.EventTypeCleanupIssuesDetected {
+		return issueFields(event)
+	}
 	if free, ok := event.Metadata["free_gb"].(float64); ok && strings.HasPrefix(event.Type, "cleanup.disk_") {
 		fields = append(fields, embedField{Name: "Free space", Value: fmt.Sprintf("%.1f GB", free), Inline: true})
+	}
+	return fields
+}
+
+// issueFields lists how many torrents were flagged for each reason
+func issueFields(event *entities.Event) []embedField {
+	counts, ok := event.Metadata["reasons"].(map[string]interface{})
+	if !ok {
+		return nil
+	}
+	reasons := make([]string, 0, len(counts))
+	for reason := range counts {
+		reasons = append(reasons, reason)
+	}
+	slices.Sort(reasons)
+	fields := make([]embedField, 0, len(reasons))
+	for _, reason := range reasons {
+		fields = append(fields, embedField{Name: reason, Value: fmt.Sprint(counts[reason]), Inline: true})
 	}
 	return fields
 }
@@ -619,6 +641,8 @@ func eventTitle(event *entities.Event, language string) (string, string, int) {
 			return "Gardarr · Disco quase cheio", "Os downloads de um worker foram pausados por pouco espaço livre.", 0xED4245
 		case constants.EventTypeCleanupDiskResumed:
 			return "Gardarr · Downloads retomados", "O espaço livre voltou e os downloads pausados foram retomados.", 0x57F287
+		case constants.EventTypeCleanupIssuesDetected:
+			return "Gardarr · Torrents mortos detectados", "Torrents parados, sem tracker, sem arquivos ou sem fontes foram marcados.", 0xFEE75C
 		case constants.EventTypeTransferReportDaily:
 			if metadataBool(event, "in_progress") {
 				return reportTitle("Gardarr · Relatório diário", event), "Ranking de transferências até agora hoje.", 0x5865F2
@@ -646,6 +670,8 @@ func eventTitle(event *entities.Event, language string) (string, string, int) {
 		return "Gardarr · Disk almost full", "A worker's downloads were paused because free space is low.", 0xED4245
 	case constants.EventTypeCleanupDiskResumed:
 		return "Gardarr · Downloads resumed", "Free space is back and the paused downloads were resumed.", 0x57F287
+	case constants.EventTypeCleanupIssuesDetected:
+		return "Gardarr · Dead torrents detected", "Stalled torrents, torrents dropped by their tracker, missing files or without sources were flagged.", 0xFEE75C
 	case constants.EventTypeTransferReportDaily:
 		if metadataBool(event, "in_progress") {
 			return reportTitle("Gardarr · Daily transfer report", event), "Top transfer activity so far today.", 0x5865F2

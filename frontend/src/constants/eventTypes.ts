@@ -17,7 +17,8 @@ export type EventType =
   | 'media_maid.failed'
   | 'cleanup.torrent_actioned'
   | 'cleanup.disk_paused'
-  | 'cleanup.disk_resumed';
+  | 'cleanup.disk_resumed'
+  | 'cleanup.issues_detected';
 
 export const EVENT_TYPES: readonly EventType[] = [
   'torrent.state_change',
@@ -34,6 +35,7 @@ export const EVENT_TYPES: readonly EventType[] = [
   'cleanup.torrent_actioned',
   'cleanup.disk_paused',
   'cleanup.disk_resumed',
+  'cleanup.issues_detected',
 ] as const;
 
 export const EVENT_TYPE_LABELS: Record<EventType, string> = {
@@ -51,6 +53,7 @@ export const EVENT_TYPE_LABELS: Record<EventType, string> = {
   'cleanup.torrent_actioned': 'Share goal reached',
   'cleanup.disk_paused': 'Downloads paused (low disk)',
   'cleanup.disk_resumed': 'Downloads resumed',
+  'cleanup.issues_detected': 'Dead torrents detected',
 };
 
 export const EVENT_TYPE_OPTIONS: readonly { type: EventType; label: string }[] = [
@@ -68,6 +71,7 @@ export const EVENT_TYPE_OPTIONS: readonly { type: EventType; label: string }[] =
   { type: 'cleanup.torrent_actioned', label: 'Share goal reached' },
   { type: 'cleanup.disk_paused', label: 'Downloads paused (low disk)' },
   { type: 'cleanup.disk_resumed', label: 'Downloads resumed' },
+  { type: 'cleanup.issues_detected', label: 'Dead torrents detected' },
 ] as const;
 
 export const EVENT_TYPE_DESCRIPTIONS: Record<EventType, string> = {
@@ -85,6 +89,7 @@ export const EVENT_TYPE_DESCRIPTIONS: Record<EventType, string> = {
   'cleanup.torrent_actioned': 'Triggered when a torrent reaches its share goal and gets the action of its cleanup rule',
   'cleanup.disk_paused': 'Triggered when the disk guard pauses a worker\'s downloads because free space is low',
   'cleanup.disk_resumed': 'Triggered when the disk guard resumes the downloads it paused',
+  'cleanup.issues_detected': 'Triggered when the detector confirms new dead torrents (stalled, unregistered, missing files or without sources) on a worker',
 };
 
 /**
@@ -98,8 +103,9 @@ export const WORKER_EVENT_TYPES: readonly EventType[] = ['worker.offline', 'work
 
 export const SCHEDULE_EVENT_TYPES: readonly EventType[] = ['bandwidth.schedule_applied'];
 export const REPORT_EVENT_TYPES: readonly EventType[] = ['report.transfer.daily', 'report.transfer.weekly'];
-export const CLEANUP_EVENT_TYPES: readonly EventType[] = ['cleanup.torrent_actioned', 'cleanup.disk_paused', 'cleanup.disk_resumed'];
-export const CLEANUP_DISK_EVENT_TYPES: readonly EventType[] = ['cleanup.disk_paused', 'cleanup.disk_resumed'];
+export const CLEANUP_EVENT_TYPES: readonly EventType[] = ['cleanup.torrent_actioned', 'cleanup.disk_paused', 'cleanup.disk_resumed', 'cleanup.issues_detected'];
+/** Cleanup events about a worker as a whole rather than one torrent */
+export const CLEANUP_DISK_EVENT_TYPES: readonly EventType[] = ['cleanup.disk_paused', 'cleanup.disk_resumed', 'cleanup.issues_detected'];
 
 export const TORRENT_EVENT_TYPES: readonly EventType[] = EVENT_TYPES.filter(
   (type) =>

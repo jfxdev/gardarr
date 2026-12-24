@@ -36,7 +36,7 @@ export function CleanupSimulation() {
     setPlan(response.data);
   };
 
-  const nothingToDo = plan?.workers.every((worker) => worker.torrents.length === 0 && (!worker.disk || worker.disk.decision === "none") && !worker.error);
+  const nothingToDo = plan?.workers.every((worker) => worker.torrents.length === 0 && worker.issues.length === 0 && (!worker.disk || worker.disk.decision === "none") && !worker.error);
 
   return (
     <div className="space-y-3">
@@ -58,7 +58,7 @@ export function CleanupSimulation() {
       {plan?.workers.map((worker) => {
         const disk = worker.disk;
         const showDisk = disk !== undefined && disk.decision !== "none";
-        if (worker.torrents.length === 0 && !showDisk && !worker.error) return null;
+        if (worker.torrents.length === 0 && worker.issues.length === 0 && !showDisk && !worker.error) return null;
         return (
           <div key={worker.worker_id} className="space-y-2 rounded-md border p-3">
             <p className="text-sm font-medium">{worker.worker_name}</p>
@@ -71,6 +71,23 @@ export function CleanupSimulation() {
                 {disk.torrents && disk.torrents.length > 0 && <span className="text-muted-foreground"> · {disk.torrents.join(", ")}</span>}
               </div>
             )}
+            {worker.issues.map((step) => (
+              <div key={`${step.hash}:${step.reason}:${step.kind}`} className="flex flex-wrap items-start justify-between gap-2 text-xs">
+                <div className="min-w-0">
+                  <p className="truncate font-medium" title={step.name}>{step.name}</p>
+                  <p className="text-muted-foreground">{t(`settings.cleanup.issues.reasons.${step.reason}`)}</p>
+                  {step.detail && <p className="text-muted-foreground">{step.detail}</p>}
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span>
+                    {step.kind === "action" && step.action
+                      ? t(`settings.cleanup.issues.actions.${step.action}`)
+                      : t(`settings.cleanup.issues.steps.${step.kind}`, { tag: `issue::${step.reason}` })}
+                  </span>
+                  <Badge variant="secondary" className={statusClass(step.status)}>{t(`settings.cleanup.simulation.status.${step.status}`)}</Badge>
+                </div>
+              </div>
+            ))}
             {worker.torrents.map((step) => (
               <div key={step.hash} className="flex flex-wrap items-start justify-between gap-2 text-xs">
                 <div className="min-w-0">

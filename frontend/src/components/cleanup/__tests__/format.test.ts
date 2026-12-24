@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { describeGoals, formatSeedMinutes } from "../format";
+import { describeGoals, formatSeedMinutes, isRemovalAction, issueActionToBulk } from "../format";
+import type { IssueAction } from "@/types/cleanup";
 
 const labels = { ratio: "ratio", seed: "seeded", any: "or", all: "and" };
 
@@ -22,5 +23,22 @@ describe("describeGoals", () => {
   it("skips the goals that are not set", () => {
     expect(describeGoals({ min_ratio: 1.5, condition: "any" }, labels)).toBe("ratio ≥ 1.5");
     expect(describeGoals({ min_seed_minutes: 60, condition: "any" }, labels)).toBe("seeded ≥ 1h");
+  });
+});
+
+describe("issueActionToBulk", () => {
+  it("maps each action to the bulk action that carries it out", () => {
+    expect(issueActionToBulk("recheck")).toEqual({ action: "force_recheck" });
+    expect(issueActionToBulk("reannounce")).toEqual({ action: "force_reannounce" });
+    expect(issueActionToBulk("pause")).toEqual({ action: "stop" });
+    expect(issueActionToBulk("remove")).toEqual({ action: "delete", options: { purge: false } });
+    expect(issueActionToBulk("remove_with_files")).toEqual({ action: "delete", options: { purge: true } });
+    expect(issueActionToBulk("none")).toBeNull();
+  });
+
+  it("flags only removals as needing a second click", () => {
+    expect(["recheck", "reannounce", "pause", "none"].some((action) => isRemovalAction(action as IssueAction))).toBe(false);
+    expect(isRemovalAction("remove")).toBe(true);
+    expect(isRemovalAction("remove_with_files")).toBe(true);
   });
 });

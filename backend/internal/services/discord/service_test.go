@@ -88,6 +88,21 @@ func TestBuildPayloadUsesCurrentReportDescription(t *testing.T) {
 	}
 }
 
+func TestBuildPayloadCountsDetectedIssuesPerReason(t *testing.T) {
+	event := &entities.Event{Type: constants.EventTypeCleanupIssuesDetected, CreatedAt: time.Now(), Metadata: map[string]interface{}{
+		"count": 3, "reasons": map[string]interface{}{"stalled": 2, "missing_files": 1},
+	}}
+	for _, language := range []string{"en-US", "pt-BR"} {
+		embed := buildPayload(event, language).Embeds[0]
+		if !strings.Contains(embed.Title, "Gardarr") || len(embed.Fields) != 2 || embed.Fields[0].Name != "missing_files" || embed.Fields[0].Value != "1" || embed.Fields[1].Name != "stalled" || embed.Fields[1].Value != "2" {
+			t.Fatalf("%s: unexpected embed: %#v", language, embed)
+		}
+	}
+	if fields := issueFields(&entities.Event{Metadata: map[string]interface{}{}}); fields != nil {
+		t.Fatalf("an event without counts has no fields: %#v", fields)
+	}
+}
+
 func TestDeliverSendsMatchingDiscordDestinations(t *testing.T) {
 	service, ctx, cancel := testDiscordService(t)
 	defer cancel()

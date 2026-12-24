@@ -142,7 +142,7 @@ Create up to five weekly rules per worker with separate download and upload limi
 
 ## 🧹 Cleanup
 
-Set a **share goal** (minimum ratio and/or seeding time) per category, or a default one, and choose what happens when a torrent reaches it: pause, remove keeping the files, or remove with the files. A **disk guard** per worker pauses downloads (never uploads) when free space falls under a threshold and resumes them once space is back above a higher one. Everything starts off, private torrents and torrents tagged `keep` are never removed, every action is recorded in the event history and sent to webhooks and Discord, and **Settings → Cleanup** can simulate the next round without running it. Details in [backend/docs/CLEANUP.md](backend/docs/CLEANUP.md).
+Set a **share goal** (minimum ratio and/or seeding time) per category, or a default one, and choose what happens when a torrent reaches it: pause, remove keeping the files, or remove with the files. A **disk guard** per worker pauses downloads (never uploads) when free space falls under a threshold and resumes them once space is back above a higher one. Everything starts off, private torrents and torrents tagged `keep` are never removed, every action is recorded in the event history and sent to webhooks and Discord, and **Settings → Cleanup** can simulate the next round without running it. The same round can also hunt **dead torrents** (stalled, dropped by the tracker, missing files, no sources): it tags them `issue::<reason>`, highlights them on the Torrents page, suggests an action, and only acts on its own through an explicit rule. Details in [backend/docs/CLEANUP.md](backend/docs/CLEANUP.md).
 
 ## 📋 Requirements
 

@@ -489,6 +489,51 @@
           "failed": "Failed",
           "skipped": "Skipped"
         }
+      },
+      "issues": {
+        "title": "Dead torrents",
+        "description": "Finds torrents that are stalled, dropped by their tracker, missing files or without sources. Each one gets an issue:: tag and suggested actions; nothing is removed unless you set a rule for it.",
+        "configure": "Configure",
+        "disabled": "The detector is off. Turn it on in Configure.",
+        "loadError": "Could not load the dead torrents",
+        "none": "No dead torrents right now.",
+        "more_other": "…and {{count}} more",
+        "suggested": "Try:",
+        "confirm": "Confirm: {{action}}",
+        "actionDone": "Done: {{action}}",
+        "ruleRan": "The rule for this reason already ran on it.",
+        "reasons": {
+          "stalled": "Stalled",
+          "unregistered": "Unregistered at the tracker",
+          "missing_files": "File error",
+          "no_sources": "No sources"
+        },
+        "actions": {
+          "none": "Do nothing",
+          "recheck": "Recheck",
+          "reannounce": "Reannounce",
+          "pause": "Pause",
+          "remove": "Remove (keep files)",
+          "remove_with_files": "Remove with files"
+        },
+        "steps": {
+          "tag": "Tag {{tag}}",
+          "untag": "Remove tag {{tag}}"
+        },
+        "dialogTitle": "Dead torrent detector",
+        "dialogDescription": "Runs with the cleanup round. It only tags and suggests, unless you set an action for a reason.",
+        "enabled": "Detector enabled",
+        "autoTag": "Tag torrents with issues",
+        "autoTagHelp": "Adds issue::<reason> and removes it when the issue is gone.",
+        "stalledDays": "Stalled after (days)",
+        "noSourcesDays": "No sources for (days)",
+        "unregisteredHours": "Unregistered for (hours)",
+        "rulesTitle": "Action per reason",
+        "rulesHelp": "Runs once per issue, on its own. Private torrents are never removed and protected tags shield a torrent.",
+        "removeWarning": "A removal rule deletes torrents without asking, once the issue is confirmed.",
+        "invalid": "Days must be between 1 and 365 and hours between 0 and 720.",
+        "saved": "Detector settings saved",
+        "more_one": "…and {{count}} more"
       }
     }
   },
@@ -1228,7 +1273,8 @@
     },
     "pendingCard": {
       "adding": "Adding…"
-    }
+    },
+    "issueMarker": "Has an issue: see Settings → Cleanup"
   },
   "categories": {
     "title": "Categories",
@@ -1948,7 +1994,8 @@
       "mediaMaidFailed": "Media Maid failed",
       "cleanupTorrentActioned": "Share goal reached",
       "cleanupDiskPaused": "Downloads paused (low disk)",
-      "cleanupDiskResumed": "Downloads resumed"
+      "cleanupDiskResumed": "Downloads resumed",
+      "cleanupIssuesDetected": "Dead torrents detected"
     },
     "time": {
       "justNow": "Just now",
@@ -1984,7 +2031,9 @@
     "cleanup": {
       "freeSpace": "{{value}} GB free",
       "torrents_one": "{{count}} torrent",
-      "torrents_other": "{{count}} torrents"
+      "torrents_other": "{{count}} torrents",
+      "issues_one": "{{count}} new issue",
+      "issues_other": "{{count}} new issues"
     }
   },
   "reports": {

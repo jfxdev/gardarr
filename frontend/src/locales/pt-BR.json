@@ -489,6 +489,51 @@
           "failed": "Falhou",
           "skipped": "Ignorado"
         }
+      },
+      "issues": {
+        "title": "Torrents mortos",
+        "description": "Encontra torrents parados, removidos do tracker, com erro de arquivo ou sem fontes. Cada um recebe uma tag issue:: e ações sugeridas; nada é removido sem uma regra sua.",
+        "configure": "Configurar",
+        "disabled": "O detector está desligado. Ligue em Configurar.",
+        "loadError": "Não foi possível carregar os torrents mortos",
+        "none": "Nenhum torrent morto no momento.",
+        "more_other": "…e mais {{count}}",
+        "suggested": "Tente:",
+        "confirm": "Confirmar: {{action}}",
+        "actionDone": "Feito: {{action}}",
+        "ruleRan": "A regra deste motivo já agiu neste torrent.",
+        "reasons": {
+          "stalled": "Parado",
+          "unregistered": "Sem registro no tracker",
+          "missing_files": "Erro de arquivo",
+          "no_sources": "Sem fontes"
+        },
+        "actions": {
+          "none": "Não fazer nada",
+          "recheck": "Verificar de novo",
+          "reannounce": "Reanunciar",
+          "pause": "Pausar",
+          "remove": "Remover (manter arquivos)",
+          "remove_with_files": "Remover com arquivos"
+        },
+        "steps": {
+          "tag": "Marcar {{tag}}",
+          "untag": "Tirar a tag {{tag}}"
+        },
+        "dialogTitle": "Detector de torrents mortos",
+        "dialogDescription": "Roda junto com a rodada de limpeza. Só marca e sugere, a menos que você defina uma ação para um motivo.",
+        "enabled": "Detector ligado",
+        "autoTag": "Marcar torrents com problema",
+        "autoTagHelp": "Adiciona issue::<motivo> e tira quando o problema some.",
+        "stalledDays": "Parado após (dias)",
+        "noSourcesDays": "Sem fontes por (dias)",
+        "unregisteredHours": "Sem registro por (horas)",
+        "rulesTitle": "Ação por motivo",
+        "rulesHelp": "Roda uma vez por problema, sozinha. Torrents privados nunca são removidos e tags protegidas blindam o torrent.",
+        "removeWarning": "Uma regra de remoção apaga torrents sem perguntar, assim que o problema é confirmado.",
+        "invalid": "Os dias devem ficar entre 1 e 365 e as horas entre 0 e 720.",
+        "saved": "Configurações do detector salvas",
+        "more_one": "…e mais {{count}}"
       }
     }
   },
@@ -1254,7 +1299,8 @@
     },
     "pendingCard": {
       "adding": "Adicionando…"
-    }
+    },
+    "issueMarker": "Tem um problema: veja Configurações → Limpeza"
   },
   "categories": {
     "title": "Categorias",
@@ -2004,7 +2050,8 @@
       "mediaMaidFailed": "Falha no Media Maid",
       "cleanupTorrentActioned": "Meta de compartilhamento atingida",
       "cleanupDiskPaused": "Downloads pausados (pouco disco)",
-      "cleanupDiskResumed": "Downloads retomados"
+      "cleanupDiskResumed": "Downloads retomados",
+      "cleanupIssuesDetected": "Torrents mortos detectados"
     },
     "time": {
       "justNow": "Agora mesmo",
@@ -2040,7 +2087,9 @@
     "cleanup": {
       "freeSpace": "{{value}} GB livres",
       "torrents_one": "{{count}} torrent",
-      "torrents_other": "{{count}} torrents"
+      "torrents_other": "{{count}} torrents",
+      "issues_one": "{{count}} problema novo",
+      "issues_other": "{{count}} problemas novos"
     }
   },
   "reports": {

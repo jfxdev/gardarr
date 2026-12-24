@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRightLeft, BarChart3, Bell, CheckCircle, CheckCircle2, Eraser, HardDrive, Plus, PlusCircle, Send, Trash2, Wifi, WifiOff, XCircle, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRightLeft, BarChart3, Bell, CheckCircle, CheckCircle2, Eraser, HardDrive, Plus, PlusCircle, Send, Trash2, Wifi, WifiOff, XCircle, type LucideIcon } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -45,6 +45,7 @@ const EVENT_TYPE_ICONS = new Map<EventType, LucideIcon>([
   ['cleanup.torrent_actioned', Eraser],
   ['cleanup.disk_paused', HardDrive],
   ['cleanup.disk_resumed', HardDrive],
+  ['cleanup.issues_detected', AlertTriangle],
 ])
 
 const EVENT_TYPE_ICON_COLORS = new Map<EventType, string>([
@@ -60,6 +61,7 @@ const EVENT_TYPE_ICON_COLORS = new Map<EventType, string>([
   ['cleanup.torrent_actioned', 'text-orange-600 dark:text-orange-400'],
   ['cleanup.disk_paused', 'text-red-600 dark:text-red-400'],
   ['cleanup.disk_resumed', 'text-emerald-600 dark:text-emerald-400'],
+  ['cleanup.issues_detected', 'text-amber-600 dark:text-amber-400'],
 ])
 
 const EVENT_TYPE_LABEL_MAP = new Map<EventType, string>(Object.entries(EVENT_TYPE_LABELS) as [EventType, string][])

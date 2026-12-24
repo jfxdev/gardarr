@@ -1,5 +1,5 @@
-// Package cleanup exposes the share goals and disk guards, and a simulation of
-// what the next cleanup round would do.
+// Package cleanup exposes the share goals, disk guards and dead torrent
+// detector, and a simulation of what the next cleanup round would do.
 package cleanup
 
 import (
@@ -32,10 +32,12 @@ func (m *Module) Register() {
 
 	m.group.GET("", m.getConfig)
 	m.group.GET("/simulation", m.simulate)
+	m.group.GET("/issues", m.listIssues)
 
 	admin := m.group.Group("")
 	admin.Use(middlewares.RequireAdminRole())
 	admin.PUT("/settings", m.saveSettings)
+	admin.PUT("/issues/settings", m.saveIssueSettings)
 	admin.PUT("/rules/:scope", m.setRule)
 	admin.DELETE("/rules/:scope", m.deleteRule)
 	admin.PUT("/disk-guards/:worker_id", m.setDiskGuard)
@@ -58,6 +60,28 @@ func (m *Module) simulate(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, plan)
+}
+
+func (m *Module) listIssues(c *gin.Context) {
+	list, err := m.service.ListIssues(c.Request.Context(), c.Query("worker_id"), c.Query("reason"))
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, list)
+}
+
+func (m *Module) saveIssueSettings(c *gin.Context) {
+	var body cleanupservice.IssueSettingsPatch
+	if !bind(c, &body) {
+		return
+	}
+	settings, err := m.service.SaveIssueSettings(c.Request.Context(), body)
+	if err != nil {
+		handleError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, settings)
 }
 
 func (m *Module) saveSettings(c *gin.Context) {

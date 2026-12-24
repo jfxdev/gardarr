@@ -46,6 +46,14 @@ func (f fakeWorkers) BulkTaskAction(context.Context, schemas.BulkTaskActionSchem
 	return &entities.BulkTaskActionResult{}, nil
 }
 
+func (f fakeWorkers) ListWorkerTaskTrackers(context.Context, string, string) ([]*entities.TaskTracker, error) {
+	return nil, nil
+}
+
+func (f fakeWorkers) SetWorkerTaskTags(_ context.Context, _, _ string, schema schemas.TaskSetTagsSchema) ([]string, error) {
+	return schema.Tags, nil
+}
+
 func (f fakeWorkers) WorkerFreeSpace(context.Context, string) (int64, error) { return 0, nil }
 
 type noCategories struct{}
@@ -92,7 +100,7 @@ func do(router *gin.Engine, method, path, cookie string, body any) *httptest.Res
 
 func TestRoutesRequireASession(t *testing.T) {
 	router, _, _ := setup(t)
-	for _, route := range [][2]string{{http.MethodGet, "/v1/cleanup"}, {http.MethodGet, "/v1/cleanup/simulation"}, {http.MethodPut, "/v1/cleanup/rules/default"}} {
+	for _, route := range [][2]string{{http.MethodGet, "/v1/cleanup"}, {http.MethodGet, "/v1/cleanup/simulation"}, {http.MethodPut, "/v1/cleanup/rules/default"}, {http.MethodGet, "/v1/cleanup/issues"}, {http.MethodPut, "/v1/cleanup/issues/settings"}} {
 		w := do(router, route[0], route[1], "", gin.H{})
 		assert.Equal(t, http.StatusUnauthorized, w.Code, route[1])
 	}
@@ -108,6 +116,7 @@ func TestChangesNeedAnAdmin(t *testing.T) {
 		body         any
 	}{
 		{http.MethodPut, "/v1/cleanup/settings", gin.H{"protect_tags": []string{"keep"}}},
+		{http.MethodPut, "/v1/cleanup/issues/settings", gin.H{"enabled": true}},
 		{http.MethodPut, "/v1/cleanup/rules/default", rule},
 		{http.MethodDelete, "/v1/cleanup/rules/default", nil},
 		{http.MethodPut, "/v1/cleanup/disk-guards/" + worker.UUID.String(), gin.H{"min_free_gb": 1, "resume_free_gb": 2}},
@@ -196,4 +205,36 @@ func TestErrorsMapToStatuses(t *testing.T) {
 			assert.Equal(t, tc.want, w.Code, w.Body.String())
 		})
 	}
+}
+
+func TestIssueSettingsAndList(t *testing.T) {
+	router, db, _ := setup(t)
+	admin := login(t, db, "admin")
+	user := login(t, db, "user")
+
+	w := do(router, http.MethodGet, "/v1/cleanup/issues", user, nil)
+	require.Equal(t, http.StatusOK, w.Code)
+	var list cleanupservice.IssueList
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &list))
+	assert.False(t, list.Enabled)
+	assert.Empty(t, list.Issues)
+
+	w = do(router, http.MethodPut, "/v1/cleanup/issues/settings", admin, gin.H{"enabled": true, "stalled_days": 5, "stalled_action": "recheck"})
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var settings cleanupservice.IssueSettings
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &settings))
+	assert.True(t, settings.Enabled)
+	assert.Equal(t, 5, settings.StalledDays)
+	assert.Equal(t, "recheck", settings.StalledAction)
+
+	w = do(router, http.MethodGet, "/v1/cleanup", user, nil)
+	require.Equal(t, http.StatusOK, w.Code)
+	var config cleanupservice.Config
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &config))
+	assert.Equal(t, settings, config.Issues)
+
+	assert.Equal(t, http.StatusBadRequest, do(router, http.MethodPut, "/v1/cleanup/issues/settings", admin, gin.H{"stalled_days": 0}).Code)
+	assert.Equal(t, http.StatusBadRequest, do(router, http.MethodPut, "/v1/cleanup/issues/settings", admin, gin.H{"missing_files_action": "explode"}).Code)
+	assert.Equal(t, http.StatusBadRequest, do(router, http.MethodGet, "/v1/cleanup/issues?reason=bogus", user, nil).Code)
+	assert.Equal(t, http.StatusBadRequest, do(router, http.MethodGet, "/v1/cleanup/issues?worker_id=nope", user, nil).Code)
 }
