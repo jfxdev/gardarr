@@ -211,7 +211,7 @@ func (s *Service) workerRound(ctx context.Context, worker *entities.Worker, cfg 
 		plan.Disk = s.diskRound(ctx, worker, guard, remaining, dryRun)
 	}
 	if cfg.issuesActive(worker.UUID) {
-		plan.Issues = s.issuesRound(ctx, worker, remaining, cfg, dryRun)
+		plan.Issues = append(plan.Issues, s.issuesRound(ctx, worker, remaining, cfg, dryRun)...) // never nil: the UI reads its length
 	}
 	return plan
 }

@@ -52,12 +52,12 @@ The same round (`CLEANUP_INTERVAL`, never overlapping itself, one torrent listin
 
 | Reason | Tag | The torrent is... |
 |---|---|---|
-| `stalled` | `issue::stalled` | incomplete, allowed to run (not paused, not queued) and without progress for `stalled_days` (default 3), judged by qBittorrent's last activity (the time it was added when it reports none). A torrent downloading right now is never stalled. |
-| `unregistered` | `issue::unregistered` | idle (stalled) and its tracker list, read live from the worker, shows a tracker answering "unregistered", "not registered", "torrent not found" or similar, with no tracker working, for `unregistered_hours` (default 1; `0` is at once). DHT, PeX and LSD are not trackers. A tracker list that cannot be read keeps the earlier verdict instead of clearing it. |
-| `missing_files` | `issue::missing_files` | in qBittorrent's `missingFiles` or `error` state. Reported at once. |
-| `no_sources` | `issue::no_sources` | incomplete, allowed to run, with no peer and no seed connected and none known to the trackers, for `no_sources_days` (default 2). The days count from the first round that saw it, so the clock starts over when sources come back. |
+| `stalled` | `issue:stalled` | incomplete, allowed to run (not paused, not queued) and without progress for `stalled_days` (default 3), judged by qBittorrent's last activity (the time it was added when it reports none). A torrent downloading right now is never stalled. |
+| `unregistered` | `issue:unregistered` | idle (stalled) and its tracker list, read live from the worker, shows a tracker answering "unregistered", "not registered", "torrent not found" or similar, with no tracker working, for `unregistered_hours` (default 1; `0` is at once). DHT, PeX and LSD are not trackers. A tracker list that cannot be read keeps the earlier verdict instead of clearing it. At most 500 tracker lists are read per worker per round; with more idle torrents than that they are read in turns, and the ones waiting keep their earlier verdict. |
+| `missing_files` | `issue:missing_files` | in qBittorrent's `missingFiles` or `error` state. Reported at once. |
+| `no_sources` | `issue:no_sources` | incomplete, allowed to run, with no peer and no seed connected and none known to the trackers, for `no_sources_days` (default 2). The days count from the first round that saw it, so the clock starts over when sources come back. |
 
-A torrent can have several reasons. With `auto_tag` (default on) a torrent gets `issue::<reason>` once the issue is confirmed and loses it when the issue is gone (or when the detector is turned off). The `issue::` prefix is reserved for this. The tags make the usual filters work: the Torrents page highlights them and filters by them, and `list_torrents` takes `tag` or `has_issue`.
+A torrent can have several reasons. With `auto_tag` (default on) a torrent gets `issue:<reason>` once the issue is confirmed and loses it when the issue is gone (or when the detector is turned off). The `issue:` prefix is reserved for this. The tags use a single colon (a grouped tag) on purpose: a double colon (`issue::x`) would be a scoped tag, which keeps only one value per scope and would drop one reason from a torrent that has two. The tags make the usual filters work: the Torrents page highlights them and filters by them, and `list_torrents` takes `tag` or `has_issue`.
 
 **Suggested actions** come with each issue, best first, and run by hand (the regular bulk actions, or the tracker reinforcement):
 
@@ -121,6 +121,6 @@ All routes are session-only (API tokens cannot reach them; use the MCP tools). R
 | `set_cleanup_protect_tags` | write + admin owner | Replaces the protection tags. |
 | `set_disk_guard`, `delete_disk_guard` | write + admin owner | |
 
-`list_torrents` also takes `has_issue` (and `tag: "issue::stalled"` and so on) to find the tagged torrents, and `torrent_action` takes the same filter, so a suggestion can be run on every torrent with an issue (dry run first).
+`list_torrents` also takes `has_issue` (and `tag: "issue:stalled"` and so on) to find the tagged torrents, and `torrent_action` takes the same filter, so a suggestion can be run on every torrent with an issue (dry run first).
 
 The write tools need an administrator because a rule removes torrents on its own, without a per-action confirmation.

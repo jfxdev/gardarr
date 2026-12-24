@@ -36,7 +36,7 @@ func (s *Service) issuesRound(ctx context.Context, worker *entities.Worker, task
 	var found []observation
 	var failed map[string]bool
 	if settings.Enabled {
-		found, failed = s.detect(ctx, worker, tasks, settings, now)
+		found, failed = s.detect(ctx, worker, tasks, settings, now, dryRun)
 	}
 	rows := buildIssueRows(found, failed, prior, now)
 
@@ -48,7 +48,13 @@ func (s *Service) issuesRound(ctx context.Context, worker *entities.Worker, task
 	}
 
 	var steps []IssueStep
-	steps = append(steps, s.tagSteps(ctx, worker, byHash, rows, settings.AutoTag, dryRun)...)
+	tagged, stuck := s.tagSteps(ctx, worker, byHash, rows, settings.AutoTag, dryRun)
+	steps = append(steps, tagged...)
+	if !settings.Enabled {
+		// rows is empty here. A tag that could not be taken off keeps the
+		// worker in the rounds, as a row that is no issue, until it is gone.
+		rows = stuck
+	}
 	steps = append(steps, s.actionSteps(ctx, worker, byHash, rows, settings, cfg.protect, now, dryRun)...)
 
 	if dryRun {
@@ -114,8 +120,10 @@ func isIssueTag(tag string) bool {
 }
 
 // tagSteps puts the issue tag on the torrents that have the issue, and takes
-// it off the ones that no longer do (or all of them when tagging is off)
-func (s *Service) tagSteps(ctx context.Context, worker *entities.Worker, byHash map[string]*entities.Task, rows []models.TorrentIssue, autoTag, dryRun bool) []IssueStep {
+// it off the ones that no longer do (or all of them when tagging is off). The
+// second result lists tags that could not be taken off, as rows that are no
+// issue, so the removal is tried again next round.
+func (s *Service) tagSteps(ctx context.Context, worker *entities.Worker, byHash map[string]*entities.Task, rows []models.TorrentIssue, autoTag, dryRun bool) ([]IssueStep, []models.TorrentIssue) {
 	wanted := map[string][]string{} // lower-cased hash -> tags
 	if autoTag {
 		for _, row := range rows {
@@ -126,9 +134,8 @@ func (s *Service) tagSteps(ctx context.Context, worker *entities.Worker, byHash 
 		}
 	}
 
-	var steps []IssueStep
 	addByTag := map[string][]*entities.Task{}
-	var untag []*entities.Task
+	removeByTag := map[string][]*entities.Task{}
 	for hash, task := range byHash {
 		want := wanted[hash]
 		for _, tag := range want {
@@ -136,66 +143,64 @@ func (s *Service) tagSteps(ctx context.Context, worker *entities.Worker, byHash 
 				addByTag[tag] = append(addByTag[tag], task)
 			}
 		}
-		if slices.ContainsFunc(task.Tags, func(tag string) bool { return isIssueTag(tag) && !slices.Contains(want, tag) }) {
-			untag = append(untag, task)
+		for _, tag := range task.Tags {
+			if isIssueTag(tag) && !slices.Contains(want, tag) {
+				removeByTag[tag] = append(removeByTag[tag], task)
+			}
 		}
 	}
 
+	var steps []IssueStep
+	var stuck []models.TorrentIssue
+	now := s.now().UTC()
 	for _, reason := range Reasons {
 		tag := IssueTag(reason)
-		tasks := addByTag[tag]
-		slices.SortFunc(tasks, compareTasksByName)
-		status, detail := StatusWouldApply, ""
-		if !dryRun {
-			hashes := make([]string, len(tasks))
-			for i, task := range tasks {
-				hashes[i] = task.Hash
+		for _, kind := range []string{StepTag, StepUntag} {
+			tasks := addByTag[tag]
+			if kind == StepUntag {
+				tasks = removeByTag[tag]
 			}
-			if err := s.addTag(ctx, worker.UUID, tag, hashes); err != nil {
-				status, detail = StatusFailed, err.Error()
-				logger.Error("cleanup: tagging torrents failed", "worker_id", worker.UUID.String(), "tag", tag, "error", err.Error())
-			} else {
-				status = StatusApplied
+			slices.SortFunc(tasks, compareTasksByName)
+			var failed map[string]string
+			if !dryRun {
+				hashes := make([]string, len(tasks))
+				for i, task := range tasks {
+					hashes[i] = task.Hash
+				}
+				if kind == StepTag {
+					failed = s.addTag(ctx, worker.UUID, tag, hashes)
+				} else {
+					failed = s.removeTag(ctx, worker.UUID, tag, hashes)
+				}
 			}
-		}
-		for _, task := range tasks {
-			steps = append(steps, IssueStep{Hash: task.Hash, Name: task.Name, Category: task.Category, Reason: reason, Kind: StepTag, Status: status, Detail: detail})
-		}
-	}
-
-	slices.SortFunc(untag, compareTasksByName)
-	for _, task := range untag {
-		remaining := slices.DeleteFunc(slices.Clone(task.Tags), func(tag string) bool {
-			return isIssueTag(tag) && !slices.Contains(wanted[strings.ToLower(task.Hash)], tag)
-		})
-		status, detail := StatusWouldApply, ""
-		if !dryRun {
-			if _, err := s.workers.SetWorkerTaskTags(ctx, worker.UUID.String(), task.Hash, schemas.TaskSetTagsSchema{Tags: remaining}); err != nil {
-				status, detail = StatusFailed, err.Error()
-				logger.Error("cleanup: removing an issue tag failed", "worker_id", worker.UUID.String(), "hash", task.Hash, "error", err.Error())
-			} else {
-				status = StatusApplied
-			}
-		}
-		for _, tag := range task.Tags {
-			if isIssueTag(tag) && !slices.Contains(wanted[strings.ToLower(task.Hash)], tag) {
-				steps = append(steps, IssueStep{Hash: task.Hash, Name: task.Name, Category: task.Category, Reason: strings.TrimPrefix(tag, IssueTagPrefix), Kind: StepUntag, Status: status, Detail: detail})
+			for _, task := range tasks {
+				status, detail := StatusWouldApply, ""
+				if !dryRun {
+					status = StatusApplied
+					if reasonFailed, bad := failed[task.Hash]; bad {
+						status, detail = StatusFailed, reasonFailed
+						if kind == StepUntag {
+							stuck = append(stuck, models.TorrentIssue{Hash: task.Hash, Reason: reason, Name: task.Name, Category: task.Category, Since: now})
+						}
+					}
+				}
+				steps = append(steps, IssueStep{Hash: task.Hash, Name: task.Name, Category: task.Category, Reason: reason, Kind: kind, Status: status, Detail: detail})
 			}
 		}
 	}
-	return steps
+	return steps, stuck
 }
 
 func compareTasksByName(a, b *entities.Task) int {
 	return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 }
 
-// addTag adds a tag to torrents in chunks, one bulk call per chunk
-func (s *Service) addTag(ctx context.Context, workerID uuid.UUID, tag string, hashes []string) error {
-	for start := 0; start < len(hashes); start += bulkChunk {
-		end := min(start+bulkChunk, len(hashes))
+// addTag adds a tag to torrents in chunks, one bulk call per chunk. The result
+// maps the hashes it could not tag to why.
+func (s *Service) addTag(ctx context.Context, workerID uuid.UUID, tag string, hashes []string) map[string]string {
+	return runChunks(hashes, func(chunk []string) error {
 		schema := schemas.BulkTaskActionSchema{Action: "add_tags", Tags: []string{tag}}
-		for _, hash := range hashes[start:end] {
+		for _, hash := range chunk {
 			schema.Items = append(schema.Items, schemas.BulkTaskItemSchema{WorkerID: workerID.String(), Hash: hash})
 		}
 		result, err := s.workers.BulkTaskAction(ctx, schema)
@@ -205,8 +210,35 @@ func (s *Service) addTag(ctx context.Context, workerID uuid.UUID, tag string, ha
 		if reason, failed := result.Failed[workerID.String()]; failed {
 			return errors.New(reason)
 		}
+		return nil
+	}, "cleanup: tagging torrents failed", workerID, tag)
+}
+
+// removeTag takes one tag off torrents in chunks and leaves their other tags
+// alone. The result maps the hashes it could not untag to why.
+func (s *Service) removeTag(ctx context.Context, workerID uuid.UUID, tag string, hashes []string) map[string]string {
+	return runChunks(hashes, func(chunk []string) error {
+		return s.workers.RemoveWorkerTaskTags(ctx, workerID.String(), strings.Join(chunk, "|"), []string{tag})
+	}, "cleanup: removing an issue tag failed", workerID, tag)
+}
+
+// runChunks runs op on hashes bulkChunk at a time and reports the hashes of the
+// chunks that failed, so one bad chunk does not mark the others as failed
+func runChunks(hashes []string, op func(chunk []string) error, logMsg string, workerID uuid.UUID, what string) map[string]string {
+	var failed map[string]string
+	for start := 0; start < len(hashes); start += bulkChunk {
+		chunk := hashes[start:min(start+bulkChunk, len(hashes))]
+		if err := op(chunk); err != nil {
+			logger.Error(logMsg, "worker_id", workerID.String(), "what", what, "error", err.Error())
+			if failed == nil {
+				failed = map[string]string{}
+			}
+			for _, hash := range chunk {
+				failed[hash] = err.Error()
+			}
+		}
 	}
-	return nil
+	return failed
 }
 
 // issueActionOrder runs the gentle actions first, so a torrent about to be
@@ -262,9 +294,9 @@ func (s *Service) actionSteps(ctx context.Context, worker *entities.Worker, byHa
 				hashes = append(hashes, item.step.Hash)
 			}
 		}
-		var err error
+		var failed map[string]string
 		if !dryRun {
-			err = s.runIssueAction(ctx, worker.UUID, action, hashes)
+			failed = s.runIssueAction(ctx, worker.UUID, action, hashes)
 		}
 		for _, item := range items {
 			step := item.step
@@ -273,9 +305,8 @@ func (s *Service) actionSteps(ctx context.Context, worker *entities.Worker, byHa
 			case removed[hash]:
 				step.Status, step.Detail = StatusSkipped, "the torrent is removed by another rule"
 			case dryRun:
-			case err != nil:
-				step.Status, step.Detail = StatusFailed, err.Error()
-				logger.Error("cleanup: issue action failed", "worker_id", worker.UUID.String(), "hash", step.Hash, "action", action, "error", err.Error())
+			case failed[step.Hash] != "":
+				step.Status, step.Detail = StatusFailed, failed[step.Hash]
 			default:
 				step.Status = StatusApplied
 				rows[item.row].ActionedAt = &now
@@ -290,7 +321,10 @@ func (s *Service) actionSteps(ctx context.Context, worker *entities.Worker, byHa
 	return steps
 }
 
-func (s *Service) runIssueAction(ctx context.Context, workerID uuid.UUID, action string, hashes []string) error {
+// runIssueAction runs an action on torrents in chunks. The result maps the
+// hashes of the chunks that failed to why, so the ones that worked are not
+// reported as failed (and run again) because a later chunk failed.
+func (s *Service) runIssueAction(ctx context.Context, workerID uuid.UUID, action string, hashes []string) map[string]string {
 	var bulkAction string
 	switch action {
 	case ActionRecheck:
@@ -300,13 +334,9 @@ func (s *Service) runIssueAction(ctx context.Context, workerID uuid.UUID, action
 	default:
 		bulkAction = bulkActionFor(action)
 	}
-	for start := 0; start < len(hashes); start += bulkChunk {
-		end := min(start+bulkChunk, len(hashes))
-		if err := s.bulk(ctx, workerID, bulkAction, action == ActionRemoveWithFiles, hashes[start:end]); err != nil {
-			return err
-		}
-	}
-	return nil
+	return runChunks(hashes, func(chunk []string) error {
+		return s.bulk(ctx, workerID, bulkAction, action == ActionRemoveWithFiles, chunk)
+	}, "cleanup: issue action failed", workerID, action)
 }
 
 func (s *Service) recordIssueAction(ctx context.Context, worker *entities.Worker, task *entities.Task, step IssueStep, row models.TorrentIssue) {

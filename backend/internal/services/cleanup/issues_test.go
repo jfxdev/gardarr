@@ -2,11 +2,14 @@ package cleanup
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jfxdev/gardarr/internal/constants"
 	"github.com/jfxdev/gardarr/internal/entities"
 	"github.com/jfxdev/gardarr/internal/models"
@@ -126,7 +129,7 @@ func TestMissingFilesAreReportedAtOnce(t *testing.T) {
 	issues := h.issues(t, ReasonMissingFiles)
 	require.Len(t, issues, 2)
 	require.Equal(t, "missing_files", issues[0].Reason)
-	require.Equal(t, "issue::missing_files", issues[0].Tag)
+	require.Equal(t, "issue:missing_files", issues[0].Tag)
 	require.Equal(t, []string{"add_tags:a,b"}, h.workers.actions())
 }
 
@@ -229,13 +232,13 @@ func TestIssueTagIsRemovedWhenTheIssueIsGone(t *testing.T) {
 	require.Len(t, h.issues(t, ""), 1)
 
 	// qBittorrent now reports the tag, and the user fixed the files
-	task.Tags = []string{"movies", "issue::missing_files"}
+	task.Tags = []string{"movies", "issue:missing_files"}
 	task.State = "UPLOADING"
 	task.Progress = 100
 	plan := h.run(t)
 
 	require.Empty(t, h.issues(t, ""))
-	require.Equal(t, []string{"movies"}, h.workers.tagSets["a"])
+	require.Equal(t, []string{"issue:missing_files"}, h.workers.removedTags["a"], "only the issue tag goes")
 	require.Equal(t, StepUntag, plan.Workers[0].Issues[0].Kind)
 	require.Equal(t, ReasonMissingFiles, plan.Workers[0].Issues[0].Reason)
 	require.Equal(t, []string{"add_tags:a"}, h.workers.actions(), "no second tagging")
@@ -246,7 +249,7 @@ func TestAlreadyTaggedTorrentsAreNotTaggedAgain(t *testing.T) {
 	h.enableIssues(t, IssueSettingsPatch{})
 	h.workers.tasks[h.worker.UUID] = []*entities.Task{func() *entities.Task {
 		task := deadTorrent("a", "MISSING_FILES")
-		task.Tags = []string{"issue::missing_files"}
+		task.Tags = []string{"issue:missing_files"}
 		return task
 	}()}
 
@@ -274,13 +277,13 @@ func TestDisablingTheDetectorClearsTagsAndIssues(t *testing.T) {
 	task := deadTorrent("a", "MISSING_FILES")
 	h.workers.tasks[h.worker.UUID] = []*entities.Task{task}
 	h.run(t)
-	task.Tags = []string{"issue::missing_files"}
+	task.Tags = []string{"issue:missing_files"}
 
 	h.enableIssues(t, IssueSettingsPatch{Enabled: ptr(false)})
 	h.run(t)
 
 	require.Empty(t, h.issues(t, ""))
-	require.Equal(t, []string{}, h.workers.tagSets["a"])
+	require.Equal(t, []string{"issue:missing_files"}, h.workers.removedTags["a"])
 }
 
 func TestSimulationChangesNothing(t *testing.T) {
@@ -293,7 +296,7 @@ func TestSimulationChangesNothing(t *testing.T) {
 
 	require.True(t, plan.DryRun)
 	require.Empty(t, h.workers.actions())
-	require.Empty(t, h.workers.tagSets)
+	require.Empty(t, h.workers.removedTags)
 	require.Empty(t, h.events.types())
 	var kinds []string
 	for _, step := range plan.Workers[0].Issues {
@@ -530,4 +533,140 @@ func TestDetectLocalIgnoresIdleStates(t *testing.T) {
 		task.CreatedAt = issueNow.Add(-90 * 24 * time.Hour)
 		require.Empty(t, detectLocal(task, settings, issueNow), strings.ToLower(state))
 	}
+}
+
+func TestPlanIssuesAreNeverNull(t *testing.T) {
+	h := newHarness(t)
+	h.enableIssues(t, IssueSettingsPatch{})
+	healthy := stalledTorrent("a", time.Hour)
+	h.workers.tasks[h.worker.UUID] = []*entities.Task{healthy}
+
+	plan := h.run(t)
+
+	raw, err := json.Marshal(plan.Workers[0])
+	require.NoError(t, err)
+	require.Contains(t, string(raw), `"issues":[]`, "the UI reads the length of the list")
+}
+
+func TestOneIssueTagComesOffWithoutRewritingTheOthers(t *testing.T) {
+	h := newHarness(t)
+	h.enableIssues(t, IssueSettingsPatch{})
+	task := deadTorrent("a", "MISSING_FILES")
+	task.Tags = []string{"movies", "issue:stalled", "issue:missing_files", "added-by-user"}
+	h.workers.tasks[h.worker.UUID] = []*entities.Task{task}
+
+	h.run(t)
+
+	require.Equal(t, []string{"issue:stalled"}, h.workers.removedTags["a"], "only the tag of the reason that is gone")
+}
+
+func TestTwoReasonsKeepTwoTags(t *testing.T) {
+	h := newHarness(t)
+	h.enableIssues(t, IssueSettingsPatch{StalledDays: ptr(1), NoSourcesDays: ptr(1)})
+	task := stalledTorrent("a", 2*24*time.Hour)
+	task.Pairs = entities.TaskPairs{}
+	h.workers.tasks[h.worker.UUID] = []*entities.Task{task}
+
+	h.run(t)
+	h.svc.now = func() time.Time { return issueNow.Add(25 * time.Hour) }
+	h.run(t)
+
+	require.Len(t, h.issues(t, ""), 2, "stalled and without sources")
+	require.Empty(t, h.workers.removedTags, "the second reason does not push the first one out")
+	for _, reason := range Reasons {
+		require.NotContains(t, IssueTag(reason), "::", "a scoped tag would drop all but one reason")
+	}
+}
+
+func TestTagThatCannotComeOffIsRetriedAfterTheDetectorIsOff(t *testing.T) {
+	h := newHarness(t)
+	h.enableIssues(t, IssueSettingsPatch{})
+	task := deadTorrent("a", "MISSING_FILES")
+	h.workers.tasks[h.worker.UUID] = []*entities.Task{task}
+	h.run(t)
+	task.Tags = []string{"issue:missing_files"}
+
+	h.enableIssues(t, IssueSettingsPatch{Enabled: ptr(false)})
+	h.workers.removeErr = errors.New("worker offline")
+	plan := h.run(t)
+	require.Equal(t, StatusFailed, plan.Workers[0].Issues[0].Status)
+	require.Equal(t, StepUntag, plan.Workers[0].Issues[0].Kind)
+	require.Empty(t, h.issues(t, ""), "the leftover row is no issue")
+
+	h.workers.removeErr = nil
+	plan = h.run(t)
+	require.Equal(t, StatusApplied, plan.Workers[0].Issues[0].Status)
+	require.Equal(t, []string{"issue:missing_files"}, h.workers.removedTags["a"])
+
+	task.Tags = nil
+	h.workers.removedTags = nil
+	h.run(t)
+	require.Empty(t, h.workers.removedTags, "nothing left to retry")
+}
+
+func TestChunkThatWorkedIsNotReportedAsFailed(t *testing.T) {
+	h := newHarness(t)
+	h.enableIssues(t, IssueSettingsPatch{MissingFilesAction: ptr(ActionRecheck), AutoTag: ptr(false)})
+	var tasks []*entities.Task
+	for i := 0; i <= bulkChunk; i++ {
+		tasks = append(tasks, deadTorrent(fmt.Sprintf("h%04d", i), "MISSING_FILES"))
+	}
+	h.workers.tasks[h.worker.UUID] = tasks
+	h.workers.failBulkCall = 2
+
+	plan := h.run(t)
+
+	failed := 0
+	for _, step := range plan.Workers[0].Issues {
+		if step.Status == StatusFailed {
+			failed++
+			require.Contains(t, step.Detail, "bulk call refused")
+		}
+	}
+	require.Equal(t, 1, failed, "only the chunk that failed")
+	actioned := 0
+	for _, issue := range h.issues(t, "") {
+		if issue.ActionedAt != nil {
+			actioned++
+		}
+	}
+	require.Equal(t, bulkChunk, actioned, "the first chunk is done for good")
+
+	h.workers.failBulkCall = 0
+	h.workers.calls = nil
+	h.run(t)
+	require.Len(t, h.workers.calls, 1)
+	require.Len(t, h.workers.calls[0].Hashes, 1, "only the failed torrent runs again")
+}
+
+func TestTrackerLookupsTakeTurnsWhenThereAreTooMany(t *testing.T) {
+	h := newHarness(t)
+	h.enableIssues(t, IssueSettingsPatch{AutoTag: ptr(false)})
+	var tasks []*entities.Task
+	for i := 0; i <= maxTrackerLookups; i++ {
+		hash := fmt.Sprintf("h%04d", i)
+		task := deadTorrent(hash, "STALLED_DOWNLOAD")
+		task.Pairs.Seeders = 1
+		tasks = append(tasks, task)
+		h.workers.trackers = map[string][]*entities.TaskTracker{}
+	}
+	h.workers.tasks[h.worker.UUID] = tasks
+	last := fmt.Sprintf("h%04d", maxTrackerLookups)
+
+	h.run(t)
+	require.Zero(t, h.workers.trackerReads[last], "the first window leaves the last one out")
+
+	h.run(t)
+	require.Equal(t, 1, h.workers.trackerReads[last], "it gets its turn in the next round")
+}
+
+func TestSimulationDoesNotMoveTheLookupWindow(t *testing.T) {
+	s := &Service{}
+	worker := uuid.New()
+
+	require.Equal(t, 0, s.trackerWindowStart(worker, 700, true))
+	require.Equal(t, 0, s.trackerWindowStart(worker, 700, true))
+	require.Equal(t, 0, s.trackerWindowStart(worker, 700, false))
+	require.Equal(t, maxTrackerLookups, s.trackerWindowStart(worker, 700, false))
+	require.Equal(t, 300, s.trackerWindowStart(worker, 700, false), "it wraps around")
 }

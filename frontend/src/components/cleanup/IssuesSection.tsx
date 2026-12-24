@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cleanupService } from "@/services/cleanup";
@@ -28,6 +28,7 @@ export function IssuesSection({ settings, onSettingsChanged }: Readonly<IssuesSe
   const [dialogOpen, setDialogOpen] = useState(false);
   const [armed, setArmed] = useState<string | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     const response = await cleanupService.listIssues();
@@ -41,6 +42,12 @@ export function IssuesSection({ settings, onSettingsChanged }: Readonly<IssuesSe
   useEffect(() => {
     void load();
   }, [load, settings.enabled]);
+
+  const refresh = async () => {
+    setRefreshing(true);
+    await load();
+    setRefreshing(false);
+  };
 
   const reinforce = async (issue: TorrentIssue) => {
     const response = await trackerService.reinforce({ items: [{ worker_id: issue.worker_id, hash: issue.hash }] });
@@ -95,12 +102,28 @@ export function IssuesSection({ settings, onSettingsChanged }: Readonly<IssuesSe
           </div>
           <p className="text-sm text-muted-foreground">{t("settings.cleanup.issues.description")}</p>
         </div>
-        <Button type="button" variant="outline" size="sm" onClick={() => { setDialogOpen(true); }}>
-          {t("settings.cleanup.issues.configure")}
-        </Button>
+        <div className="flex items-center gap-2">
+          {settings.enabled && (
+            <Button type="button" variant="ghost" size="sm" disabled={refreshing} aria-label={t("settings.cleanup.issues.refresh")} title={t("settings.cleanup.issues.refresh")} onClick={() => { void refresh(); }}>
+              <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+            </Button>
+          )}
+          <Button type="button" variant="outline" size="sm" onClick={() => { setDialogOpen(true); }}>
+            {t("settings.cleanup.issues.configure")}
+          </Button>
+        </div>
       </div>
 
       {!settings.enabled && <p className="rounded-md border border-dashed p-3 text-center text-sm text-muted-foreground">{t("settings.cleanup.issues.disabled")}</p>}
+
+      {settings.enabled && !list && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+          <span>{t("settings.cleanup.issues.loadError")}</span>
+          <Button type="button" variant="outline" size="sm" disabled={refreshing} onClick={() => { void refresh(); }}>
+            {t("settings.cleanup.issues.retry")}
+          </Button>
+        </div>
+      )}
 
       {settings.enabled && list && (
         <>

@@ -26,6 +26,7 @@ type TaskService interface {
 	SetTaskUploadLimit(context.Context, string, schemas.TaskSetUploadLimitSchema) error
 	SetTaskTags(context.Context, string, schemas.TaskSetTagsSchema) ([]string, error)
 	AddTaskTags(context.Context, string, []string) error
+	RemoveTaskTags(context.Context, string, []string) error
 	SetTaskCategory(context.Context, string, schemas.TaskSetCategorySchema) error
 	ListTaskFiles(context.Context, string) ([]*entities.TaskFile, error)
 	SetTaskQueuePriority(context.Context, string, schemas.TaskSetQueuePrioritySchema) error
@@ -65,6 +66,7 @@ type TaskRepositoryInterface interface {
 	Delete(id string, deleteFiles bool) error
 	SetTags(hash string, tags []string) ([]string, error)
 	AddTags(hash string, tags []string) error
+	RemoveTags(hash string, tags []string) error
 	SetCategory(hash string, category string) error
 	SetShareLimit(hash string, limits entities.TaskShareLimit) error
 	SetLocation(hash string, schema schemas.TaskSetLocationSchema) error

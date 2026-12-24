@@ -50,8 +50,8 @@ func (f fakeWorkers) ListWorkerTaskTrackers(context.Context, string, string) ([]
 	return nil, nil
 }
 
-func (f fakeWorkers) SetWorkerTaskTags(_ context.Context, _, _ string, schema schemas.TaskSetTagsSchema) ([]string, error) {
-	return schema.Tags, nil
+func (f fakeWorkers) RemoveWorkerTaskTags(context.Context, string, string, []string) error {
+	return nil
 }
 
 func (f fakeWorkers) WorkerFreeSpace(context.Context, string) (int64, error) { return 0, nil }

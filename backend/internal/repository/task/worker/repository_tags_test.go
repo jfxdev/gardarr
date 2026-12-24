@@ -321,3 +321,28 @@ func TestMagnetDisplayNameIsDecoded(t *testing.T) {
 		t.Errorf("toTask MagnetLink.DisplayName = %q, want %q", got, want)
 	}
 }
+
+func TestRepositoryRemoveTagsLeavesTheOthers(t *testing.T) {
+	server := &fakeTagServer{tags: "linux, issue:stalled, issue:no_sources"}
+	repo := New(server.client(t))
+
+	if err := repo.RemoveTags(tagsTestHash, []string{"issue:stalled", "issue:no_sources"}); err != nil {
+		t.Fatal(err)
+	}
+	if want := "linux"; server.tags != want {
+		t.Errorf("tags = %q, want %q", server.tags, want)
+	}
+	if want := [][]string{{"issue:stalled,issue:no_sources"}}; !reflect.DeepEqual(server.tagFields, want) {
+		t.Errorf("tag fields = %#v, want %#v", server.tagFields, want)
+	}
+
+	if err := repo.RemoveTags(tagsTestHash, nil); err != nil {
+		t.Errorf("no tags: %v", err)
+	}
+	if len(server.tagFields) != 1 {
+		t.Errorf("no tags should not call qBittorrent, got %#v", server.tagFields)
+	}
+	if err := repo.RemoveTags(tagsTestHash, []string{"a,b"}); !errors.Is(err, errors.ErrInvalidInput) {
+		t.Errorf("comma tag error = %v, want ErrInvalidInput", err)
+	}
+}

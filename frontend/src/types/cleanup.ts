@@ -55,7 +55,7 @@ export type IssueReason = "stalled" | "unregistered" | "missing_files" | "no_sou
 export const ISSUE_REASONS: readonly IssueReason[] = ["stalled", "unregistered", "missing_files", "no_sources"];
 
 /** Prefix of the tag the detector puts on a torrent, one per reason */
-export const ISSUE_TAG_PREFIX = "issue::";
+export const ISSUE_TAG_PREFIX = "issue:";
 
 /** What an action rule of the detector can do to a torrent with an issue */
 export type IssueRuleAction = "none" | "recheck" | "reannounce" | "pause" | "remove" | "remove_with_files";

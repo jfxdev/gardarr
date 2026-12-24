@@ -71,9 +71,9 @@ func registerCleanupTools(r *registry) {
 	addTool(r, accessRead, &mcp.Tool{
 		Name: "list_torrent_issues",
 		Description: "List the dead torrents the detector confirmed: stalled (no progress for days), unregistered (the tracker dropped the torrent), missing_files (file error) and no_sources (no peer or seed for days). " +
-			"Each has the reason, the tag it carries (issue::<reason>), since when, a detail and the actions worth trying (suggested: recheck, reannounce, pause, remove, remove_with_files). " +
-			"Run a suggestion with torrent_action (force_recheck, force_reannounce, stop) or delete_torrents; nothing runs by itself unless the rule of the reason says so. " +
-			"Torrents with an issue also carry the tag, so list_torrents with tag issue::stalled or has_issue=true finds them.",
+			"Each has the reason, the tag it carries (issue:<reason>), since when, a detail and the actions worth trying (suggested: recheck, reannounce, reinforce_trackers, pause, remove, remove_with_files). " +
+			"Run a suggestion with torrent_action (force_recheck, force_reannounce, stop), reinforce_torrent_trackers (reinforce_trackers; torrent_action does not take it) or delete_torrents; nothing runs by itself unless the rule of the reason says so. " +
+			"Torrents with an issue also carry the tag, so list_torrents with tag issue:stalled or has_issue=true finds them.",
 	}, func(ctx context.Context, in listIssuesInput) (any, error) {
 		if err := unavailable(); err != nil {
 			return nil, err
@@ -84,7 +84,7 @@ func registerCleanupTools(r *registry) {
 	addTool(r, accessAdmin, &mcp.Tool{
 		Name: "set_issue_detection",
 		Description: "Turn the dead torrent detector on or off and set its thresholds and rules. It starts off. Thresholds: stalled_days, no_sources_days, unregistered_hours (0 reports at once). " +
-			"auto_tag puts issue::<reason> on torrents with an issue and removes it when the issue is gone. Each <reason>_action (none by default, recheck, reannounce, pause, remove, remove_with_files) runs once per issue " +
+			"auto_tag puts issue:<reason> on torrents with an issue and removes it when the issue is gone. Each <reason>_action (none by default, recheck, reannounce, pause, remove, remove_with_files) runs once per issue " +
 			"on its own, so only set remove with care; private torrents are never removed and a protection tag shields a torrent from every action. Only the fields you send change.",
 		Annotations: destructive(),
 	}, func(ctx context.Context, in cleanupservice.IssueSettingsPatch) (any, error) {
