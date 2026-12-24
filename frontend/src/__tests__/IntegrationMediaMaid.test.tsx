@@ -13,9 +13,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/services/mediaMaid', () => ({ mediaMaidService: { get: mocks.get, update: mocks.update, test: mocks.test } }))
 vi.mock('react-router', () => ({ useNavigate: () => mocks.navigate }))
 vi.mock('sonner', () => ({ toast: mocks.toast }))
-vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (_key: string, fallback?: string) => fallback ?? _key }),
-}))
+// A stable `t`: the page reloads whenever it changes.
+const t = (_key: string, fallback?: string) => fallback ?? _key
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t }) }))
 
 const stored = {
   enabled: true,
@@ -24,6 +24,12 @@ const stored = {
   category_kinds: [{ category: 'Movies', kind: 'movie' }],
   path_mappings: [{ from: '/downloads', to: '/data' }],
   updated_at: '',
+}
+
+const renderLoaded = async () => {
+  render(<IntegrationMediaMaidPage />)
+  await screen.findByDisplayValue('http://media-maid:8080')
+  await waitFor(() => { expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled() })
 }
 
 describe('IntegrationMediaMaidPage', () => {
@@ -44,8 +50,7 @@ describe('IntegrationMediaMaidPage', () => {
   })
 
   it('saves edits, including a new category and path mapping', async () => {
-    render(<IntegrationMediaMaidPage />)
-    await screen.findByDisplayValue('http://media-maid:8080')
+    await renderLoaded()
 
     fireEvent.change(screen.getByLabelText('API token'), { target: { value: 'new-token' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add category' }))
@@ -68,8 +73,7 @@ describe('IntegrationMediaMaidPage', () => {
   })
 
   it('removes a category mapping', async () => {
-    render(<IntegrationMediaMaidPage />)
-    await screen.findByDisplayValue('Movies')
+    await renderLoaded()
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove category mapping' }))
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -79,8 +83,7 @@ describe('IntegrationMediaMaidPage', () => {
 
   it('shows the server error when saving is rejected', async () => {
     mocks.update.mockResolvedValue({ error: 'category "x" has an unknown kind' })
-    render(<IntegrationMediaMaidPage />)
-    await screen.findByDisplayValue('http://media-maid:8080')
+    await renderLoaded()
 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
@@ -88,8 +91,7 @@ describe('IntegrationMediaMaidPage', () => {
   })
 
   it('tests the saved connection and reports failures', async () => {
-    render(<IntegrationMediaMaidPage />)
-    await screen.findByDisplayValue('http://media-maid:8080')
+    await renderLoaded()
 
     fireEvent.click(screen.getByRole('button', { name: 'Test connection' }))
     await waitFor(() => { expect(mocks.toast.success).toHaveBeenCalledWith('Media Maid answered.') })
@@ -101,25 +103,54 @@ describe('IntegrationMediaMaidPage', () => {
 
   it('keeps the test button off until a token is stored', async () => {
     mocks.get.mockResolvedValue({ data: { ...stored, token_configured: false } })
-    render(<IntegrationMediaMaidPage />)
-    await screen.findByDisplayValue('http://media-maid:8080')
+    await renderLoaded()
 
     expect(screen.getByRole('button', { name: 'Test connection' })).toBeDisabled()
   })
 
   it('goes back to the integrations list', async () => {
-    render(<IntegrationMediaMaidPage />)
-    await screen.findByDisplayValue('http://media-maid:8080')
+    await renderLoaded()
 
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
 
     expect(mocks.navigate).toHaveBeenCalledWith('/integrations')
   })
 
-  it('reports a load failure', async () => {
-    mocks.get.mockRejectedValue(new Error('network'))
+  it('keeps the form locked after a failed load and recovers on retry', async () => {
+    mocks.get.mockRejectedValueOnce(new Error('network'))
     render(<IntegrationMediaMaidPage />)
 
     await waitFor(() => { expect(mocks.toast.error).toHaveBeenCalledWith('Could not load Media Maid settings.') })
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(screen.getByLabelText('Media Maid URL')).toBeDisabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByDisplayValue('http://media-maid:8080')).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    expect(mocks.update).not.toHaveBeenCalled()
+  })
+
+  it('locks the form while a save is in flight', async () => {
+    let finish: (value: { data: typeof stored }) => void = () => {}
+    mocks.update.mockReturnValue(new Promise((resolve) => { finish = resolve }))
+    await renderLoaded()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => { expect(screen.getByLabelText('Media Maid URL')).toBeDisabled() })
+    finish({ data: stored })
+    await waitFor(() => { expect(screen.getByLabelText('Media Maid URL')).toBeEnabled() })
+  })
+
+  it('asks to save connection edits before testing', async () => {
+    await renderLoaded()
+    const url = screen.getByDisplayValue('http://media-maid:8080')
+
+    fireEvent.change(url, { target: { value: 'http://other:8080' } })
+
+    expect(screen.getByRole('button', { name: 'Test connection' })).toBeDisabled()
+    expect(screen.getByText('The test uses the saved URL and token. Save your changes first.')).toBeInTheDocument()
   })
 })

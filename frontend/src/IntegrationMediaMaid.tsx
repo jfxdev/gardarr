@@ -35,16 +35,21 @@ export default function IntegrationMediaMaidPage() {
   const navigate = useNavigate()
   const [form, setForm] = useState<FormState>(blank)
   const [tokenConfigured, setTokenConfigured] = useState(false)
+  const [savedUrl, setSavedUrl] = useState('')
   const [loading, setLoading] = useState(true)
+  const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
 
   const load = useCallback(async () => {
+    setLoading(true)
     try {
       const result = await mediaMaidService.get()
       if (result.data) {
         setForm(toForm(result.data))
+        setSavedUrl(result.data.url)
         setTokenConfigured(result.data.token_configured)
+        setLoaded(true)
       } else {
         toast.error(result.error || t('mediaMaid.loadFailed', 'Could not load Media Maid settings.'))
       }
@@ -69,6 +74,7 @@ export default function IntegrationMediaMaidPage() {
       })
       if (result.data) {
         setForm(toForm(result.data))
+        setSavedUrl(result.data.url)
         setTokenConfigured(result.data.token_configured)
         toast.success(t('mediaMaid.saved', 'Media Maid settings saved.'))
       } else {
@@ -94,6 +100,16 @@ export default function IntegrationMediaMaidPage() {
     }
   }
 
+  const goBack = async () => { await navigate('/integrations') }
+
+  // Nothing is editable until the stored settings loaded (a blank form saved
+  // over an unseen configuration would erase it) or while a request is in
+  // flight (its response would replace newer edits).
+  const locked = loading || saving || !loaded
+  // The test reads the stored settings, so edits to the connection fields
+  // have to be saved first.
+  const connectionDirty = form.token !== '' || form.url !== savedUrl
+
   const setCategory = (index: number, patch: Partial<MediaMaidCategoryKind>) => {
     setForm((value) => ({
       ...value,
@@ -111,7 +127,7 @@ export default function IntegrationMediaMaidPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon" aria-label={t('common.back', 'Back')} onClick={() => { void navigate('/integrations') }}><ArrowLeft className="h-5 w-5" /></Button>
+        <Button variant="ghost" size="icon" aria-label={t('common.back', 'Back')} onClick={() => { void goBack() }}><ArrowLeft className="h-5 w-5" /></Button>
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Media Maid</h1>
           <p className="text-sm text-muted-foreground">{t('mediaMaid.subtitle', 'Send completed movies and series to Media Maid so they are linked into your library.')}</p>
@@ -126,12 +142,12 @@ export default function IntegrationMediaMaidPage() {
         <CardContent className="space-y-4 p-4">
           <div className="flex items-center justify-between rounded-lg border p-3">
             <Label htmlFor="media-maid-enabled">{t('mediaMaid.enabled', 'Send completed torrents to Media Maid')}</Label>
-            <Switch id="media-maid-enabled" checked={form.enabled} disabled={loading} onCheckedChange={(enabled) => { setForm((value) => ({ ...value, enabled })) }} />
+            <Switch id="media-maid-enabled" checked={form.enabled} disabled={locked} onCheckedChange={(enabled) => { setForm((value) => ({ ...value, enabled })) }} />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-2">
               <Label htmlFor="media-maid-url">{t('mediaMaid.url', 'Media Maid URL')}</Label>
-              <Input id="media-maid-url" placeholder="http://media-maid:8080" value={form.url} onChange={(event) => { setForm((value) => ({ ...value, url: event.target.value })) }} />
+              <Input id="media-maid-url" disabled={locked} placeholder="http://media-maid:8080" value={form.url} onChange={(event) => { setForm((value) => ({ ...value, url: event.target.value })) }} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="media-maid-token">{t('mediaMaid.token', 'API token')}</Label>
@@ -139,6 +155,7 @@ export default function IntegrationMediaMaidPage() {
                 id="media-maid-token"
                 type="password"
                 autoComplete="off"
+                disabled={locked}
                 placeholder={tokenConfigured ? t('mediaMaid.keepToken', 'Leave blank to keep the current token') : ''}
                 value={form.token}
                 onChange={(event) => { setForm((value) => ({ ...value, token: event.target.value })) }}
@@ -158,11 +175,12 @@ export default function IntegrationMediaMaidPage() {
             <div key={index} className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <Input
                 aria-label={t('mediaMaid.category', 'Category')}
+                disabled={locked}
                 placeholder="Movies"
                 value={item.category}
                 onChange={(event) => { setCategory(index, { category: event.target.value }) }}
               />
-              <Select value={item.kind} onValueChange={(kind) => { setCategory(index, { kind: kind as MediaMaidKind }) }}>
+              <Select value={item.kind} disabled={locked} onValueChange={(kind) => { setCategory(index, { kind: kind as MediaMaidKind }) }}>
                 <SelectTrigger className="sm:w-48" aria-label={t('mediaMaid.kind', 'Kind')}><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="movie">{t('mediaMaid.kindMovie', 'Movie')}</SelectItem>
@@ -175,11 +193,12 @@ export default function IntegrationMediaMaidPage() {
                 size="icon"
                 className="text-destructive"
                 aria-label={t('mediaMaid.removeCategory', 'Remove category mapping')}
+                disabled={locked}
                 onClick={() => { setForm((value) => ({ ...value, category_kinds: value.category_kinds.filter((_, position) => position !== index) })) }}
               ><Trash2 className="h-4 w-4" /></Button>
             </div>
           ))}
-          <Button type="button" variant="outline" size="sm" onClick={() => { setForm((value) => ({ ...value, category_kinds: [...value.category_kinds, { category: '', kind: 'movie' }] })) }}>
+          <Button type="button" variant="outline" size="sm" disabled={locked} onClick={() => { setForm((value) => ({ ...value, category_kinds: [...value.category_kinds, { category: '', kind: 'movie' }] })) }}>
             <Plus className="mr-2 h-4 w-4" />{t('mediaMaid.addCategory', 'Add category')}
           </Button>
         </CardContent>
@@ -195,12 +214,14 @@ export default function IntegrationMediaMaidPage() {
             <div key={index} className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <Input
                 aria-label={t('mediaMaid.workerPath', 'Worker path')}
+                disabled={locked}
                 placeholder="/downloads"
                 value={item.from}
                 onChange={(event) => { setPath(index, { from: event.target.value }) }}
               />
               <Input
                 aria-label={t('mediaMaid.mediaMaidPath', 'Media Maid path')}
+                disabled={locked}
                 placeholder="/data/downloads"
                 value={item.to}
                 onChange={(event) => { setPath(index, { to: event.target.value }) }}
@@ -211,21 +232,31 @@ export default function IntegrationMediaMaidPage() {
                 size="icon"
                 className="text-destructive"
                 aria-label={t('mediaMaid.removePath', 'Remove path mapping')}
+                disabled={locked}
                 onClick={() => { setForm((value) => ({ ...value, path_mappings: value.path_mappings.filter((_, position) => position !== index) })) }}
               ><Trash2 className="h-4 w-4" /></Button>
             </div>
           ))}
-          <Button type="button" variant="outline" size="sm" onClick={() => { setForm((value) => ({ ...value, path_mappings: [...value.path_mappings, { from: '', to: '' }] })) }}>
+          <Button type="button" variant="outline" size="sm" disabled={locked} onClick={() => { setForm((value) => ({ ...value, path_mappings: [...value.path_mappings, { from: '', to: '' }] })) }}>
             <Plus className="mr-2 h-4 w-4" />{t('mediaMaid.addPath', 'Add path mapping')}
           </Button>
         </CardContent>
       </Card>
 
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="outline" onClick={() => { void test() }} disabled={testing || saving || !tokenConfigured}>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {!loading && !loaded && (
+          <>
+            <p className="mr-auto text-sm text-destructive">{t('mediaMaid.loadFailed', 'Could not load Media Maid settings.')}</p>
+            <Button variant="outline" onClick={() => { void load() }}>{t('mediaMaid.retry', 'Retry')}</Button>
+          </>
+        )}
+        {connectionDirty && loaded && tokenConfigured && (
+          <p className="mr-auto text-xs text-muted-foreground">{t('mediaMaid.testSavedHint', 'The test uses the saved URL and token. Save your changes first.')}</p>
+        )}
+        <Button variant="outline" onClick={() => { void test() }} disabled={testing || locked || !tokenConfigured || connectionDirty}>
           <Send className="mr-2 h-4 w-4" />{testing ? t('mediaMaid.testing', 'Testing…') : t('mediaMaid.test', 'Test connection')}
         </Button>
-        <Button onClick={() => { void save() }} disabled={saving || loading}>
+        <Button onClick={() => { void save() }} disabled={locked}>
           <CheckCircle2 className="mr-2 h-4 w-4" />{saving ? t('common.saving', 'Saving…') : t('common.save', 'Save')}
         </Button>
       </div>

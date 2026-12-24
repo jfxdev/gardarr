@@ -2391,6 +2391,8 @@
     "workerPath": "Worker path",
     "mediaMaidPath": "Media Maid path",
     "addPath": "Add path mapping",
-    "removePath": "Remove path mapping"
+    "removePath": "Remove path mapping",
+    "testSavedHint": "The test uses the saved URL and token. Save your changes first.",
+    "retry": "Retry"
   }
 }

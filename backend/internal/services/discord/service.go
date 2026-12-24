@@ -514,10 +514,13 @@ func matches(config *entities.DiscordIntegration, event *entities.Event) bool {
 			return false
 		}
 	}
-	if !strings.HasPrefix(event.Type, "torrent.") {
+	isTorrent := strings.HasPrefix(event.Type, "torrent.")
+	// Media Maid events describe one torrent, so category and name filters
+	// apply, but their NewValue is a send outcome rather than a torrent state.
+	if !isTorrent && !strings.HasPrefix(event.Type, "media_maid.") {
 		return true
 	}
-	if len(config.StatusFilter) > 0 && !containsFold(config.StatusFilter, event.NewValue) {
+	if isTorrent && len(config.StatusFilter) > 0 && !containsFold(config.StatusFilter, event.NewValue) {
 		return false
 	}
 	category, name := metadataString(event, "category"), metadataString(event, "name")

@@ -53,12 +53,17 @@ func (s *Service) Settings(ctx context.Context) (*entities.MediaMaidConfig, erro
 }
 
 // UpdateSettings validates every field before the first write, so an invalid
-// field never leaves the configuration half updated.
+// field never leaves the configuration half updated. The merge with the stored
+// values is validated inside the repository transaction, so concurrent partial
+// updates cannot combine into an enabled integration without a URL or token.
 func (s *Service) UpdateSettings(ctx context.Context, input UpdateInput) (*entities.MediaMaidConfig, error) {
-	current, err := s.repo.Get(ctx)
-	if err != nil {
-		return nil, err
-	}
+	return s.repo.Update(ctx, func(current *entities.MediaMaidConfig) (map[string]any, error) {
+		return s.plan(current, input)
+	})
+}
+
+// plan returns the columns to write for input applied on top of current.
+func (s *Service) plan(current *entities.MediaMaidConfig, input UpdateInput) (map[string]any, error) {
 	updates := map[string]any{}
 	merged := *current
 
@@ -114,7 +119,7 @@ func (s *Service) UpdateSettings(ctx context.Context, input UpdateInput) (*entit
 	if merged.Enabled && (merged.URL == "" || merged.EncryptedToken == "") {
 		return nil, ErrNotConfigured
 	}
-	return s.repo.Patch(ctx, updates)
+	return updates, nil
 }
 
 // Test checks the stored URL and token against GET /api/v1/info.

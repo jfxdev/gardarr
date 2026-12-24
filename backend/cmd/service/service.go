@@ -180,6 +180,10 @@ func Run(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("failed to initialize events service: %w", err)
 	}
 	eventChan := eventSvc.Subscribe(0) // 0 = default buffer (EVENT_SUBSCRIBER_BUFFER)
+	// Completions are broadcast once and never replayed, so Media Maid must be
+	// subscribed before the event poller can publish the first one. The buffer
+	// holds events until its consumer starts.
+	mediaMaidEvents := eventSvc.Subscribe(0)
 
 	workerSvc, err := workermanager.NewService(db, cryptoSvc, baseURL, mediaDirectory, eventSvc)
 	if err != nil {
@@ -214,8 +218,9 @@ func Run(cmd *cobra.Command, args []string) error {
 	discordSvc := discordService.NewService(eventSvc.Subscribe(0), db, cryptoSvc, settingsSvc)
 	discordSvc.Start(ctx)
 
-	// Media Maid — hands completed torrents to the optional library organizer
-	mediaMaidSvc := mediaMaidService.NewService(eventSvc.Subscribe(0), db, cryptoSvc, workerSvc, eventSvc)
+	// Media Maid — hands completed torrents to the optional library organizer.
+	// Its subscription was created before the poller started.
+	mediaMaidSvc := mediaMaidService.NewService(mediaMaidEvents, db, cryptoSvc, workerSvc, eventSvc)
 	mediaMaidSvc.Start(ctx)
 
 	transferReportSvc := transferreport.NewService(db, workerSvc, settingsSvc, eventSvc)
