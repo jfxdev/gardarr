@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CleanupCard } from "../CleanupCard";
 import type { CleanupConfig, CleanupPlan } from "@/types/cleanup";
@@ -158,9 +158,7 @@ describe("CleanupCard", () => {
   it("saves the protection tags as a trimmed list", async () => {
     await renderCard();
     fireEvent.change(screen.getByLabelText("settings.cleanup.protection.tags"), { target: { value: " keep , archive,, " } });
-    const section = screen.getByLabelText("settings.cleanup.protection.tags").closest("section");
-    expect(section).not.toBeNull();
-    fireEvent.click(within(section as HTMLElement).getByRole("button", { name: "common.save" }));
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
 
     await waitFor(() => { expect(cleanupMock.saveSettings).toHaveBeenCalledWith(["keep", "archive"]); });
   });
